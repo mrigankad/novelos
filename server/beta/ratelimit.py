@@ -7,6 +7,8 @@ import time
 from collections import defaultdict, deque
 
 COMMENTS_PER_HOUR = 60
+VIEWS_PER_HOUR = 240      # reader page loads
+PROGRESS_PER_HOUR = 1200  # reading-progress pings (a heartbeat every few seconds)
 WINDOW = 3600.0
 
 _hits: dict[str, deque] = defaultdict(deque)

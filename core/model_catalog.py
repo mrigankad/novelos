@@ -14,9 +14,11 @@ UI can say "Ollama isn't running" rather than crash.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable, Optional
 
@@ -26,6 +28,53 @@ OLLAMA_CLOUD_ROOT = "https://ollama.com"
 TIMEOUT_S = 4.0
 
 Fetcher = Callable[[str, dict[str, str]], Any]
+
+# Cloud metadata and link-local targets: a key sent here would be readable by anything
+# on that host, so connections may not point at them.
+_BLOCKED_NETS = (
+    ipaddress.ip_network("169.254.0.0/16"),     # IPv4 link-local, incl. 169.254.169.254
+    ipaddress.ip_network("fe80::/10"),          # IPv6 link-local
+    ipaddress.ip_network("fd00:ec2::/32"),      # AWS IPv6 metadata
+    ipaddress.ip_network("100.100.100.200/32"), # Alibaba Cloud metadata
+)
+_BLOCKED_HOSTS = {"metadata", "metadata.google.internal", "metadata.goog", "instance-data"}
+
+
+def check_base_url(url: Optional[str]) -> str:
+    """Validate a connection base_url and return it stripped.
+
+    Empty values and values without a scheme (e.g. a Bedrock region or a Google
+    account email) pass through untouched. A URL must use https, except http to a
+    loopback host (this computer). Link-local and cloud metadata targets are refused.
+    Raises ValueError with a message the UI can show."""
+    value = (url or "").strip()
+    if not value or "://" not in value:
+        return value
+    try:
+        parts = urllib.parse.urlsplit(value)
+        host = (parts.hostname or "").lower()
+        parts.port  # noqa: B018 - raises ValueError on a bad port
+    except ValueError as e:
+        raise ValueError("That endpoint isn't a valid URL.") from e
+    if not host:
+        raise ValueError("That endpoint has no host name.")
+    loopback = host == "localhost" or host.endswith(".localhost")
+    ip = None
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    if ip is not None:
+        loopback = loopback or ip.is_loopback
+        if any(ip in net for net in _BLOCKED_NETS):
+            raise ValueError("Endpoints on link-local or cloud metadata addresses aren't allowed.")
+    if host in _BLOCKED_HOSTS:
+        raise ValueError("Endpoints on cloud metadata hosts aren't allowed.")
+    if parts.scheme == "https":
+        return value
+    if parts.scheme == "http" and loopback:
+        return value
+    raise ValueError("Endpoints must use https (http is only allowed for this computer, e.g. localhost).")
 
 
 def _http_json(url: str, headers: dict[str, str]) -> Any:

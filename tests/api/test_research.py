@@ -162,15 +162,16 @@ def test_failed_llm_marks_task_failed(client, project, swarm_stubs, monkeypatch)
 
 # ------------------------------------------------------------------ browser module (unit)
 
-class _Resp:
-    def __init__(self, status: int, text: str):
-        self.status_code, self.text = status, text
-
-
 def test_robots_disallow_respected(monkeypatch):
+    import httpx
+    import socket
     browser.clear_cache()
     robots = "User-agent: *\nDisallow: /private/\n"
-    monkeypatch.setattr(browser.httpx, "get", lambda url, **kw: _Resp(200, robots))
+    # DNS and HTTP are both faked: museum.example resolves to a public address, robots.txt is served.
+    monkeypatch.setattr(browser.socket, "getaddrinfo", lambda host, port, *a, **kw: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))])
+    monkeypatch.setattr(browser, "_transport", httpx.MockTransport(
+        lambda req: httpx.Response(200, text=robots) if req.url.path == "/robots.txt" else httpx.Response(404)))
     monkeypatch.setattr(browser, "_playwright_available", lambda: False)
     fetched: list[str] = []
     monkeypatch.setattr(browser, "_fetch_http", lambda url: fetched.append(url) or browser.Page(url=url, text="ok"))
@@ -201,3 +202,62 @@ def test_parse_duckduckgo():
             'Smithsonian <b>orchards</b></a><a class="result__snippet">Old glass houses</a></div>')
     hits = search_mod.parse_ddg(html)
     assert hits == [{"title": "Smithsonian orchards", "url": "https://si.edu/a", "snippet": "Old glass houses"}]
+
+
+def test_filing_the_same_source_twice_does_not_duplicate_notes(client, project, swarm_stubs):
+    from sqlmodel import Session
+
+    from server.db import engine
+    from server.models import CodexEntry
+
+    task = _start(client, project)
+    src = task["sources"][0]
+    pid = project["id"]
+    url = f"/api/projects/{pid}/research/sources/{src['id']}/file"
+    first = client.post(url, json={"name": "Glasshouse"}).json()
+    again = client.post(url, json={"name": "Glasshouse"})
+    assert again.status_code == 200 and again.json()["filed_to_codex_id"] == first["filed_to_codex_id"]
+    again_by_entry = client.post(url, json={"entry_id": first["filed_to_codex_id"]})
+    assert again_by_entry.status_code == 200
+    with Session(engine()) as s:
+        e = s.get(CodexEntry, first["filed_to_codex_id"])
+        assert e.notes.count(src["url"]) == 1
+
+
+def test_codex_notes_growth_is_capped(client, project, swarm_stubs, monkeypatch):
+    from server.routers import research as research_router
+
+    monkeypatch.setattr(research_router, "MAX_ENTRY_NOTES", 250)
+    task = _start(client, project)
+    pid = project["id"]
+    first = client.post(f"/api/projects/{pid}/research/sources/{task['sources'][0]['id']}/file",
+                        json={"name": "Capped"})
+    assert first.status_code == 200
+    r = client.post(f"/api/projects/{pid}/research/sources/{task['sources'][1]['id']}/file",
+                    json={"name": "Capped"})
+    assert r.status_code == 409
+    assert "full" in r.json()["detail"]
+
+
+def test_long_citation_fields_are_truncated(client, project, swarm_stubs, monkeypatch):
+    from sqlmodel import Session
+
+    from server.db import engine
+    from server.models import CodexEntry, ResearchSource
+    from server.routers import research as research_router
+
+    task = _start(client, project)
+    src = task["sources"][0]
+    with Session(engine()) as s:
+        row = s.get(ResearchSource, src["id"])
+        row.note = "n" * 10_000
+        row.excerpt = "e" * 10_000
+        s.add(row)
+        s.commit()
+    pid = project["id"]
+    r = client.post(f"/api/projects/{pid}/research/sources/{src['id']}/file", json={"name": "Long"})
+    assert r.status_code == 200
+    with Session(engine()) as s:
+        e = s.get(CodexEntry, r.json()["filed_to_codex_id"])
+        assert len(e.notes) <= research_router.MAX_ENTRY_NOTES
+        assert "n" * (research_router.MAX_CITATION_CHARS + 1) not in e.notes

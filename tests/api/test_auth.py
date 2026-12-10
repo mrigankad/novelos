@@ -48,3 +48,114 @@ def test_login_is_rate_limited(client, monkeypatch):
     monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
     codes = [client.post("/api/auth/login", json={"password": "nope"}).status_code for _ in range(12)]
     assert codes[:10] == [401] * 10 and codes[-1] == 429
+
+
+def test_spoofed_first_forwarded_hop_does_not_grant_local_access():
+    # A remote caller sends "X-Forwarded-For: 127.0.0.1"; Next appends the real address.
+    assert not auth.client_is_local("127.0.0.1", "127.0.0.1, 203.0.113.9")
+    assert not auth.client_is_local("127.0.0.1", "10.0.0.1, 203.0.113.9")
+    assert auth.client_ip("127.0.0.1", "127.0.0.1, 203.0.113.9") == "203.0.113.9"
+
+
+def test_last_forwarded_hop_from_loopback_proxy_is_trusted():
+    assert auth.client_is_local("127.0.0.1", "203.0.113.9, 127.0.0.1")
+
+
+def test_forwarded_header_from_direct_remote_peer_is_ignored():
+    assert not auth.client_is_local("203.0.113.50", "127.0.0.1")
+    assert auth.client_ip("203.0.113.50", "127.0.0.1") == "203.0.113.50"
+
+
+def test_spoofed_header_cannot_dodge_password_gate(monkeypatch):
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    ok, code, _ = auth.allowed("/api/projects", "127.0.0.1", "127.0.0.1, 203.0.113.9", None)
+    assert not ok and code == 401
+    monkeypatch.delenv("NOVEL_OS_PASSWORD")
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    ok, code, _ = auth.allowed("/api/projects", "127.0.0.1", "127.0.0.1, 203.0.113.9", None)
+    assert not ok and code == 403
+
+def test_login_rate_limit_keys_on_trusted_ip(client, monkeypatch):
+    from server.routers import auth as auth_router
+    auth_router._attempts.clear()
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    # Rotating the spoofed first hop must not reset the counter for the real client.
+    codes = []
+    for i in range(12):
+        r = client.post("/api/auth/login", json={"password": "nope"},
+                        headers={"x-forwarded-for": f"10.9.9.{i}, 203.0.113.9"})
+        codes.append(r.status_code)
+    assert codes[-1] == 429
+    # TestClient's peer is not loopback, so the header is ignored and the peer keys the limit.
+    assert "testclient" in auth_router._attempts
+    assert not any(k.startswith("10.9.9.") for k in auth_router._attempts)
+
+
+def test_cookie_secure_ignores_x_forwarded_proto(client, monkeypatch):
+    from server.routers import auth as auth_router
+    auth_router._attempts.clear()
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    monkeypatch.delenv("NOVEL_OS_COOKIE_SECURE", raising=False)
+    r = client.post("/api/auth/login", json={"password": "orchard"}, headers={"x-forwarded-proto": "https"})
+    assert r.status_code == 200
+    assert "secure" not in r.headers["set-cookie"].lower()
+
+
+def test_cookie_secure_env_setting(monkeypatch):
+    monkeypatch.delenv("NOVEL_OS_COOKIE_SECURE", raising=False)
+    assert auth.cookie_secure("https") is True
+    assert auth.cookie_secure("http") is False
+    monkeypatch.setenv("NOVEL_OS_COOKIE_SECURE", "1")
+    assert auth.cookie_secure("http") is True
+    monkeypatch.setenv("NOVEL_OS_COOKIE_SECURE", "0")
+    assert auth.cookie_secure("https") is False
+
+
+def test_session_secret_is_created_once_with_restricted_mode(tmp_path, monkeypatch):
+    import os
+    from server.config import settings
+    monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
+    monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))
+    settings.cache_clear()
+    first = auth._secret()
+    path = settings().data_dir / ".session_secret"
+    assert path.exists() and path.read_bytes().strip() == first
+    if os.name == "posix":
+        assert (path.stat().st_mode & 0o777) == 0o600
+    assert auth._secret() == first  # re-read, never regenerated
+
+
+def test_session_secret_reads_existing_file_instead_of_overwriting(tmp_path, monkeypatch):
+    from server.config import settings
+    monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
+    monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))
+    settings.cache_clear()
+    path = settings().data_dir / ".session_secret"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("already-written-by-another-process", encoding="utf-8")
+    assert auth._secret() == b"already-written-by-another-process"
+    assert path.read_text(encoding="utf-8") == "already-written-by-another-process"
+
+
+def test_session_secret_race_loser_reads_winner(tmp_path, monkeypatch):
+    """Simulate losing the O_EXCL race: the file appears between the exists() check and create."""
+    from server.config import settings
+    monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
+    monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))
+    settings.cache_clear()
+    path = settings().data_dir / ".session_secret"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    import os as _os
+    real_open = _os.open
+    calls = {"n": 0}
+
+    def racing_open(p, flags, mode=0o777):
+        if str(p) == str(path) and calls["n"] == 0:
+            calls["n"] += 1
+            path.write_text("winner-key", encoding="utf-8")
+            raise FileExistsError(p)
+        return real_open(p, flags, mode)
+
+    monkeypatch.setattr(auth.os, "open", racing_open)
+    assert auth._secret() == b"winner-key"

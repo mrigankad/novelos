@@ -60,6 +60,41 @@ class RestoreError(ValueError):
     pass
 
 
+# Zip-bomb and runaway-import limits. Sizes are checked against ZipInfo.file_size for an
+# early refusal, then enforced on the bytes actually inflated, since headers can lie.
+MAX_MEMBER_BYTES = 100 * 1024 * 1024       # one member (book.json or one media file)
+MAX_TOTAL_BYTES = 1024 * 1024 * 1024       # everything inflated from one backup
+MAX_ROWS_PER_TABLE = 50_000
+MAX_ROWS_TOTAL = 200_000
+_CHUNK = 64 * 1024
+
+
+class _Budget:
+    """Running count of uncompressed bytes inflated from one backup."""
+
+    def __init__(self) -> None:
+        self.used = 0
+
+
+def _read_member(z: zipfile.ZipFile, name: str, budget: _Budget) -> bytes:
+    info = z.getinfo(name)
+    if info.file_size > MAX_MEMBER_BYTES:
+        raise RestoreError(f"{name} is too large to restore")
+    if budget.used + info.file_size > MAX_TOTAL_BYTES:
+        raise RestoreError("This backup is too large to restore")
+    out = bytearray()
+    with z.open(info) as f:
+        while True:
+            chunk = f.read(_CHUNK)
+            if not chunk:
+                break
+            out += chunk
+            budget.used += len(chunk)
+            if len(out) > MAX_MEMBER_BYTES or budget.used > MAX_TOTAL_BYTES:
+                raise RestoreError("This backup expands beyond the size limit")
+    return bytes(out)
+
+
 def _dump(row: SQLModel) -> dict:
     return row.model_dump(mode="json")
 
@@ -110,11 +145,30 @@ def _fk_columns(model: type[SQLModel]) -> dict[str, tuple[str, bool]]:
 def restore_backup(session: Session, data: bytes) -> Project:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-        book = json.loads(z.read(BOOK_JSON))
-    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError) as e:
+    except zipfile.BadZipFile as e:
         raise RestoreError("This isn't a Novel OS backup (.novelos.zip)") from e
-    if book.get("format_version") != FORMAT_VERSION:
-        raise RestoreError(f"Unsupported backup format {book.get('format_version')!r}")
+    infos = z.infolist()
+    if any(i.file_size > MAX_MEMBER_BYTES for i in infos):
+        raise RestoreError("This backup contains a file that is too large to restore")
+    if sum(i.file_size for i in infos) > MAX_TOTAL_BYTES:
+        raise RestoreError("This backup is too large to restore")
+    budget = _Budget()
+    try:
+        book = json.loads(_read_member(z, BOOK_JSON, budget))
+    except (KeyError, json.JSONDecodeError, UnicodeDecodeError, zipfile.BadZipFile) as e:
+        raise RestoreError("This isn't a Novel OS backup (.novelos.zip)") from e
+    if not isinstance(book, dict) or book.get("format_version") != FORMAT_VERSION:
+        raise RestoreError(f"Unsupported backup format {book.get('format_version') if isinstance(book, dict) else None!r}")
+    total_rows = 0
+    for key, _model, _owner in TABLES:
+        rows = book.get(key) or []
+        if not isinstance(rows, list):
+            raise RestoreError(f"Backup section {key!r} is malformed")
+        if len(rows) > MAX_ROWS_PER_TABLE:
+            raise RestoreError(f"Backup has too many {key} rows")
+        total_rows += len(rows)
+    if total_rows > MAX_ROWS_TOTAL:
+        raise RestoreError("Backup has too many rows")
     media_files = {n.split("/", 1)[1].rsplit(".", 1)[0]: n for n in z.namelist()
                    if n.startswith("media/") and not n.endswith("/")}
 
@@ -156,7 +210,7 @@ def restore_backup(session: Session, data: bytes) -> Project:
             if model is Media:
                 name = media_files.get(old_id)
                 if name:
-                    pending_files.append((row, z.read(name)))
+                    pending_files.append((row, _read_member(z, name, budget)))
             session.add(row)
         session.flush()
 

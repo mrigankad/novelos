@@ -11,7 +11,7 @@ Novel OS is a single-author studio. Two modes:
   session is an HttpOnly, HMAC-signed cookie. Reader links stay public.
 
 Requests arrive through the Next.js proxy, so the original client address is
-taken from X-Forwarded-For when the direct peer is loopback (the proxy).
+the last X-Forwarded-For hop when the direct peer is loopback (the proxy).
 """
 
 from __future__ import annotations
@@ -36,15 +36,40 @@ def password() -> str:
     return os.environ.get("NOVEL_OS_PASSWORD", "")
 
 
+def _read_secret(path) -> bytes:
+    return path.read_text(encoding="utf-8").strip().encode()
+
+
 def _secret() -> bytes:
-    """Signing key: NOVEL_OS_SECRET, else a random key persisted in the data dir."""
+    """Signing key: NOVEL_OS_SECRET, else a random key persisted in the data dir.
+
+    The file is created with O_EXCL (so two processes starting at once cannot both
+    write one) and mode 0600 where the OS honours it. If another process created it
+    first, that key is read instead of overwritten."""
     env = os.environ.get("NOVEL_OS_SECRET")
     if env:
         return env.encode()
     path = settings().data_dir / ".session_secret"
-    if not path.exists():
-        path.write_text(secrets.token_urlsafe(48), encoding="utf-8")
-    return path.read_text(encoding="utf-8").strip().encode()
+    for _attempt in range(3):
+        if path.exists():
+            key = _read_secret(path)
+            if key:
+                return key
+            # Empty leftover from a crash mid-write: remove it and create a fresh one.
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+        path.parent.mkdir(parents=True, exist_ok=True)
+        token = secrets.token_urlsafe(48)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue  # lost the race: loop and read the winner's key
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token)
+        return token.encode()
+    raise RuntimeError(f"Could not create the session secret at {path}")
 
 
 def issue() -> str:
@@ -63,6 +88,18 @@ def valid(token: Optional[str]) -> bool:
     return hmac.compare_digest(sig, good) and expires.isdigit() and int(expires) > time.time()
 
 
+def cookie_secure(request_scheme: str) -> bool:
+    """Secure flag for the session cookie. NOVEL_OS_COOKIE_SECURE=1/0 decides when set
+    (use 1 when a TLS proxy fronts the studio); otherwise the scheme of the request this
+    server itself received. X-Forwarded-Proto is never trusted here."""
+    env = os.environ.get("NOVEL_OS_COOKIE_SECURE", "").strip().lower()
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if env in ("0", "false", "no", "off"):
+        return False
+    return request_scheme == "https"
+
+
 def check_password(given: str) -> bool:
     pw = password()
     return bool(pw) and hmac.compare_digest(given.encode(), pw.encode())
@@ -75,15 +112,26 @@ def _is_loopback(host: str) -> bool:
         return host.strip().lower() == "localhost"
 
 
+def client_ip(peer: Optional[str], forwarded_for: Optional[str]) -> str:
+    """The address to trust for this request.
+
+    Only the Next proxy (a loopback peer) may tell us the real client, and it does so
+    by appending to X-Forwarded-For, so only the LAST hop is trusted. The first hop is
+    whatever the browser sent and can be forged. A non-loopback peer is used as-is
+    and any X-Forwarded-For it sent is ignored."""
+    if not peer:
+        return ""
+    if not _is_loopback(peer) or not forwarded_for:
+        return peer
+    last = forwarded_for.split(",")[-1].strip()
+    return last or peer
+
+
 def client_is_local(peer: Optional[str], forwarded_for: Optional[str]) -> bool:
-    """True when the real client is this computer. Behind the Next proxy the peer
-    is loopback, so the first X-Forwarded-For hop decides."""
+    """True when the real client is this computer (see client_ip)."""
     if not peer or not _is_loopback(peer):
         return False
-    if forwarded_for:
-        first = forwarded_for.split(",")[0].strip()
-        return _is_loopback(first)
-    return True
+    return _is_loopback(client_ip(peer, forwarded_for))
 
 
 def is_public(path: str) -> bool:

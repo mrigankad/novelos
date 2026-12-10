@@ -175,3 +175,18 @@ def test_summarize_posts_to_thread(client, project, monkeypatch):
         t = s.exec(select(Thread).where(Thread.project_id == pid, Thread.chapter == 2)).one()
         msgs = s.exec(select(Message).where(Message.thread_id == t.id)).all()
         assert any("Readers found the middle slow." in m.body and m.sender.startswith("agent:") for m in msgs)
+
+
+def test_reader_view_and_progress_are_rate_limited(client, project, monkeypatch):
+    from server.beta import ratelimit as rl
+    monkeypatch.setattr(rl, "VIEWS_PER_HOUR", 3)
+    monkeypatch.setattr(rl, "PROGRESS_PER_HOUR", 2)
+    rl.reset()
+    pid = project["id"]
+    _rid, (token,) = make_round(client, pid, chapters=(1,), readers=("Ann",))
+    codes = [client.get(f"/api/read/{token}").status_code for _ in range(4)]
+    assert codes[:3] == [200, 200, 200] and codes[3] == 429
+    pcodes = [client.post(f"/api/read/{token}/progress", json={"chapter": 1, "percent": 10, "seconds": 5}).status_code
+              for _ in range(3)]
+    assert pcodes[:2] == [200, 200] and pcodes[2] == 429
+    rl.reset()

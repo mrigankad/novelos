@@ -18,6 +18,7 @@ from typing import Optional
 from sqlmodel import Session, select
 
 from core.llm_client import LLMClient, LLMError
+from core.model_catalog import check_base_url
 
 from .models import Agent, Connection
 from .models.settings_extra import RoleDefault
@@ -91,6 +92,10 @@ def client_for(route: Optional[Route], max_tokens: Optional[int] = None) -> LLMC
     if route.api_key:
         kwargs["api_key"] = route.api_key
     if route.base_url:
+        try:
+            check_base_url(route.base_url)  # the API key goes to this host: https or loopback only
+        except ValueError as e:
+            raise LLMError(str(e)) from e
         base = route.base_url.rstrip("/")
         if route.provider == "ollama" and not base.endswith("/v1"):
             base += "/v1"

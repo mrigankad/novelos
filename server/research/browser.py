@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import atexit
 import importlib.util
+import ipaddress
 import os
+import socket
 import threading
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -28,8 +30,13 @@ USER_AGENT = "NovelOS-Research/2.0 (+https://github.com/mrigankad/Novel-OS)"
 TIMEOUT = 10.0
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CHARS = 20_000
+MAX_REDIRECTS = 5
+_REDIRECT_CODES = (301, 302, 303, 307, 308)
+# Test seam: an httpx transport (e.g. httpx.MockTransport). None uses the network.
+_transport: httpx.BaseTransport | None = None
 
-__all__ = ["Page", "FetchError", "RobotsDisallowed", "fetch", "extract", "allowed", "backend_name"]
+__all__ = ["Page", "FetchError", "RobotsDisallowed", "fetch", "extract", "allowed", "backend_name",
+           "check_url", "is_public_ip"]
 
 
 class FetchError(Exception):
@@ -126,6 +133,74 @@ def extract(html: str, url: str = "") -> Page:
     return Page(url=url, title=" ".join(p.title.split()), text=text, links=links[:200])
 
 
+# ------------------------------------------------------------------ SSRF guard
+
+def is_public_ip(ip: str) -> bool:
+    """True only for globally routable addresses. Loopback, private (RFC 1918, ULA),
+    link-local (incl. cloud metadata 169.254.169.254), multicast, reserved and
+    unspecified addresses are all refused."""
+    try:
+        addr = ipaddress.ip_address(ip.split("%", 1)[0])  # drop IPv6 zone id
+    except ValueError:
+        return False
+    if addr.version == 6 and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return not (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
+                or addr.is_reserved or addr.is_unspecified or not addr.is_global)
+
+
+def check_url(url: str) -> None:
+    """Refuse anything that is not http(s) to a public address. Resolves DNS and
+    requires every returned address to be public. Raises FetchError."""
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise FetchError(f"Unsupported URL: {url}")
+    port = u.port or (443 if u.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(u.hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as e:
+        raise FetchError(f"Could not resolve {u.hostname}") from e
+    addrs = {info[4][0] for info in infos}
+    if not addrs:
+        raise FetchError(f"Could not resolve {u.hostname}")
+    for a in addrs:
+        if not is_public_ip(a):
+            raise FetchError(f"Refusing to fetch a non-public address ({u.hostname})")
+
+
+@dataclass
+class _Raw:
+    url: str
+    status: int
+    headers: httpx.Headers
+    body: bytes
+
+
+def _get_checked(url: str, headers: dict[str, str]) -> _Raw:
+    """GET with redirects followed by hand: every hop is checked by check_url, at most
+    MAX_REDIRECTS hops. Body is read up to MAX_BYTES (+1 to detect overflow)."""
+    current = url
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers=headers,
+                      transport=_transport) as c:
+        for _hop in range(MAX_REDIRECTS + 1):
+            check_url(current)
+            with c.stream("GET", current) as r:
+                if r.status_code in _REDIRECT_CODES and r.headers.get("location"):
+                    location = urljoin(current, r.headers["location"])
+                    if _hop == MAX_REDIRECTS:
+                        raise FetchError(f"Too many redirects (more than {MAX_REDIRECTS})")
+                    current = location
+                    continue
+                chunks, size = [], 0
+                for chunk in r.iter_bytes():
+                    size += len(chunk)
+                    if size > MAX_BYTES:
+                        break  # keep what we have
+                    chunks.append(chunk)
+                return _Raw(url=current, status=r.status_code, headers=r.headers, body=b"".join(chunks))
+    raise FetchError(f"Too many redirects (more than {MAX_REDIRECTS})")
+
+
 # ------------------------------------------------------------------ politeness
 
 _robots: dict[str, RobotFileParser | None] = {}
@@ -142,16 +217,23 @@ def _domain_lock(host: str) -> threading.Lock:
 def _load_robots(origin: str) -> RobotFileParser | None:
     rp = RobotFileParser()
     try:
-        r = httpx.get(origin + "/robots.txt", headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT,
-                      follow_redirects=True)
+        check_url(origin + "/")
+    except FetchError:
+        rp.disallow_all = True  # private origin: nothing there may be fetched
+        return rp
+    try:
+        r = _get_checked(origin + "/robots.txt", {"User-Agent": USER_AGENT})
     except httpx.HTTPError:
         return None  # unreachable robots.txt: treat as allowed
-    if r.status_code in (401, 403):
+    except FetchError:
+        rp.disallow_all = True  # redirected somewhere non-public: refuse the origin
+        return rp
+    if r.status in (401, 403):
         rp.disallow_all = True
-    elif r.status_code >= 400:
+    elif r.status >= 400:
         rp.allow_all = True
     else:
-        rp.parse(r.text.splitlines())
+        rp.parse(r.body.decode("utf-8", errors="replace").splitlines())
     return rp
 
 
@@ -188,24 +270,22 @@ def backend_name() -> str:
 
 def _fetch_http(url: str) -> Page:
     headers = {"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"}
-    with httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers=headers) as c:
-        with c.stream("GET", url) as r:
-            if r.status_code >= 400:
-                raise FetchError(f"HTTP {r.status_code} for {url}")
-            ctype = r.headers.get("content-type", "")
-            if ctype and "html" not in ctype and "text" not in ctype:
-                raise FetchError(f"Not a web page ({ctype})")
-            if int(r.headers.get("content-length") or 0) > MAX_BYTES:
-                raise FetchError("Page larger than 2 MB")
-            chunks, size = [], 0
-            for chunk in r.iter_bytes():
-                size += len(chunk)
-                if size > MAX_BYTES:
-                    break  # keep what we have
-                chunks.append(chunk)
-            body = b"".join(chunks).decode(r.encoding or "utf-8", errors="replace")
-            final = str(r.url)
-    return extract(body, final)
+    r = _get_checked(url, headers)
+    if r.status >= 400:
+        raise FetchError(f"HTTP {r.status} for {url}")
+    ctype = r.headers.get("content-type", "")
+    if ctype and "html" not in ctype and "text" not in ctype:
+        raise FetchError(f"Not a web page ({ctype})")
+    if int(r.headers.get("content-length") or 0) > MAX_BYTES:
+        raise FetchError("Page larger than 2 MB")
+    charset = "utf-8"
+    if "charset=" in ctype.lower():
+        charset = ctype.lower().split("charset=", 1)[1].split(";", 1)[0].strip(" \"'") or "utf-8"
+    try:
+        body = r.body.decode(charset, errors="replace")
+    except LookupError:
+        body = r.body.decode("utf-8", errors="replace")
+    return extract(body, r.url)
 
 
 _pw_local = threading.local()
@@ -246,10 +326,26 @@ def _close_browsers() -> None:
 atexit.register(_close_browsers)
 
 
+def route_guard(route, request) -> None:  # noqa: ANN001 - Playwright Route / Request
+    """Playwright request hook. Only top-level documents go out, and only to public
+    addresses; scripts, images, XHR and everything else are aborted. A redirect hop
+    is a new request, so it is checked too."""
+    if request.resource_type != "document":
+        route.abort()
+        return
+    try:
+        check_url(request.url)
+    except FetchError:
+        route.abort()
+        return
+    route.continue_()
+
+
 def _fetch_playwright(url: str) -> Page:
     browser = _shared_browser()
     ctx = browser.new_context(user_agent=USER_AGENT)
     try:
+        ctx.route("**/*", route_guard)
         page = ctx.new_page()
         resp = page.goto(url, timeout=TIMEOUT * 1000, wait_until="domcontentloaded")
         if resp and resp.status >= 400:
@@ -269,6 +365,7 @@ def fetch(url: str) -> Page:
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.netloc:
         raise FetchError(f"Unsupported URL: {url}")
+    check_url(url)  # refuse private/loopback/metadata targets before anything else
     if not allowed(url):
         raise RobotsDisallowed(f"robots.txt disallows {url}")
     with _domain_lock(u.netloc.lower()):

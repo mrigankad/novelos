@@ -37,11 +37,62 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
-from typing import Iterator, Optional, Tuple
+from typing import Callable, Iterator, Optional, Tuple, TypeVar
 
 
 DEFAULT_MAX_TOKENS = 8192
+# Per-request timeout in seconds (NOVEL_OS_LLM_TIMEOUT overrides).
+DEFAULT_LLM_TIMEOUT = 120.0
+# Attempts for one completion (first try plus retries) and the sleep before each retry.
+LLM_MAX_ATTEMPTS = 3
+LLM_RETRY_DELAYS = (1.0, 2.0)
+_RETRYABLE_NAMES = {"APITimeoutError", "APIConnectionError", "RateLimitError", "InternalServerError",
+                    "ServiceUnavailableError", "Timeout", "ReadTimeout", "ConnectTimeout", "TimeoutException"}
+_T = TypeVar("_T")
+
+
+def llm_timeout() -> float:
+    """Request timeout from NOVEL_OS_LLM_TIMEOUT (seconds); bad or non-positive values fall back."""
+    try:
+        value = float(os.environ.get("NOVEL_OS_LLM_TIMEOUT", DEFAULT_LLM_TIMEOUT))
+    except ValueError:
+        return DEFAULT_LLM_TIMEOUT
+    return value if value > 0 else DEFAULT_LLM_TIMEOUT
+
+
+def _status_of(exc: BaseException) -> Optional[int]:
+    for obj in (exc, getattr(exc, "response", None)):
+        for attr in ("status_code", "status", "code"):
+            v = getattr(obj, attr, None) if obj is not None else None
+            if isinstance(v, int) and not isinstance(v, bool):
+                return v
+    return None
+
+
+def is_retryable(exc: BaseException) -> bool:
+    """429, 5xx, timeouts and dropped connections are worth another try. Auth and
+    bad-request errors are not."""
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    if any(c.__name__ in _RETRYABLE_NAMES for c in type(exc).__mro__):
+        return True
+    status = _status_of(exc)
+    return status == 429 or (status is not None and 500 <= status < 600)
+
+
+def with_retry(call: Callable[[], _T], *, sleep: Optional[Callable[[float], None]] = None) -> _T:
+    """Run call(); on a retryable failure wait with backoff and try again, up to
+    LLM_MAX_ATTEMPTS in total. The last error is re-raised."""
+    for attempt in range(LLM_MAX_ATTEMPTS):
+        try:
+            return call()
+        except Exception as e:  # noqa: BLE001 - classified below
+            if attempt == LLM_MAX_ATTEMPTS - 1 or not is_retryable(e):
+                raise
+            (sleep or time.sleep)(LLM_RETRY_DELAYS[min(attempt, len(LLM_RETRY_DELAYS) - 1)])
+    raise AssertionError("unreachable")  # pragma: no cover
 
 # Convenience aliases -> (base_url, default_model, env_var_name for key)
 OPENAI_COMPAT_ALIASES = {
@@ -133,6 +184,7 @@ class LLMClient:
         self._explicit_api_key = api_key
         # None leaves each provider at its own default.
         self.temperature = temperature
+        self.timeout = llm_timeout()
         # Token usage of the most recent completion: {"input": int, "output": int}.
         self.last_usage: dict = {}
 
@@ -231,7 +283,7 @@ class LLMClient:
         key = self._explicit_api_key or os.environ.get("ANTHROPIC_API_KEY")
         if not key:
             raise LLMError("ANTHROPIC_API_KEY is not set.")
-        kwargs = {"api_key": key}
+        kwargs = {"api_key": key, "timeout": self.timeout, "max_retries": 0}
         if self._explicit_base_url:
             kwargs["base_url"] = self._explicit_base_url
         return anthropic.Anthropic(**kwargs)
@@ -245,14 +297,17 @@ class LLMClient:
         if not key:
             raise LLMError("OPENAI_API_KEY is not set.")
         base = self._explicit_base_url or os.environ.get("OPENAI_BASE_URL")
-        return OpenAI(api_key=key, base_url=base) if base else OpenAI(api_key=key)
+        kw = {"api_key": key, "timeout": self.timeout, "max_retries": 0}
+        if base:
+            kw["base_url"] = base
+        return OpenAI(**kw)
 
     def _build_openai_compatible(self, base_url: str, api_key: str):
         try:
             from openai import OpenAI  # type: ignore
         except ImportError as e:
             raise LLMError("Install: pip install openai") from e
-        return OpenAI(api_key=api_key, base_url=base_url)
+        return OpenAI(api_key=api_key, base_url=base_url, timeout=self.timeout, max_retries=0)
 
     def _build_azure(self, deployment: Optional[str]):
         try:
@@ -266,7 +321,8 @@ class LLMClient:
             raise LLMError("Azure needs AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT.")
         if not deployment:
             raise LLMError("Azure needs NOVEL_OS_MODEL set to the deployment name.")
-        client = AzureOpenAI(api_key=key, api_version=api_version, azure_endpoint=endpoint)
+        client = AzureOpenAI(api_key=key, api_version=api_version, azure_endpoint=endpoint,
+                             timeout=self.timeout, max_retries=0)
         return client, deployment
 
     def _build_bedrock(self):
@@ -279,7 +335,7 @@ class LLMClient:
         region = (self._explicit_base_url or os.environ.get("AWS_REGION")
                   or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1")
         try:
-            return AnthropicBedrock(aws_region=region)
+            return AnthropicBedrock(aws_region=region, timeout=self.timeout, max_retries=0)
         except Exception as e:  # botocore missing or bad config
             raise LLMError(f"AWS Bedrock isn't configured: {e}") from e
 
@@ -291,10 +347,11 @@ class LLMClient:
         key = self._explicit_api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not key:
             raise LLMError("GEMINI_API_KEY (or GOOGLE_API_KEY) is not set.")
+        from google.genai import types  # type: ignore
+        opts = {"timeout": int(self.timeout * 1000)}  # genai takes milliseconds
         if self._explicit_base_url:
-            from google.genai import types  # type: ignore
-            return genai.Client(api_key=key, http_options=types.HttpOptions(base_url=self._explicit_base_url))
-        return genai.Client(api_key=key)
+            opts["base_url"] = self._explicit_base_url
+        return genai.Client(api_key=key, http_options=types.HttpOptions(**opts))
 
     # ----- public API
 
@@ -310,6 +367,9 @@ class LLMClient:
                 return self.complete(system, user)
             finally:
                 self.max_tokens = saved
+        return with_retry(lambda: self._complete_once(system, user))
+
+    def _complete_once(self, system: str, user: str) -> str:
         if self.provider_name == "claude_cli":
             return self._complete_claude_cli(system, user)
         if self.provider_name in ("anthropic", "bedrock"):
@@ -451,7 +511,10 @@ class LLMClient:
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                timeout=self.timeout,
             )
+        except subprocess.TimeoutExpired as e:
+            raise TimeoutError(f"The Claude Code CLI did not answer within {self.timeout:.0f}s") from e
         except OSError as e:
             raise LLMError(f"Failed to invoke the Claude Code CLI: {e}") from e
         if proc.returncode != 0:
