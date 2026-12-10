@@ -5,7 +5,7 @@ import { clsx } from "clsx";
 import { Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, use, useMemo, useState } from "react";
+import { Suspense, use, useEffect, useMemo, useState } from "react";
 import { ProposalsStrip } from "@/components/transfer/proposals-strip";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -47,7 +47,22 @@ function Codex({ id }: { id: string }) {
       && (!needle || e.name.toLowerCase().includes(needle) || e.aliases.some((a) => a.toLowerCase().includes(needle))));
   }, [all.data, kind, q]);
   const current = all.data?.find((e) => e.id === selected) ?? null;
-  const select = (eid: string | null) => router.replace(eid ? `/p/${id}/codex?entry=${eid}` : `/p/${id}/codex`, { scroll: false });
+  // Unsaved edits live in EntryEditor; it reports them here so switching away asks first.
+  const [dirty, setDirty] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const select = async (eid: string | null) => {
+    if (eid !== selected && dirty) {
+      const ok = await confirm({
+        title: "Discard unsaved changes?",
+        body: "Your edits to this entry haven't been saved yet.",
+        confirmLabel: "Discard",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setDirty(false);
+    router.replace(eid ? `/p/${id}/codex?entry=${eid}` : `/p/${id}/codex`, { scroll: false });
+  };
 
   const create = useMutation({
     mutationFn: () => bookApi.createCodex(id, { kind: kind || "character", name: q.trim() || "New entry" }),
@@ -105,17 +120,21 @@ function Codex({ id }: { id: string }) {
 
         <div className="min-w-0">
           {current
-            ? <EntryEditor key={current.id + current.updated_at} id={id} entry={current} all={all.data ?? []} onDeleted={() => select(null)} />
+            ? <EntryEditor key={current.id + current.updated_at} id={id} entry={current} all={all.data ?? []}
+                onDirtyChange={setDirty} onDeleted={() => router.replace(`/p/${id}/codex`, { scroll: false })} />
             : <EmptyState title="Pick an entry" body="Select something on the left, or create a new entry for this tab." />}
         </div>
       </div>
+      {confirmDialog}
     </Page>
   );
 }
 
 type FactRow = { k: string; v: string };
 
-function EntryEditor({ id, entry, all, onDeleted }: { id: string; entry: CodexEntry; all: CodexEntry[]; onDeleted: () => void }) {
+function EntryEditor({ id, entry, all, onDirtyChange, onDeleted }: {
+  id: string; entry: CodexEntry; all: CodexEntry[]; onDirtyChange: (dirty: boolean) => void; onDeleted: () => void;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
   const [name, setName] = useState(entry.name);
@@ -127,6 +146,7 @@ function EntryEditor({ id, entry, all, onDeleted }: { id: string; entry: CodexEn
   const [facts, setFacts] = useState<FactRow[]>(Object.entries(entry.facts ?? {}).map(([k, v]) => ({ k, v: String(v) })));
   const [dirty, setDirty] = useState(false);
   const [portrait, setPortrait] = useState(false);
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const touch = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDirty(true); };
 
   const { confirm, dialog } = useConfirm();
@@ -142,7 +162,7 @@ function EntryEditor({ id, entry, all, onDeleted }: { id: string; entry: CodexEn
   });
   const remove = useMutation({
     mutationFn: () => bookApi.deleteCodex(id, entry.id),
-    onSuccess: () => { void invalidate(); onDeleted(); },
+    onSuccess: () => { onDirtyChange(false); void invalidate(); onDeleted(); },
     onError: (e) => toast(String(e), "error"),
   });
 
