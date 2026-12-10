@@ -53,6 +53,12 @@ class Memory(SQLModel, table=True):
     created_at: datetime = created_field()
     last_recalled_at: Optional[datetime] = None
     recall_count: int = 0
+    # Bi-temporal validity (Zep/Graphiti style): the fact holds from valid_from_chapter
+    # up to, not including, valid_to_chapter. NULL valid_to means still current. A retcon
+    # closes the old row and points superseded_by at its replacement instead of deleting it.
+    valid_from_chapter: int = Field(default=0)
+    valid_to_chapter: Optional[int] = Field(default=None, nullable=True)
+    superseded_by: Optional[str] = Field(default=None, nullable=True)
 
 
 class Thread(SQLModel, table=True):
