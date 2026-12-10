@@ -2,6 +2,21 @@ import { api, type Project } from "@/lib/api";
 
 export type ChapterStatus = "planned" | "drafting" | "drafted" | "revising" | "final";
 
+/** A beat is a plain string (older books) or text with a word budget from the Architect. */
+export type Beat = string | { text: string; words?: number | null };
+
+export const beatText = (b: Beat): string => (typeof b === "string" ? b : b.text ?? "");
+export const beatWords = (b: Beat): number | null => (typeof b === "string" ? null : b.words ?? null);
+
+/** Written by the draft run's beat check (server/agents/outline.py). No model call behind it. */
+export interface BeatReport {
+  beats: { beat: number; text: string; budget: number; words: number; error: number; coverage: number }[];
+  words: number;
+  target_words: number;
+  mean_coverage: number;
+  mean_abs_error: number;
+}
+
 export interface ChapterRow {
   id: string;
   number: number;
@@ -10,7 +25,7 @@ export interface ChapterRow {
   pov: string;
   status: ChapterStatus | string;
   synopsis: string;
-  beats: string[];
+  beats: Beat[];
   word_count: number;
   target_words: number;
   assigned_agent_id: string | null;
