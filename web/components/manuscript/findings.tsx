@@ -4,7 +4,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ArrowUpRight, Check } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { bookApi, type Finding, type Severity } from "@/lib/api/book";
 
@@ -20,11 +22,16 @@ export function fixHref(projectId: string, f: Finding): string | null {
 export function FindingRow({ projectId, finding, compact }: { projectId: string; finding: Finding; compact?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const [ruling, setRuling] = useState(false);
+  const [reason, setReason] = useState("");
   const exempt = useMutation({
-    mutationFn: () => bookApi.exempt(projectId, finding),
+    mutationFn: () => bookApi.exempt(projectId, finding, reason.trim()),
     onSuccess: () => {
       toast("Marked intentional. Agents will remember the ruling.", "success");
+      setRuling(false);
+      setReason("");
       void qc.invalidateQueries({ queryKey: ["p", projectId, "codex", "continuity"] });
+      void qc.invalidateQueries({ queryKey: ["p", projectId, "codex", "exemptions"] });
       void qc.invalidateQueries({ queryKey: ["p", projectId, "memory"] });
     },
     onError: (e) => toast(String(e), "error"),
@@ -43,10 +50,21 @@ export function FindingRow({ projectId, finding, compact }: { projectId: string;
               <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </Link>
           )}
-          <Button variant="ghost" size="sm" onClick={() => exempt.mutate()} disabled={exempt.isPending}>
-            <Check className="h-3.5 w-3.5" strokeWidth={1.75} /> This is intentional
-          </Button>
+          {!ruling && (
+            <Button variant="ghost" size="sm" onClick={() => setRuling(true)}>
+              <Check className="h-3.5 w-3.5" strokeWidth={1.75} /> This is intentional
+            </Button>
+          )}
         </div>
+        {ruling && (
+          <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); exempt.mutate(); }}>
+            <Input aria-label="Reason for the ruling" value={reason} onChange={(e) => setReason(e.target.value)}
+              placeholder="Why is this intentional? (optional)" className="min-w-[220px] flex-1 text-[13px]" autoFocus
+              onKeyDown={(e) => { if (e.key === "Escape") setRuling(false); }} />
+            <Button size="sm" type="submit" disabled={exempt.isPending}>Mark intentional</Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => { setRuling(false); setReason(""); }}>Cancel</Button>
+          </form>
+        )}
       </div>
     </li>
   );

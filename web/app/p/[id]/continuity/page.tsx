@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { use } from "react";
 import { FindingRow, SEVERITY_LABEL } from "@/components/manuscript/findings";
+import { RulingsList } from "@/components/manuscript/rulings";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { QueryState } from "@/components/ui/query-state";
 import { bk, bookApi, type Severity } from "@/lib/api/book";
@@ -45,6 +46,8 @@ export default function ContinuityPage({ params }: { params: Promise<{ id: strin
           );
         }}
       </QueryState>
+
+      <RulingsList projectId={id} />
     </Page>
   );
 }

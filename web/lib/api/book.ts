@@ -88,6 +88,14 @@ export interface Finding {
   fix: { type: "chapter"; chapter: number } | { type: "codex"; id: string } | null;
 }
 
+/** An author's ruling that a finding is intentional. `finding_key` is e.g. "dormant_thread:<id>". */
+export interface Exemption {
+  id: string;
+  finding_key: string;
+  reason: string;
+  created_at: string;
+}
+
 export interface ContinuityReport {
   findings: Finding[];
   counts: Record<Severity, number>;
@@ -133,6 +141,7 @@ export const bookApi = {
   exempt: (id: string, f: Finding, reason = "") =>
     api.post(`${P(id)}/continuity/exemptions`, { key: f.key, message: f.message, reason }),
   unexempt: (id: string, key: string) => api.del(`${P(id)}/continuity/exemptions/${encodeURIComponent(key)}`),
+  exemptions: (id: string) => api.get<Exemption[]>(`${P(id)}/continuity/exemptions`),
 };
 
 /** React Query keys. Codex-domain events also cover threads and continuity. */
@@ -145,6 +154,7 @@ export const bk = {
   links: (id: string) => ["p", id, "codex", "links"] as const,
   threads: (id: string) => ["p", id, "codex", "threads"] as const,
   continuity: (id: string, chapter?: number) => ["p", id, "codex", "continuity", chapter ?? "all"] as const,
+  exemptions: (id: string) => ["p", id, "codex", "exemptions"] as const,
 };
 
 export const ACT_NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];

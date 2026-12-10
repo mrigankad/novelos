@@ -67,7 +67,7 @@ function CastCard({ a, selected, onOpen, run, onStop }: {
   );
 }
 
-function Segmented({ value, onChange }: { value: Autonomy; onChange: (v: Autonomy) => void }) {
+function Segmented({ value, onChange }: { value: Autonomy | "mixed"; onChange: (v: Autonomy) => void }) {
   const opts: [Autonomy, string][] = [["ask", "Ask before acting"], ["autopilot", "Autopilot"]];
   return (
     <div className="inline-flex rounded-[10px] bg-sheet p-0.5" role="radiogroup" aria-label="Autonomy">
@@ -78,6 +78,11 @@ function Segmented({ value, onChange }: { value: Autonomy; onChange: (v: Autonom
           {label}
         </button>
       ))}
+      {value === "mixed" && (
+        <span className="flex h-8 items-center rounded-[8px] px-3 text-[12px] font-semibold text-muted" title="Agents differ. Choose one to set them all.">
+          Mixed
+        </span>
+      )}
     </div>
   );
 }
@@ -113,7 +118,9 @@ export default function Room() {
   const byId = useMemo(() => new Map((agents.data ?? []).map((a) => [a.id, a])), [agents.data]);
   const current = list.find((c) => c.number === chapter);
   const cast = agents.data ?? [];
-  const autonomy: Autonomy = cast.length && cast.every((a) => a.autonomy === "autopilot") ? "autopilot" : "ask";
+  // "mixed" when agents disagree; the toggle then shows neither option as chosen.
+  const autonomyValues = new Set(cast.map((a) => a.autonomy));
+  const autonomy: Autonomy | "mixed" = autonomyValues.size > 1 ? "mixed" : cast[0]?.autonomy ?? "ask";
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: ["p", id, "message"] });
@@ -137,6 +144,7 @@ export default function Room() {
   const setAutonomy = useMutation({
     mutationFn: (v: Autonomy) => agentsApi.setAutonomy(id, v),
     onSuccess: (data) => qc.setQueryData(agentKeys.agents(id), data),
+    onError: (e: Error) => toast(e.message, "error"),
   });
   const pipeline = useMutation({
     mutationFn: () => agentsApi.pipeline(id, chapter!),
@@ -168,7 +176,18 @@ export default function Room() {
   const editing = sheet.agentId ? byId.get(sheet.agentId) : undefined;
 
   const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages.data?.length]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+  // Follow the conversation as replies stream in, but never pull a reader away from older messages.
+  const streamedChars = (messages.data ?? []).reduce((n, m) => n + m.body.length, 0);
+  useEffect(() => {
+    if (nearBottom.current) endRef.current?.scrollIntoView({ block: "end" });
+  }, [streamedChars, messages.data?.length]);
+  useEffect(() => { nearBottom.current = true; }, [chapter]);
 
   const castPanel = (
     <>
@@ -255,7 +274,7 @@ export default function Room() {
             )}
           </div>
         ) : <>
-        <div className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
+        <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
           {chapters.isLoading ? <Skeleton className="h-40" /> : list.length === 0 ? (
             <EmptyState title="No chapters yet" body="Add a chapter in the manuscript, then bring the cast in here to plan and draft it." />
           ) : messages.data?.length === 0 ? (

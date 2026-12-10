@@ -2,9 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Box, Check, Copy, FileDown, ImageDown, Plus, Sparkles, Upload, X } from "lucide-react";
+import { Box, Check, Copy, FileDown, ImageDown, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { QueryState } from "@/components/ui/query-state";
@@ -13,7 +13,7 @@ import { Select as Dropdown } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
 import {
-  coverApi, mediaApi, publishKeys,
+  coverApi, mediaApi, publishApi, publishKeys,
   type CoverConcept, type CoverDesign, type CoverFormat, type CoverSpec, type Paper,
 } from "@/lib/api/publish";
 import { CoverStage } from "./cover-stage";
@@ -45,6 +45,9 @@ export function CoverStudio({ projectId }: { projectId: string }) {
     queryKey: publishKeys.spec(projectId, format, trim, paper, cover?.pages),
     queryFn: () => coverApi.spec(projectId, format, trim, paper, cover?.pages),
   });
+
+  const caps = useQuery({ queryKey: publishKeys.capabilities(projectId), queryFn: () => publishApi.capabilities(projectId) });
+  const pdfReady = caps.data?.pdf === true;
 
   const invalidate = () => qc.invalidateQueries({ queryKey: publishKeys.all(projectId) });
   const create = useMutation({
@@ -102,6 +105,7 @@ export function CoverStudio({ projectId }: { projectId: string }) {
               ) : null}
             </QueryState>
             {spec.data && <PrintSpec spec={spec.data} />}
+            {forFormat.length > 0 && <DesignList projectId={projectId} designs={forFormat} onChanged={invalidate} />}
             {cover && <CoverEditor key={cover.id} projectId={projectId} cover={cover} spec={spec.data} onSaved={invalidate} />}
             <Concepts projectId={projectId} cover={cover} onApplied={invalidate} />
             {cover && <PreflightList projectId={projectId} coverId={cover.id} />}
@@ -111,9 +115,15 @@ export function CoverStudio({ projectId }: { projectId: string }) {
               <Box size={16} strokeWidth={S} />3D mockup
             </Button>
             {cover && (format === "paperback" || format === "hardcover") ? (
-              <a href={coverApi.exportUrl(projectId, cover.id, "pdf")} className="flex-1">
-                <Button className="w-full"><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
-              </a>
+              pdfReady ? (
+                <a href={coverApi.exportUrl(projectId, cover.id, "pdf")} className="flex-1">
+                  <Button className="w-full"><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
+                </a>
+              ) : (
+                <Button className="flex-1" disabled title={caps.data ? "Install reportlab on the server" : undefined}>
+                  <FileDown size={16} strokeWidth={S} />Export print PDF
+                </Button>
+              )
             ) : cover ? (
               <a href={coverApi.exportUrl(projectId, cover.id, "jpg")} className="flex-1">
                 <Button className="w-full"><ImageDown size={16} strokeWidth={S} />Export JPEG</Button>
@@ -264,8 +274,8 @@ function CoverEditor({ projectId, cover, spec, onSaved }: { projectId: string; c
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <ColorInput label="Background" value={cover.colors?.background || "#14131a"} onChange={(v) => save.mutate({ colors: { ...cover.colors, background: v } })} />
-        <ColorInput label="Type" value={cover.colors?.text || "#ffffff"} onChange={(v) => save.mutate({ colors: { ...cover.colors, text: v } })} />
+        <ColorInput label="Background" value={cover.colors?.background || "#14131a"} onCommit={(v) => save.mutate({ colors: { ...cover.colors, background: v } })} />
+        <ColorInput label="Type" value={cover.colors?.text || "#ffffff"} onCommit={(v) => save.mutate({ colors: { ...cover.colors, text: v } })} />
       </div>
 
       {print && (
@@ -284,9 +294,6 @@ function CoverEditor({ projectId, cover, spec, onSaved }: { projectId: string; c
           </label>
         </>
       )}
-      {!cover.selected && (
-        <Button size="sm" variant="secondary" onClick={() => save.mutate({ selected: true })}>Use this design for launch</Button>
-      )}
     </section>
   );
 }
@@ -301,12 +308,104 @@ function Select({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
-function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+/** Colour picker: shows the local value at once and saves once the picker has been idle for 300ms. */
+function ColorInput({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [committed, setCommitted] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<{ v: string; fn: (v: string) => void } | null>(null);
+
+  // A new value from the server (e.g. a palette applied elsewhere) replaces the local draft.
+  if (value !== committed) { setCommitted(value); setDraft(value); }
+
+  const flush = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    p.fn(p.v);
+  };
+  // Save a change still waiting on the debounce when the editor unmounts.
+  useEffect(() => () => flush(), []);
+
   return (
     <label className="flex items-center gap-2 rounded-[10px] border border-rule-strong px-2 py-1.5">
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0" />
+      <input type="color" value={draft}
+        onChange={(e) => {
+          const v = e.target.value;
+          setDraft(v);
+          pending.current = { v, fn: onCommit };
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => { flush(); setCommitted(v); }, 300);
+        }}
+        className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0" />
       <span className="text-[12px] text-body">{label}</span>
     </label>
+  );
+}
+
+function DesignList({ projectId, designs, onChanged }: {
+  projectId: string; designs: CoverDesign[]; onChanged: () => void;
+}) {
+  const toast = useToast();
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  // Click-again confirmation resets after a few seconds.
+  useEffect(() => {
+    if (!confirmId) return;
+    const t = setTimeout(() => setConfirmId(null), 4000);
+    return () => clearTimeout(t);
+  }, [confirmId]);
+
+  const choose = useMutation({
+    mutationFn: (id: string) => coverApi.select(projectId, id),
+    onSuccess: () => onChanged(),
+    onError: (e: Error) => toast(e.message, "error"),
+  });
+  const remove = useMutation({
+    mutationFn: async (d: CoverDesign) => {
+      await coverApi.remove(projectId, d.id);
+      // The server does not reselect, so launch falls to another design if one remains.
+      const next = designs.find((x) => x.id !== d.id);
+      if (d.selected && next) await coverApi.select(projectId, next.id);
+    },
+    onSuccess: () => { toast("Design deleted", "success"); onChanged(); },
+    onError: (e: Error) => toast(e.message, "error"),
+  });
+
+  return (
+    <section>
+      <h2 className="label mb-2">Designs for this format</h2>
+      <ul>
+        {designs.map((d, i) => {
+          return (
+            <li key={d.id} className="flex items-center justify-between gap-3 border-b border-rule py-2.5 text-[13px] last:border-0">
+              <div className="min-w-0">
+                <p className="text-ink">Design {i + 1} · {d.trim} · {d.paper}</p>
+                {d.selected && <p className="text-[12px] text-gall">Used for launch</p>}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                {!d.selected && (
+                  <Button size="sm" variant="ghost" disabled={choose.isPending} onClick={() => choose.mutate(d.id)}>
+                    <Check size={14} strokeWidth={S} />Use for launch
+                  </Button>
+                )}
+                {confirmId === d.id ? (
+                  <Button size="sm" variant="danger" disabled={remove.isPending} onClick={() => { setConfirmId(null); remove.mutate(d); }}>
+                    Click again to confirm
+                  </Button>
+                ) : (
+                  <button type="button" aria-label={`Delete design ${i + 1}`}
+                    onClick={() => setConfirmId(d.id)}
+                    className="rounded-[8px] p-1.5 text-muted hover:bg-sheet hover:text-fail">
+                    <Trash2 size={14} strokeWidth={S} />
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
