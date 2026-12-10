@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Pencil, Pin, Plus, Search, Trash2 } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -23,6 +23,15 @@ function MemoryRow({ m, agent, onPatch, onDelete }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(m.content);
+  // Importance is a controlled slider. It saves once: on pointer release, or after a pause while using the keys.
+  const [importance, setImportance] = useState(m.importance);
+  const [synced, setSynced] = useState(m.importance);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  if (m.importance !== synced) { setSynced(m.importance); setImportance(m.importance); }
+  const saveImportance = (v: number) => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (v !== m.importance) onPatch({ importance: v });
+  };
   return (
     <li className="group flex gap-4 border-b border-rule py-3 last:border-0">
       <div className="min-w-0 flex-1">
@@ -46,9 +55,14 @@ function MemoryRow({ m, agent, onPatch, onDelete }: {
       </div>
       <div className="flex shrink-0 items-start gap-1">
         <label className="flex items-center gap-2 pt-1 text-[11px] text-muted" title="Importance">
-          <input type="range" min={0} max={1} step={0.1} defaultValue={m.importance}
-            onPointerUp={(e) => onPatch({ importance: Number((e.target as HTMLInputElement).value) })}
-            onKeyUp={(e) => onPatch({ importance: Number((e.target as HTMLInputElement).value) })}
+          <input type="range" min={0} max={1} step={0.1} value={importance}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setImportance(v);
+              if (timer.current) clearTimeout(timer.current);
+              timer.current = setTimeout(() => saveImportance(v), 400);
+            }}
+            onPointerUp={(e) => saveImportance(Number(e.currentTarget.value))}
             className="w-20 accent-gall" aria-label="Importance" />
         </label>
         <Button size="sm" variant="ghost" aria-label={m.pinned ? "Unpin" : "Pin"} onClick={() => onPatch({ pinned: !m.pinned })}
