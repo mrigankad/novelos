@@ -332,6 +332,8 @@ def _touch(session: Session, x: BetaReader) -> None:
 @router.get("/read/{token}")
 def read_view(token: str, session: Session = Depends(get_session)):
     x, r = _reader(session, token)
+    if not ratelimit.allow(f"view:{token}", ratelimit.VIEWS_PER_HOUR):
+        raise HTTPException(429, "Too many page loads. Try again in a little while.")
     p = session.get(Project, r.project_id)
     chs = session.exec(select(Chapter).where(Chapter.project_id == r.project_id, Chapter.number.in_(r.chapters))
                        .order_by(Chapter.number)).all()
@@ -376,6 +378,8 @@ def read_comment(token: str, body: CommentIn, session: Session = Depends(get_ses
 @router.post("/read/{token}/progress")
 def read_progress(token: str, body: ProgressIn, session: Session = Depends(get_session)):
     x, r = _reader(session, token)
+    if not ratelimit.allow(f"progress:{token}", ratelimit.PROGRESS_PER_HOUR):
+        raise HTTPException(429, "Too many progress updates. Try again in a little while.")
     if body.chapter not in r.chapters:
         raise HTTPException(400, "That chapter isn't part of this round")
     g = session.exec(select(BetaProgress).where(BetaProgress.reader_id == x.id,
