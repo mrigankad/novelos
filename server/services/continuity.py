@@ -2,6 +2,12 @@
 
 Other areas call continuity_findings(); the Guardian agent and the MCP server use it.
 Ported from core/continuity_engine.py, but reading DB rows instead of the JSON StoryState.
+
+Entity state machine (after SCORE, arXiv 2503.23512): every Codex character and item can be
+active, lost, destroyed, dead or absent, changed at a chapter. States are inferred from the
+text where a sentence states the change plainly (see infer_states) and can be set by the
+author (EntityState rows). A later chapter that uses an entity while it is in a non-active
+state, with no return or recovery before that chapter, is flagged.
 """
 
 from __future__ import annotations
@@ -11,7 +17,7 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-from ..models import Chapter, CodexEntry, ContinuityExemption, PlotThread
+from ..models import Chapter, CodexEntry, ContinuityExemption, EntityState, GuardianFinding, PlotThread
 
 DORMANT_THREAD_GAP_CHAPTERS = 3
 ABSENT_CHARACTER_GAP_CHAPTERS = 5
@@ -21,11 +27,32 @@ _EVENT_CHAPTER_FACTS = ("died_chapter", "death_chapter", "lost_chapter", "destro
                         "status_chapter", "since_chapter")
 _SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2}
 
+# ---- entity states ----------------------------------------------------------------------
+STATES = ("active", "lost", "destroyed", "dead", "absent")
+# Which non-active states each Codex kind can take. Other kinds are only set by the author.
+STATE_KINDS = {"character": ("dead", "absent"), "item": ("lost", "destroyed")}
+_STATE_CUES = {
+    "dead": re.compile(r"\b(?:died|dies|dead(?! (?:tired|calm|quiet|silence|set|on|right|end|asleep|drunk|sober|certain))"
+                       r"|killed|deceased|buried|funeral|corpse|murdered|perished)\b", re.IGNORECASE),
+    "absent": re.compile(r"\b(?:left town|went abroad|was away|went away|gone away|departed|was absent)\b", re.IGNORECASE),
+    "lost": re.compile(r"\b(?:lost|misplaced|vanished|disappeared|stolen)\b", re.IGNORECASE),
+    "destroyed": re.compile(r"\b(?:destroyed|shattered|smashed|burned|burnt|ruined|demolished|crushed)\b", re.IGNORECASE),
+}
+_RECOVERY_CUE = re.compile(r"\b(?:returned|came back|comes back|reappeared|recovered|restored|rebuilt|reforged|"
+                           r"repaired|resurrected|retrieved|reclaimed|found|discovered|unearthed)\b", re.IGNORECASE)
+# A hedged or negated sentence asserts nothing: "did not die", "nearly died", "if she is killed".
+_HEDGE_CUE = re.compile(r"\b(?:not|never|no|nor|without|nearly|almost|unless|if|whether|maybe|perhaps)\b|n't\b",
+                        re.IGNORECASE)
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+_STATE_KIND = {"dead": "dead_character_activity", "absent": "absent_character_activity",
+               "lost": "lost_object_activity", "destroyed": "lost_object_activity"}
+
 
 def _finding(key: str, severity: str, kind: str, message: str, *, chapter: Optional[int] = None,
-             entity: Optional[str] = None, suggestion: str = "", fix: Optional[dict] = None) -> dict:
+             entity: Optional[str] = None, suggestion: str = "", fix: Optional[dict] = None,
+             spans: Optional[list] = None) -> dict:
     return {"key": key, "severity": severity, "kind": kind, "message": message, "chapter": chapter,
-            "entity": entity, "suggestion": suggestion, "fix": fix}
+            "entity": entity, "suggestion": suggestion, "fix": fix, "spans": spans or []}
 
 
 def _names(e: CodexEntry) -> list[str]:
@@ -45,6 +72,93 @@ def _int(v) -> Optional[int]:
         return int(str(v).strip().lstrip("ch").strip())
     except (TypeError, ValueError):
         return None
+
+
+def _sentences(text: str) -> list[str]:
+    """Sentences as exact substrings of the text, so they can serve as verbatim quotes."""
+    return [s.strip() for s in _SENTENCE_SPLIT.split(text or "") if s and s.strip()]
+
+
+def state_cue(sentence: str, kind: str) -> Optional[str]:
+    """The state a sentence plainly asserts for an entity of this kind: a non-active state,
+    "active" for a return or recovery, or None when the sentence says nothing usable."""
+    if kind not in STATE_KINDS or _HEDGE_CUE.search(sentence):
+        return None
+    hits = [s for s in STATE_KINDS[kind] if _STATE_CUES[s].search(sentence)]
+    recovers = bool(_RECOVERY_CUE.search(sentence))
+    if recovers and not hits:
+        return "active"
+    if len(hits) == 1 and not recovers:
+        return hits[0]
+    return None  # both or neither: ambiguous, so say nothing
+
+
+def infer_states(entries: list[CodexEntry], chapters: list[Chapter]) -> dict[str, list[dict]]:
+    """Deterministic state events per entity id, from sentences that name the entity and
+    state the change plainly. Each event: state, chapter, source="inferred", quote (verbatim)."""
+    out: dict[str, list[dict]] = {}
+    for e in entries:
+        if e.kind not in STATE_KINDS or not _names(e):
+            continue
+        pat = _pattern(e)
+        for c in chapters:
+            for sent in _sentences(c.text):
+                if not pat.search(sent):
+                    continue
+                st = state_cue(sent, e.kind)
+                if st:
+                    out.setdefault(e.id, []).append({"state": st, "chapter": c.number, "source": "inferred",
+                                                     "quote": sent})
+    return out
+
+
+def _timeline(events: list[dict]) -> list[dict]:
+    """Sort a state timeline: by chapter, and within a chapter a loss is read before a recovery,
+    so "lost and found in ch 3" ends active."""
+    return sorted(events, key=lambda ev: (ev["chapter"], 1 if ev["state"] == "active" else 0))
+
+
+def entity_timelines(session: Session, project_id: str, entries: list[CodexEntry],
+                     chapters: list[Chapter]) -> dict[str, list[dict]]:
+    """Inferred and author state events per entity id, in timeline order."""
+    timelines = infer_states(entries, chapters)
+    for row in session.exec(select(EntityState).where(EntityState.project_id == project_id)).all():
+        timelines.setdefault(row.codex_entry_id, []).append({
+            "state": row.state, "chapter": row.chapter, "source": "author", "quote": "", "id": row.id,
+            "note": row.note})
+    return {k: _timeline(v) for k, v in timelines.items()}
+
+
+def state_at(timeline: list[dict], chapter: int) -> str:
+    """The state in force before `chapter` (events in that chapter itself are not counted)."""
+    state = "active"
+    for ev in timeline:
+        if ev["chapter"] < chapter:
+            state = ev["state"]
+    return state
+
+
+def state_report(session: Session, project_id: str) -> dict:
+    """What the state machine currently believes, for the author to read and correct."""
+    entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
+    chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
+                            .order_by(Chapter.number)).all()
+    names = {e.id: e.name for e in entries}
+    timelines = entity_timelines(session, project_id, entries, chapters)
+    events = []
+    for eid, tl in timelines.items():
+        for ev in tl:
+            events.append({"entity_id": eid, "entity": names.get(eid, ""), "state": ev["state"],
+                           "chapter": ev["chapter"], "source": ev["source"], "quote": ev["quote"],
+                           "note": ev.get("note", ""), "id": ev.get("id")})
+    current = []
+    for eid, tl in timelines.items():
+        if tl:
+            last = tl[-1]
+            current.append({"entity_id": eid, "entity": names.get(eid, ""), "state": last["state"],
+                            "chapter": last["chapter"], "source": last["source"]})
+    events.sort(key=lambda x: (x["entity"], x["chapter"]))
+    return {"events": events, "current": current}
 
 
 def all_findings(session: Session, project_id: str, as_of: Optional[int] = None) -> list[dict]:
@@ -131,6 +245,51 @@ def all_findings(session: Session, project_id: str, as_of: Optional[int] = None)
                                 chapter=seen[-1], entity=e.id, fix={"type": "codex", "id": e.id},
                                 suggestion="Add a 'died_chapter' fact so later appearances can be checked."))
 
+    # Entity state machine: a non-active entity used later with no return in between -------
+    timelines = entity_timelines(session, project_id, entries, chapters)
+    for e in entries:
+        tl = [ev for ev in timelines.get(e.id, []) if ev["chapter"] <= cur]
+        facts_status = str((e.facts or {}).get("status", "")).strip().lower()
+        if not tl or not _names(e) or e.kind not in STATE_KINDS:
+            continue
+        if facts_status in DEAD_WORDS or facts_status in GONE_WORDS:
+            continue  # the Codex fact check above already covers this entity
+        pat = _pattern(e)
+        for n in appearances.get(e.id, []):
+            if any(ev["chapter"] == n for ev in tl):
+                continue  # a change or recovery in the same chapter: not decidable here
+            cause = [ev for ev in tl if ev["chapter"] < n]
+            if not cause or cause[-1]["state"] == "active":
+                continue
+            ev = cause[-1]
+            state = ev["state"]
+            spans = []
+            if ev["source"] == "inferred":
+                spans.append({"chapter": ev["chapter"], "quote": ev["quote"]})
+            use = next((s for s in _sentences(next(c.text for c in in_scope if c.number == n)) if pat.search(s)), "")
+            if use:
+                spans.append({"chapter": n, "quote": use})
+            origin = "from the text" if ev["source"] == "inferred" else "set by the author"
+            out.append(_finding(
+                f"state:{e.id}:{state}:{n}", "critical" if state in ("dead", "destroyed") else "warning",
+                _STATE_KIND[state],
+                f"{e.name} is {state} since ch {ev['chapter']} ({origin}), but is used in ch {n} "
+                f"with no return or recovery in between.",
+                chapter=n, entity=e.id, fix={"type": "chapter", "chapter": n}, spans=spans,
+                suggestion="Show how they return or are recovered, or record a recovery state for the "
+                           "chapter it happens in, or exempt this if the use is a memory or flashback."))
+            break
+
+    # Evidence-grounded findings from the Guardian's evidence pass (stored, verbatim spans) ---
+    for g in session.exec(select(GuardianFinding).where(GuardianFinding.project_id == project_id)).all():
+        last = max(g.chapter_a, g.chapter_b)
+        if last > cur:
+            continue
+        out.append(_finding(g.key, g.severity, g.kind, g.message, chapter=last, entity=None,
+                            fix={"type": "chapter", "chapter": last},
+                            suggestion="Check the quoted passages; fix one of them or mark the change intentional.",
+                            spans=list(g.spans or [])))
+
     # Chapter status vs text --------------------------------------------------
     for c in chapters:
         if c.status == "planned" and c.word_count > 0:
@@ -155,7 +314,8 @@ def exempt_keys(session: Session, project_id: str) -> set[str]:
 
 def continuity_findings(session: Session, project_id: str, chapter: Optional[int] = None) -> list[dict]:
     """Deterministic findings: [{"key", "severity": critical|warning|info, "kind", "message",
-    "chapter", "entity"}], with author exemptions already removed.
+    "chapter", "entity", "spans"}], with author exemptions already removed. `spans` are
+    verbatim quotes as [{"chapter": n, "quote": "..."}] (empty when a check has none).
 
     With `chapter`, checks run as of that chapter and only findings about it (or
     book-wide ones with no chapter) are returned.
