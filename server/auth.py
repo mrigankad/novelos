@@ -11,7 +11,7 @@ Novel OS is a single-author studio. Two modes:
   session is an HttpOnly, HMAC-signed cookie. Reader links stay public.
 
 Requests arrive through the Next.js proxy, so the original client address is
-taken from X-Forwarded-For when the direct peer is loopback (the proxy).
+the last X-Forwarded-For hop when the direct peer is loopback (the proxy).
 """
 
 from __future__ import annotations
@@ -75,15 +75,26 @@ def _is_loopback(host: str) -> bool:
         return host.strip().lower() == "localhost"
 
 
+def client_ip(peer: Optional[str], forwarded_for: Optional[str]) -> str:
+    """The address to trust for this request.
+
+    Only the Next proxy (a loopback peer) may tell us the real client, and it does so
+    by appending to X-Forwarded-For, so only the LAST hop is trusted. The first hop is
+    whatever the browser sent and can be forged. A non-loopback peer is used as-is
+    and any X-Forwarded-For it sent is ignored."""
+    if not peer:
+        return ""
+    if not _is_loopback(peer) or not forwarded_for:
+        return peer
+    last = forwarded_for.split(",")[-1].strip()
+    return last or peer
+
+
 def client_is_local(peer: Optional[str], forwarded_for: Optional[str]) -> bool:
-    """True when the real client is this computer. Behind the Next proxy the peer
-    is loopback, so the first X-Forwarded-For hop decides."""
+    """True when the real client is this computer (see client_ip)."""
     if not peer or not _is_loopback(peer):
         return False
-    if forwarded_for:
-        first = forwarded_for.split(",")[0].strip()
-        return _is_loopback(first)
-    return True
+    return _is_loopback(client_ip(peer, forwarded_for))
 
 
 def is_public(path: str) -> bool:

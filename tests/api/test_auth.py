@@ -48,3 +48,29 @@ def test_login_is_rate_limited(client, monkeypatch):
     monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
     codes = [client.post("/api/auth/login", json={"password": "nope"}).status_code for _ in range(12)]
     assert codes[:10] == [401] * 10 and codes[-1] == 429
+
+
+def test_spoofed_first_forwarded_hop_does_not_grant_local_access():
+    # A remote caller sends "X-Forwarded-For: 127.0.0.1"; Next appends the real address.
+    assert not auth.client_is_local("127.0.0.1", "127.0.0.1, 203.0.113.9")
+    assert not auth.client_is_local("127.0.0.1", "10.0.0.1, 203.0.113.9")
+    assert auth.client_ip("127.0.0.1", "127.0.0.1, 203.0.113.9") == "203.0.113.9"
+
+
+def test_last_forwarded_hop_from_loopback_proxy_is_trusted():
+    assert auth.client_is_local("127.0.0.1", "203.0.113.9, 127.0.0.1")
+
+
+def test_forwarded_header_from_direct_remote_peer_is_ignored():
+    assert not auth.client_is_local("203.0.113.50", "127.0.0.1")
+    assert auth.client_ip("203.0.113.50", "127.0.0.1") == "203.0.113.50"
+
+
+def test_spoofed_header_cannot_dodge_password_gate(monkeypatch):
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    ok, code, _ = auth.allowed("/api/projects", "127.0.0.1", "127.0.0.1, 203.0.113.9", None)
+    assert not ok and code == 401
+    monkeypatch.delenv("NOVEL_OS_PASSWORD")
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    ok, code, _ = auth.allowed("/api/projects", "127.0.0.1", "127.0.0.1, 203.0.113.9", None)
+    assert not ok and code == 403
