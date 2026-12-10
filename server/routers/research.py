@@ -204,6 +204,10 @@ def delete_task(project_id: str, task_id: str, session: Session = Depends(get_se
     events.publish(project_id, "research.updated", {"id": task_id, "deleted": True})
 
 
+MAX_ENTRY_NOTES = 20_000  # Codex notes stop growing here
+MAX_CITATION_CHARS = 2_000
+
+
 @router.post("/projects/{project_id}/research/sources/{source_id}/file", response_model=SourceOut)
 def file_source(project_id: str, source_id: str, body: FileIn, session: Session = Depends(get_session)):
     """File a finding into the Codex: append to an entry's notes with a citation."""
@@ -223,18 +227,25 @@ def file_source(project_id: str, source_id: str, body: FileIn, session: Session 
         if not entry:
             entry = CodexEntry(project_id=project_id, kind=body.kind or "lore", name=name,
                                summary=src.note[:300])
-    citation = f"{src.note}"
+    citation = f"{src.note}"[:MAX_CITATION_CHARS]
     if src.excerpt:
-        citation += f'\n> "{src.excerpt}"'
-    citation += f"\nSource: {src.title or swarm.domain(src.url)}, {src.url}"
-    entry.notes = (entry.notes.rstrip() + "\n\n" if entry.notes.strip() else "") + citation
-    entry.updated_at = now()
-    session.add(entry)
-    session.flush()
+        citation += f'\n> "{src.excerpt[:MAX_CITATION_CHARS]}"'
+    citation += f"\nSource: {(src.title or swarm.domain(src.url))[:300]}, {src.url[:2000]}"
+    # Dedupe by source: filing the same finding twice (to the same entry) adds nothing.
+    already = src.filed_to_codex_id == entry.id or citation in (entry.notes or "")
+    if not already:
+        notes = (entry.notes.rstrip() + "\n\n" if entry.notes.strip() else "") + citation
+        if len(notes) > MAX_ENTRY_NOTES:
+            raise HTTPException(409, "That Codex entry's notes are full. File this into a new entry.")
+        entry.notes = notes
+        entry.updated_at = now()
+        session.add(entry)
+        session.flush()
     src.filed_to_codex_id = entry.id
     session.add(src)
     session.commit()
     session.refresh(src)
-    events.publish(project_id, "codex.updated", {"id": entry.id})
+    if not already:
+        events.publish(project_id, "codex.updated", {"id": entry.id})
     events.publish(project_id, "research.updated", {"id": task.id, "source": src.id})
     return _src(src)
