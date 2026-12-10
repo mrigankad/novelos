@@ -1,7 +1,7 @@
 "use client";
 
 import { Code2, FolderGit2, Globe2, MoreHorizontal, Sparkles, Star, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge, Page, Skeleton } from "@/components/ui/page";
@@ -113,6 +113,20 @@ function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?:
   const qc = useQueryClient();
   const toast = useToast();
   const [menu, setMenu] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = `provider-menu-${provider.id}`;
+  const close = (refocus = false) => { setMenu(false); if (refocus) trigger.current?.focus(); };
+
+  // Outside click closes the menu. Focus moves to the first item when it opens.
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener("pointerdown", onDown);
+    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [menu]);
+
   const refresh = () => qc.invalidateQueries({ queryKey: ["settings"] });
   const makeDefault = useMutation({ mutationFn: () => settingsApi.setDefault(conn!.id), onSuccess: refresh });
   const remove = useMutation({
@@ -137,24 +151,37 @@ function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?:
         </p>
       </div>
       {conn ? (
-        <div className="relative flex items-center gap-1">
+        <div ref={wrap} className="relative flex items-center gap-1"
+          onKeyDown={(e) => {
+            if (!menu) return;
+            if (e.key === "Escape") { e.preventDefault(); close(true); return; }
+            if (e.key === "Tab") { close(); return; }
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+              const at = items.indexOf(document.activeElement as HTMLElement);
+              const next = e.key === "ArrowDown" ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+              items[next]?.focus();
+            }
+          }}>
           <Badge tone="pass" dot>Connected</Badge>
-          <button type="button" aria-label={`${provider.label} options`} onClick={() => setMenu((m) => !m)}
+          <button ref={trigger} type="button" aria-label={`${provider.label} options`} aria-haspopup="menu"
+            aria-expanded={menu} aria-controls={menu ? menuId : undefined} onClick={() => setMenu((m) => !m)}
             className="rounded-[8px] p-1.5 text-body hover:bg-sheet hover:text-ink">
             <MoreHorizontal size={16} strokeWidth={1.75} />
           </button>
           {menu && (
-            <div className="absolute right-0 top-9 z-10 flex w-44 flex-col rounded-[10px] bg-paper p-1 shadow-[0_8px_24px_rgba(20,19,26,0.14)] ring-1 ring-rule"
-              onMouseLeave={() => setMenu(false)}>
-              <MenuItem onClick={() => { setMenu(false); test.mutate(); }}>Test</MenuItem>
-              <MenuItem onClick={() => { setMenu(false); onAdd(); }}>Edit</MenuItem>
+            <div id={menuId} role="menu" aria-label={`${provider.label} actions`}
+              className="absolute right-0 top-9 z-10 flex w-44 flex-col rounded-[10px] bg-paper p-1 shadow-[0_8px_24px_rgba(20,19,26,0.14)] ring-1 ring-rule">
+              <MenuItem onClick={() => { close(true); test.mutate(); }}>Test</MenuItem>
+              <MenuItem onClick={() => { close(); onAdd(); }}>Edit</MenuItem>
               {!conn.is_default && (
-                <MenuItem onClick={() => { setMenu(false); makeDefault.mutate(); }}>
+                <MenuItem onClick={() => { close(true); makeDefault.mutate(); }}>
                   <Star size={14} strokeWidth={1.75} /> Make default
                 </MenuItem>
               )}
               <MenuItem danger onClick={async () => {
-                setMenu(false);
+                close(true);
                 if (await confirm({ title: `Remove ${provider.label}?`, body: "The saved key and settings for this connection are deleted.", confirmLabel: "Remove", danger: true })) remove.mutate();
               }}>
                 <Trash2 size={14} strokeWidth={1.75} /> Remove
@@ -172,8 +199,8 @@ function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?:
 
 function MenuItem({ children, onClick, danger }: { children: React.ReactNode; onClick: () => void; danger?: boolean }) {
   return (
-    <button type="button" onClick={onClick}
-      className={`flex items-center gap-2 rounded-[8px] px-3 py-2 text-left text-[13px] hover:bg-sheet ${danger ? "text-fail" : "text-ink"}`}>
+    <button type="button" role="menuitem" onClick={onClick}
+      className={`flex items-center gap-2 rounded-[8px] px-3 py-2 text-left text-[13px] hover:bg-sheet focus-visible:bg-sheet focus-visible:outline-none ${danger ? "text-fail" : "text-ink"}`}>
       {children}
     </button>
   );

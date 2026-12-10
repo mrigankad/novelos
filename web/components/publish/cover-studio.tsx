@@ -2,16 +2,18 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Box, Check, Copy, FileDown, ImageDown, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, Box, Check, CircleCheck, CircleX, Copy, FileDown, ImageDown, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { QueryState } from "@/components/ui/query-state";
 import { Skeleton } from "@/components/ui/page";
 import { Select as Dropdown } from "@/components/ui/select";
+import { tabPanelProps, Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 import {
   coverApi, mediaApi, publishApi, publishKeys,
   type CoverConcept, type CoverDesign, type CoverFormat, type CoverSpec, type Paper,
@@ -67,18 +69,13 @@ export function CoverStudio({ projectId }: { projectId: string }) {
             <p className="eyebrow mb-1">Ship</p>
             <h1 className="font-display text-[32px] font-bold leading-none tracking-[-0.03em] text-ink">Cover studio</h1>
           </div>
-          <div role="tablist" aria-label="Cover format" className="flex rounded-[10px] bg-paper p-1 ring-1 ring-rule">
-            {FORMATS.map((f) => (
-              <button key={f.id} role="tab" type="button" aria-selected={format === f.id} onClick={() => setFormat(f.id)}
-                className={clsx("h-8 rounded-[8px] px-3 text-[13px] font-semibold transition-colors",
-                  format === f.id ? "bg-inverse text-on-inverse" : "text-body hover:text-ink")}>
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <Tabs base="cover-format" label="Cover format" items={FORMATS} value={format} onChange={setFormat}
+            className="flex rounded-[10px] bg-paper p-1 ring-1 ring-rule"
+            tabClassName={(on) => clsx("h-8 rounded-[8px] px-3 text-[13px] font-semibold transition-colors",
+              on ? "bg-inverse text-on-inverse" : "text-body hover:text-ink")} />
         </header>
 
-        <div className="flex flex-1 items-center justify-center p-4 sm:p-8 lg:p-12">
+        <div {...tabPanelProps("cover-format", format)} className="flex flex-1 items-center justify-center p-4 outline-none sm:p-8 lg:p-12">
           <QueryState query={spec} errorTitle="Couldn't compute the print spec."
             skeleton={<Skeleton className="h-[420px] w-full max-w-[900px]" />}>
             {(s) => (
@@ -116,8 +113,8 @@ export function CoverStudio({ projectId }: { projectId: string }) {
             </Button>
             {cover && (format === "paperback" || format === "hardcover") ? (
               pdfReady ? (
-                <a href={coverApi.exportUrl(projectId, cover.id, "pdf")} className="flex-1">
-                  <Button className="w-full"><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
+                <a href={coverApi.exportUrl(projectId, cover.id, "pdf")} className={buttonClass({ className: "flex-1" })}>
+                  <FileDown size={16} strokeWidth={S} />Export print PDF
                 </a>
               ) : (
                 <Button className="flex-1" disabled title={caps.data ? "Install reportlab on the server" : undefined}>
@@ -125,8 +122,8 @@ export function CoverStudio({ projectId }: { projectId: string }) {
                 </Button>
               )
             ) : cover ? (
-              <a href={coverApi.exportUrl(projectId, cover.id, "jpg")} className="flex-1">
-                <Button className="w-full"><ImageDown size={16} strokeWidth={S} />Export JPEG</Button>
+              <a href={coverApi.exportUrl(projectId, cover.id, "jpg")} className={buttonClass({ className: "flex-1" })}>
+                <ImageDown size={16} strokeWidth={S} />Export JPEG
               </a>
             ) : (
               <Button className="flex-1" disabled><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
@@ -136,11 +133,22 @@ export function CoverStudio({ projectId }: { projectId: string }) {
       </aside>
 
       {mockup && spec.data && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(20,19,26,0.82)] p-10" role="dialog" aria-modal="true" aria-label="3D mockup" onClick={() => setMockup(false)}>
-          <button type="button" aria-label="Close" className="absolute right-6 top-6 text-white" onClick={() => setMockup(false)}><X size={20} strokeWidth={S} /></button>
+        <MockupDialog onClose={() => setMockup(false)}>
           <Mockup spec={spec.data} cover={cover} title={title} author={author} />
-        </div>
+        </MockupDialog>
       )}
+    </div>
+  );
+}
+
+/** Full-screen 3D preview. Mounted only while open, so focus moves in on mount and returns on unmount. */
+function MockupDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useFocusTrap<HTMLDivElement>(true, onClose);
+  return (
+    <div ref={ref} tabIndex={-1} className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(20,19,26,0.82)] p-10 outline-none"
+      role="dialog" aria-modal="true" aria-label="3D mockup" onClick={onClose}>
+      <button type="button" aria-label="Close" className="absolute right-6 top-6 text-white" onClick={onClose}><X size={20} strokeWidth={S} /></button>
+      {children}
     </div>
   );
 }
@@ -467,7 +475,7 @@ function ConceptCard({ concept, onApply, projectId, onGenerated }: {
         <p className="font-display text-[16px] font-bold tracking-[-0.01em] text-ink">{concept.name}</p>
         <div className="flex">
           {concept.palette.map((hex) => (
-            <span key={hex} title={hex} className="-ml-1 h-5 w-5 rounded-full ring-2 ring-sheet first:ml-0" style={{ background: hex }} />
+            <span key={hex} role="img" aria-label={`Colour ${hex}`} title={hex} className="-ml-1 h-5 w-5 rounded-full ring-2 ring-sheet first:ml-0" style={{ background: hex }} />
           ))}
         </div>
       </div>
@@ -487,6 +495,13 @@ function ConceptCard({ concept, onApply, projectId, onGenerated }: {
   );
 }
 
+/** Preflight status is shown as icon + word, never colour alone. */
+const PREFLIGHT: Record<string, { Icon: typeof Check; word: string; tone: string }> = {
+  pass: { Icon: CircleCheck, word: "Pass", tone: "text-pass" },
+  warn: { Icon: AlertTriangle, word: "Warn", tone: "text-warn" },
+  fail: { Icon: CircleX, word: "Fail", tone: "text-fail" },
+};
+
 function PreflightList({ projectId, coverId }: { projectId: string; coverId: string }) {
   const pf = useQuery({ queryKey: publishKeys.preflight(projectId, coverId), queryFn: () => coverApi.preflight(projectId, coverId) });
   return (
@@ -495,16 +510,20 @@ function PreflightList({ projectId, coverId }: { projectId: string; coverId: str
       <QueryState query={pf} skeleton={<Skeleton className="h-24" />} errorTitle="Couldn't run preflight.">
         {(report) => (
           <ul className="space-y-2">
-            {report.checks.map((c) => (
+            {report.checks.map((c) => {
+              const s = PREFLIGHT[c.status] ?? PREFLIGHT.fail;
+              return (
               <li key={c.key} className="flex items-start gap-2.5 text-[13px]">
-                <span className={clsx("mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                  c.status === "pass" ? "bg-pass" : c.status === "warn" ? "bg-warn" : "bg-fail")} aria-label={c.status} />
+                <span className={clsx("mt-px flex w-[52px] shrink-0 items-center gap-1 text-[12px] font-semibold", s.tone)}>
+                  <s.Icon size={14} strokeWidth={S} aria-hidden />{s.word}
+                </span>
                 <span className="min-w-0">
                   <span className="text-ink">{c.label}</span>
                   <span className="block text-[12px] text-muted">{c.detail}</span>
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </QueryState>

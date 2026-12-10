@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/field";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { MEDIA_KINDS, mediaApi, publishKeys, type Media, type MediaKind } from "@/lib/api/publish";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
 const MAX = 15 * 1024 * 1024;
@@ -169,12 +170,13 @@ function Lightbox({ media, onClose, onPrev, onNext, onChanged }: {
     onSuccess: () => { onClose(); onChanged(); toast("Deleted", "success"); },
   });
 
+  // Focus is trapped, Escape closes and focus returns to the tile that opened it (useFocusTrap).
+  const dialog = useFocusTrap<HTMLDivElement>(true, onClose);
   const onKey = useCallback((e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT") return;
-    if (e.key === "Escape") onClose();
     if (e.key === "ArrowLeft") onPrev?.();
     if (e.key === "ArrowRight") onNext?.();
-  }, [onClose, onPrev, onNext]);
+  }, [onPrev, onNext]);
   useEffect(() => {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -183,7 +185,7 @@ function Lightbox({ media, onClose, onPrev, onNext, onChanged }: {
   const commit = () => save.mutate({ caption, tags: tags.split(",").map((t) => t.trim()).filter(Boolean) });
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-[rgba(20,19,26,0.88)] md:flex-row md:overflow-hidden" role="dialog" aria-modal="true" aria-label={media.filename}>
+    <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-[rgba(20,19,26,0.88)] outline-none md:flex-row md:overflow-hidden" role="dialog" aria-modal="true" aria-label={media.filename}>
       <div className="relative flex min-h-[50vh] flex-1 items-center justify-center p-4 md:p-10" onClick={onClose}>
         <img src={media.url} alt={media.caption || media.filename} className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
         {onPrev && <NavBtn side="left" onClick={onPrev}><ChevronLeft size={20} strokeWidth={S} /></NavBtn>}

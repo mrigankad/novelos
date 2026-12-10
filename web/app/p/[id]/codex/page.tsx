@@ -12,6 +12,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { tabPanelProps, Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { bk, bookApi, type CodexEntry } from "@/lib/api/book";
 
@@ -77,20 +78,20 @@ function Codex({ id }: { id: string }) {
 
       <ProposalsStrip id={id} />
 
-      <div role="tablist" className="mt-8 flex flex-wrap gap-1 border-b border-rule">
-        {TABS.map((t) => (
-          <button key={t.kind} role="tab" type="button" aria-selected={kind === t.kind} onClick={() => setKind(t.kind)}
-            className={clsx("-mb-px border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors",
-              kind === t.kind ? "border-ink text-ink" : "border-transparent text-body hover:text-ink")}>
+      <Tabs base="codex-kind" label="Kind" value={kind} onChange={setKind} className="mt-8 flex flex-wrap gap-1 border-b border-rule"
+        items={TABS.map((t) => ({
+          id: t.kind,
+          label: <>
             {t.label}
             <span className="ml-1.5 text-[12px] font-normal text-muted">
               {(all.data ?? []).filter((e) => !t.kind || e.kind === t.kind).length}
             </span>
-          </button>
-        ))}
-      </div>
+          </>,
+        }))}
+        tabClassName={(on) => clsx("-mb-px border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors",
+          on ? "border-ink text-ink" : "border-transparent text-body hover:text-ink")} />
 
-      <div className="mt-6 grid gap-10 lg:grid-cols-[320px_1fr]">
+      <div {...tabPanelProps("codex-kind", kind)} className="mt-6 grid gap-10 outline-none lg:grid-cols-[320px_1fr]">
         <div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" strokeWidth={1.75} />
