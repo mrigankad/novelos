@@ -2,9 +2,8 @@
 
 import { clsx } from "clsx";
 import { X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { useEffect, type ReactNode } from "react";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 
 /**
  * Modal slide-over: left, right, or bottom sheet. Closes on Escape and on the
@@ -18,33 +17,13 @@ export function Drawer({
   /** Width class for side drawers. */
   width?: string;
 }) {
-  const panel = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; });
+  const panel = useFocusTrap<HTMLDivElement>(open, onClose);
 
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement as HTMLElement | null;
-    const el = panel.current;
-    const first = el?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? el)?.focus();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); closeRef.current(); return; }
-      if (e.key !== "Tab" || !el) return;
-      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.offsetParent !== null || n === document.activeElement);
-      if (!items.length) { e.preventDefault(); return; }
-      const a = items[0], b = items[items.length - 1];
-      if (e.shiftKey && (document.activeElement === a || !el.contains(document.activeElement))) { e.preventDefault(); b.focus(); }
-      else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-      opener?.focus?.();
-    };
+    return () => { document.body.style.overflow = prevOverflow; };
   }, [open]);
 
   if (!open) return null;

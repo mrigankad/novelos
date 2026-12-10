@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/page";
 import { Select as Dropdown } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 import {
   coverApi, mediaApi, publishKeys,
   type CoverConcept, type CoverDesign, type CoverFormat, type CoverSpec, type Paper,
@@ -120,11 +121,22 @@ export function CoverStudio({ projectId }: { projectId: string }) {
       </aside>
 
       {mockup && spec.data && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(20,19,26,0.82)] p-10" role="dialog" aria-modal="true" aria-label="3D mockup" onClick={() => setMockup(false)}>
-          <button type="button" aria-label="Close" className="absolute right-6 top-6 text-white" onClick={() => setMockup(false)}><X size={20} strokeWidth={S} /></button>
+        <MockupDialog onClose={() => setMockup(false)}>
           <Mockup spec={spec.data} cover={cover} title={title} author={author} />
-        </div>
+        </MockupDialog>
       )}
+    </div>
+  );
+}
+
+/** Full-screen 3D preview. Mounted only while open, so focus moves in on mount and returns on unmount. */
+function MockupDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useFocusTrap<HTMLDivElement>(true, onClose);
+  return (
+    <div ref={ref} tabIndex={-1} className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(20,19,26,0.82)] p-10 outline-none"
+      role="dialog" aria-modal="true" aria-label="3D mockup" onClick={onClose}>
+      <button type="button" aria-label="Close" className="absolute right-6 top-6 text-white" onClick={onClose}><X size={20} strokeWidth={S} /></button>
+      {children}
     </div>
   );
 }

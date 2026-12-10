@@ -1,31 +1,27 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useFocusTrap } from "@/lib/use-focus-trap";
 
-/** Right-hand sheet used by "Add connection" and "Try it". */
+/** Right-hand sheet used by "Add connection" and "Try it". Escape closes it; focus is trapped and returned. */
 export function Sheet({
   open, title, eyebrow, onClose, children, footer,
 }: {
   open: boolean; title: string; eyebrow?: string; onClose: () => void; children: ReactNode; footer?: ReactNode;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const dialog = useFocusTrap<HTMLDivElement>(open, onClose);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-scrim" onClick={onClose} />
+    <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-40 flex justify-end outline-none" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-scrim" onClick={onClose} />
       <aside className="relative flex h-full w-full max-w-[440px] flex-col bg-paper shadow-[-12px_0_40px_rgba(20,19,26,0.12)]">
         <header className="flex items-start justify-between gap-4 border-b border-rule px-6 py-5">
           <div>
             {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
             <h2 className="font-display text-[24px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
           </div>
-          <button type="button" onClick={onClose} className="rounded-[8px] p-1.5 text-body hover:bg-sheet hover:text-ink">
+          <button type="button" onClick={onClose} aria-label="Close panel" className="rounded-[8px] p-1.5 text-body hover:bg-sheet hover:text-ink">
             <X size={18} strokeWidth={1.75} />
           </button>
         </header>
