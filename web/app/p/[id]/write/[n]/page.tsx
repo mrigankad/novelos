@@ -17,8 +17,11 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Drawer } from "@/components/ui/drawer";
 import { Select } from "@/components/ui/select";
+import { QueryError } from "@/components/ui/query-state";
 import { Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
+import { ApiError, sendKeepalive } from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 import { actLabel, bk, bookApi, type Chapter, type ChapterPatch } from "@/lib/api/book";
 
 const ProseEditor = dynamic(() => import("@/components/manuscript/editor"), {
@@ -29,7 +32,8 @@ const ProseEditor = dynamic(() => import("@/components/manuscript/editor"), {
 type Mode = "plan" | "write" | "revise";
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
-const countWords = (t: string) => (t.match(/[\p{L}\p{N}_][\p{L}\p{N}_'’-]*/gu) ?? []).length;
+const MAX_RETRIES = 6;
+const countWords =(t: string) => (t.match(/[\p{L}\p{N}_][\p{L}\p{N}_'’-]*/gu) ?? []).length;
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
@@ -56,6 +60,10 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
   const [save, setSave] = useState<SaveState>("idle");
   const [liveWords, setLiveWords] = useState<number | null>(null);
 
+  // Failed saves retry with backoff (1s, 2s, 4s ... capped at 30s) and stay pending
+  // until one lands. `failures` counts the current streak; the toast fires once per streak.
+  const failures = useRef(0);
+  const flushRef = useRef<() => Promise<void>>(async () => {});
   const flush = useCallback(async () => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     const body = pending.current;
@@ -64,16 +72,25 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
     setSave("saving");
     try {
       const saved = await bookApi.updateChapter(id, n, body);
+      failures.current = 0;
       qc.setQueryData(bk.chapter(id, n), saved);
       void qc.invalidateQueries({ queryKey: bk.chapters(id) });
       void qc.invalidateQueries({ queryKey: ["p", id, "codex", "continuity"] });
       setSave(Object.keys(pending.current).length ? "pending" : "saved");
     } catch (e) {
       pending.current = { ...body, ...pending.current };
+      failures.current += 1;
       setSave("error");
-      toast(`Couldn't save: ${String(e)}`, "error");
+      if (failures.current === 1) toast(`Couldn't save: ${friendlyError(e)}. Retrying.`, "error");
+      if (failures.current <= MAX_RETRIES) {
+        const delay = Math.min(30_000, 1000 * 2 ** (failures.current - 1));
+        timer.current = setTimeout(() => void flushRef.current(), delay);
+      } else {
+        toast("Still couldn't save this chapter. Keep this tab open and check your connection.", "error");
+      }
     }
   }, [id, n, qc, toast]);
+  useEffect(() => { flushRef.current = flush; }, [flush]);
 
   const queue = useCallback((patch: ChapterPatch) => {
     pending.current = { ...pending.current, ...patch };
@@ -81,6 +98,25 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 800);
   }, [flush]);
+
+  // Unload path: send whatever is pending with keepalive so it outlives the page.
+  const flushOnUnload = useCallback(() => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    const body = pending.current;
+    if (!Object.keys(body).length) return;
+    pending.current = {};
+    sendKeepalive("PATCH", `/projects/${id}/chapters/${n}`, body);
+  }, [id, n]);
+
+  useEffect(() => {
+    const onVisibility = () => { if (document.visibilityState === "hidden") void flush(); };
+    window.addEventListener("pagehide", flushOnUnload);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushOnUnload);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [flush, flushOnUnload]);
 
   // Save whatever is left when leaving the chapter.
   useEffect(() => () => { void flush(); }, [flush]);
@@ -179,7 +215,12 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
         <div className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[680px] px-4 pt-8 sm:px-6 sm:pt-14">
             {chapter.isLoading && <Skeleton className="h-12 w-2/3" />}
-            {chapter.error && <p className="text-[14px] text-fail">This chapter doesn&apos;t exist. <Link className="underline" href={`/p/${id}`}>Back to the manuscript</Link></p>}
+            {chapter.error instanceof ApiError && chapter.error.notFound && (
+              <p className="text-[14px] text-body">This chapter doesn&apos;t exist. <Link className="underline" href={`/p/${id}`}>Back to the manuscript</Link></p>
+            )}
+            {chapter.error && !(chapter.error instanceof ApiError && chapter.error.notFound) && (
+              <QueryError title="Couldn't load this chapter." error={chapter.error} onRetry={() => void chapter.refetch()} />
+            )}
             {c && (
               <div key={c.id}>
                 <TitleField c={c} onSave={(title) => queue({ title })} />

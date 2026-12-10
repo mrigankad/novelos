@@ -71,6 +71,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;
 }
 
+/**
+ * Fire-and-forget JSON request that the browser keeps alive past page unload
+ * (fetch keepalive). For saves on pagehide; the response is ignored.
+ */
+export function sendKeepalive(method: "PATCH" | "PUT" | "POST", path: string, body: unknown): void {
+  void fetch(`/api${path}`, {
+    method,
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+    keepalive: true,
+  }).catch(() => { /* the page is going away; nothing to show */ });
+}
+
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
