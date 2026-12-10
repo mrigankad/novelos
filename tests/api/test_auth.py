@@ -110,3 +110,52 @@ def test_cookie_secure_env_setting(monkeypatch):
     assert auth.cookie_secure("http") is True
     monkeypatch.setenv("NOVEL_OS_COOKIE_SECURE", "0")
     assert auth.cookie_secure("https") is False
+
+
+def test_session_secret_is_created_once_with_restricted_mode(tmp_path, monkeypatch):
+    import os
+    from server.config import settings
+    monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
+    monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))
+    settings.cache_clear()
+    first = auth._secret()
+    path = settings().data_dir / ".session_secret"
+    assert path.exists() and path.read_bytes().strip() == first
+    if os.name == "posix":
+        assert (path.stat().st_mode & 0o777) == 0o600
+    assert auth._secret() == first  # re-read, never regenerated
+
+
+def test_session_secret_reads_existing_file_instead_of_overwriting(tmp_path, monkeypatch):
+    from server.config import settings
+    monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
+    monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))
+    settings.cache_clear()
+    path = settings().data_dir / ".session_secret"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("already-written-by-another-process", encoding="utf-8")
+    assert auth._secret() == b"already-written-by-another-process"
+    assert path.read_text(encoding="utf-8") == "already-written-by-another-process"
+
+
+def test_session_secret_race_loser_reads_winner(tmp_path, monkeypatch):
+    """Simulate losing the O_EXCL race: the file appears between the exists() check and create."""
+    from server.config import settings
+    monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
+    monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))
+    settings.cache_clear()
+    path = settings().data_dir / ".session_secret"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    import os as _os
+    real_open = _os.open
+    calls = {"n": 0}
+
+    def racing_open(p, flags, mode=0o777):
+        if str(p) == str(path) and calls["n"] == 0:
+            calls["n"] += 1
+            path.write_text("winner-key", encoding="utf-8")
+            raise FileExistsError(p)
+        return real_open(p, flags, mode)
+
+    monkeypatch.setattr(auth.os, "open", racing_open)
+    assert auth._secret() == b"winner-key"

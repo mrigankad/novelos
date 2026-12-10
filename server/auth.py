@@ -36,15 +36,40 @@ def password() -> str:
     return os.environ.get("NOVEL_OS_PASSWORD", "")
 
 
+def _read_secret(path) -> bytes:
+    return path.read_text(encoding="utf-8").strip().encode()
+
+
 def _secret() -> bytes:
-    """Signing key: NOVEL_OS_SECRET, else a random key persisted in the data dir."""
+    """Signing key: NOVEL_OS_SECRET, else a random key persisted in the data dir.
+
+    The file is created with O_EXCL (so two processes starting at once cannot both
+    write one) and mode 0600 where the OS honours it. If another process created it
+    first, that key is read instead of overwritten."""
     env = os.environ.get("NOVEL_OS_SECRET")
     if env:
         return env.encode()
     path = settings().data_dir / ".session_secret"
-    if not path.exists():
-        path.write_text(secrets.token_urlsafe(48), encoding="utf-8")
-    return path.read_text(encoding="utf-8").strip().encode()
+    for _attempt in range(3):
+        if path.exists():
+            key = _read_secret(path)
+            if key:
+                return key
+            # Empty leftover from a crash mid-write: remove it and create a fresh one.
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+        path.parent.mkdir(parents=True, exist_ok=True)
+        token = secrets.token_urlsafe(48)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue  # lost the race: loop and read the winner's key
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token)
+        return token.encode()
+    raise RuntimeError(f"Could not create the session secret at {path}")
 
 
 def issue() -> str:
