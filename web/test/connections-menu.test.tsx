@@ -30,15 +30,18 @@ function renderScreen() {
   return render(<QueryClientProvider client={client}><ConnectionsScreen /></QueryClientProvider>);
 }
 
+// The screen loads its providers and connections through React Query; allow for a slow jsdom under load.
+const findTrigger = () => screen.findByRole("button", { name: "OpenAI options" }, { timeout: 5000 });
+
 async function openMenu() {
-  const trigger = await screen.findByRole("button", { name: "OpenAI options" });
+  const trigger = await findTrigger();
   await userEvent.click(trigger);
   return trigger;
 }
 
 test("the options button announces a menu and its expanded state", async () => {
   renderScreen();
-  const trigger = await screen.findByRole("button", { name: "OpenAI options" });
+  const trigger = await findTrigger();
   expect(trigger).toHaveAttribute("aria-haspopup", "menu");
   expect(trigger).toHaveAttribute("aria-expanded", "false");
   await userEvent.click(trigger);
