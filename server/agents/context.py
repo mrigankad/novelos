@@ -79,12 +79,11 @@ class ContextPack:
 
 
 def _beats_text(beats: list) -> str:
+    from . import outline
+
     lines = []
-    for b in beats or []:
-        if isinstance(b, dict):
-            b = b.get("text") or b.get("summary") or b.get("title") or ""
-        if b:
-            lines.append(f"- {b}")
+    for it in outline.beat_items(beats):
+        lines.append(f"- {it['text']}" + (f" (about {it['words']} words)" if it["words"] else ""))
     return "\n".join(lines)
 
 
