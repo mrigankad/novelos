@@ -162,15 +162,16 @@ def test_failed_llm_marks_task_failed(client, project, swarm_stubs, monkeypatch)
 
 # ------------------------------------------------------------------ browser module (unit)
 
-class _Resp:
-    def __init__(self, status: int, text: str):
-        self.status_code, self.text = status, text
-
-
 def test_robots_disallow_respected(monkeypatch):
+    import httpx
+    import socket
     browser.clear_cache()
     robots = "User-agent: *\nDisallow: /private/\n"
-    monkeypatch.setattr(browser.httpx, "get", lambda url, **kw: _Resp(200, robots))
+    # DNS and HTTP are both faked: museum.example resolves to a public address, robots.txt is served.
+    monkeypatch.setattr(browser.socket, "getaddrinfo", lambda host, port, *a, **kw: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))])
+    monkeypatch.setattr(browser, "_transport", httpx.MockTransport(
+        lambda req: httpx.Response(200, text=robots) if req.url.path == "/robots.txt" else httpx.Response(404)))
     monkeypatch.setattr(browser, "_playwright_available", lambda: False)
     fetched: list[str] = []
     monkeypatch.setattr(browser, "_fetch_http", lambda url: fetched.append(url) or browser.Page(url=url, text="ok"))
