@@ -36,6 +36,15 @@ export function FindingRow({ projectId, finding, compact }: { projectId: string;
       <div className="min-w-0 flex-1">
         <p className={clsx("text-ink", compact ? "text-[13px]" : "text-[15px]")}>{finding.message}</p>
         {finding.suggestion && <p className="mt-1 text-[13px] text-body">{finding.suggestion}</p>}
+        {!!finding.spans?.length && (
+          <ul className="mt-2 space-y-1">
+            {finding.spans.map((s, i) => (
+              <li key={`${s.chapter}-${i}`} className="text-[13px] leading-snug text-body">
+                <span className="font-semibold text-ink">Ch {s.chapter}</span> <q className="italic">{s.quote}</q>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {href && !compact && (
             <Link href={href} className="inline-flex h-8 items-center gap-1 rounded-[10px] px-3 text-[13px] font-semibold text-ink hover:bg-sheet">
