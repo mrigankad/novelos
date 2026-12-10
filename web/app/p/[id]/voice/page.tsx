@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { QueryState } from "@/components/ui/query-state";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
@@ -89,7 +90,9 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
         </>}
       />
 
-      {samples.isLoading || profile.isLoading ? (
+      <QueryState query={samples} errorTitle="Couldn't load your writing samples."
+        skeleton={<div className="mt-10 grid gap-10 lg:grid-cols-3"><Skeleton className="h-80" /><Skeleton className="h-80" /><Skeleton className="h-80" /></div>}>
+      {() => profile.isLoading ? (
         <div className="mt-10 grid gap-10 lg:grid-cols-3"><Skeleton className="h-80" /><Skeleton className="h-80" /><Skeleton className="h-80" /></div>
       ) : !hasSamples ? (
         <div className="mt-10">
@@ -148,6 +151,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
           </ul>
         </>
       )}
+      </QueryState>
 
       {dialog}
       {adding && <SamplesModal projectId={id} onClose={() => setAdding(false)} />}

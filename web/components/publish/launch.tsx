@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronRight, Copy, Download, Sparkles, Trash2 } fr
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
+import { QueryState } from "@/components/ui/query-state";
 import { Page, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
@@ -36,12 +37,16 @@ export function Launch({ projectId }: { projectId: string }) {
           <div className="h-1.5 overflow-hidden rounded-full bg-sheet">
             <div className="h-full rounded-full bg-ink transition-[width] duration-500" style={{ width: total ? `${(done / total) * 100}%` : "0%" }} />
           </div>
-          <p className="mt-2 text-[13px] text-body">{releases.isLoading ? "Checking…" : `${done} of ${total} launch steps done`}</p>
+          <p className="mt-2 text-[13px] text-body">
+            {releases.isError && !releases.data ? "Couldn't check the launch steps" : releases.isLoading ? "Checking…" : `${done} of ${total} launch steps done`}
+          </p>
         </div>
       </header>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <StoreTable projectId={projectId} releases={releases.data?.releases} loading={releases.isLoading} />
+        <QueryState query={releases} skeleton={<Skeleton className="h-80" />} errorTitle="Couldn't load the store list.">
+          {(data) => <StoreTable projectId={projectId} releases={data.releases} />}
+        </QueryState>
         <div className="space-y-8">
           <MetadataVault projectId={projectId} />
           <MarketingKit projectId={projectId} />
@@ -52,15 +57,14 @@ export function Launch({ projectId }: { projectId: string }) {
   );
 }
 
-function StoreTable({ projectId, releases, loading }: { projectId: string; releases?: Release[]; loading: boolean }) {
+function StoreTable({ projectId, releases }: { projectId: string; releases: Release[] }) {
   const [open, setOpen] = useState<string | null>("kdp");
-  if (loading) return <Skeleton className="h-80" />;
   return (
     <section>
       <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px] border-b border-rule-strong pb-2 text-[12px] font-semibold text-body">
         <span>Store</span><span>Files</span><span>Status</span>
       </div>
-      {(releases ?? []).map((r) => (
+      {releases.map((r) => (
         <div key={r.store} className="border-b border-rule">
           <button type="button" onClick={() => setOpen(open === r.store ? null : r.store)} aria-expanded={open === r.store}
             className="grid w-full grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px] items-center py-4 text-left hover:bg-sheet/60">
@@ -130,7 +134,9 @@ function MetadataVault({ projectId }: { projectId: string }) {
     <section className="rounded-[16px] bg-sheet p-6">
       <h2 className="font-display text-[20px] font-bold tracking-[-0.02em] text-ink">Metadata vault</h2>
       <p className="mb-4 text-[13px] text-body">One record, synced to every store.</p>
-      {meta.data ? <MetadataForm key={meta.data.updated_at} projectId={projectId} meta={meta.data} /> : <Skeleton className="h-64" />}
+      <QueryState query={meta} skeleton={<Skeleton className="h-64" />} errorTitle="Couldn't load the metadata.">
+        {(data) => <MetadataForm key={data.updated_at} projectId={projectId} meta={data} />}
+      </QueryState>
     </section>
   );
 }

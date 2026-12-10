@@ -7,6 +7,7 @@ import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
+import { QueryState } from "@/components/ui/query-state";
 import { Skeleton } from "@/components/ui/page";
 import { Select as Dropdown } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
@@ -75,26 +76,31 @@ export function CoverStudio({ projectId }: { projectId: string }) {
         </header>
 
         <div className="flex flex-1 items-center justify-center p-4 sm:p-8 lg:p-12">
-          {spec.data ? (
-            <div className={clsx("w-full", format === "audiobook" ? "max-w-[460px]" : format === "ebook" ? "max-w-[380px]" : "max-w-[980px]")}>
-              <CoverStage spec={spec.data} cover={cover} title={title} author={author} />
-              <Legend spec={spec.data} />
-            </div>
-          ) : <Skeleton className="h-[420px] w-full max-w-[900px]" />}
+          <QueryState query={spec} errorTitle="Couldn't compute the print spec."
+            skeleton={<Skeleton className="h-[420px] w-full max-w-[900px]" />}>
+            {(s) => (
+              <div className={clsx("w-full", format === "audiobook" ? "max-w-[460px]" : format === "ebook" ? "max-w-[380px]" : "max-w-[980px]")}>
+                <CoverStage spec={s} cover={cover} title={title} author={author} />
+                <Legend spec={s} />
+              </div>
+            )}
+          </QueryState>
         </div>
       </section>
 
       <aside className="w-full shrink-0 border-t border-rule bg-paper lg:w-[360px] lg:border-l lg:border-t-0">
         <div className="flex h-full flex-col">
           <div className="flex-1 space-y-8 overflow-y-auto p-6">
-            {!covers.isLoading && !cover ? (
-              <div className="rounded-[10px] bg-sheet p-5">
-                <p className="text-[14px] text-ink">No {FORMATS.find((f) => f.id === format)?.label.toLowerCase()} design yet.</p>
-                <Button className="mt-3" size="sm" onClick={() => create.mutate()} disabled={create.isPending}>
-                  <Plus size={14} strokeWidth={S} />Start this design
-                </Button>
-              </div>
-            ) : null}
+            <QueryState query={covers} skeleton={null} errorTitle="Couldn't load your cover designs.">
+              {() => !cover ? (
+                <div className="rounded-[10px] bg-sheet p-5">
+                  <p className="text-[14px] text-ink">No {FORMATS.find((f) => f.id === format)?.label.toLowerCase()} design yet.</p>
+                  <Button className="mt-3" size="sm" onClick={() => create.mutate()} disabled={create.isPending}>
+                    <Plus size={14} strokeWidth={S} />Start this design
+                  </Button>
+                </div>
+              ) : null}
+            </QueryState>
             {spec.data && <PrintSpec spec={spec.data} />}
             {cover && <CoverEditor key={cover.id} projectId={projectId} cover={cover} spec={spec.data} onSaved={invalidate} />}
             <Concepts projectId={projectId} cover={cover} onApplied={invalidate} />
@@ -387,20 +393,22 @@ function PreflightList({ projectId, coverId }: { projectId: string; coverId: str
   return (
     <section>
       <h2 className="label mb-2">Preflight</h2>
-      {pf.isLoading ? <Skeleton className="h-24" /> : (
-        <ul className="space-y-2">
-          {(pf.data?.checks ?? []).map((c) => (
-            <li key={c.key} className="flex items-start gap-2.5 text-[13px]">
-              <span className={clsx("mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                c.status === "pass" ? "bg-pass" : c.status === "warn" ? "bg-warn" : "bg-fail")} aria-label={c.status} />
-              <span className="min-w-0">
-                <span className="text-ink">{c.label}</span>
-                <span className="block text-[12px] text-muted">{c.detail}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <QueryState query={pf} skeleton={<Skeleton className="h-24" />} errorTitle="Couldn't run preflight.">
+        {(report) => (
+          <ul className="space-y-2">
+            {report.checks.map((c) => (
+              <li key={c.key} className="flex items-start gap-2.5 text-[13px]">
+                <span className={clsx("mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                  c.status === "pass" ? "bg-pass" : c.status === "warn" ? "bg-warn" : "bg-fail")} aria-label={c.status} />
+                <span className="min-w-0">
+                  <span className="text-ink">{c.label}</span>
+                  <span className="block text-[12px] text-muted">{c.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </QueryState>
     </section>
   );
 }

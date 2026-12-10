@@ -6,6 +6,7 @@ import { Pencil, Pin, Plus, Search, Trash2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { QueryState } from "@/components/ui/query-state";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, SectionLabel, Skeleton } from "@/components/ui/page";
@@ -157,12 +158,16 @@ export default function MemoryScreen({ projectId }: { projectId: string }) {
           options={[{ value: "", label: "Every kind" }, ...MEMORY_KINDS.map((k) => ({ value: k as string, label: KIND_LABEL[k] }))]} />
       </div>
 
-      {memories.isLoading ? <Skeleton className="mt-8 h-64" /> : groups.length === 0 ? (
-        <div className="mt-8">
-          <EmptyState title={q ? "Nothing matches" : "Nothing remembered yet"}
-            body={q ? "Try another word." : "Agents add facts as they draft. Click “Remember this” on a message in the room to keep a rule."} />
-        </div>
-      ) : groups.map(([kind, xs]) => (
+      <QueryState query={memories} errorTitle="Couldn't load memories."
+        skeleton={<Skeleton className="mt-8 h-64" />}
+        isEmpty={() => groups.length === 0}
+        empty={
+          <div className="mt-8">
+            <EmptyState title={q ? "Nothing matches" : "Nothing remembered yet"}
+              body={q ? "Try another word." : "Agents add facts as they draft. Click “Remember this” on a message in the room to keep a rule."} />
+          </div>
+        }>
+      {() => groups.map(([kind, xs]) => (
         <section key={kind}>
           <SectionLabel>{KIND_LABEL[kind]} · {xs.length}</SectionLabel>
           <ul>
@@ -173,6 +178,7 @@ export default function MemoryScreen({ projectId }: { projectId: string }) {
           </ul>
         </section>
       ))}
+      </QueryState>
       {agents.data && agents.data.length > 0 && (
         <p className="mt-10 flex items-center gap-2 text-[12px] text-muted">
           <AgentGlyph role="guardian" size="sm" /> Agents recall up to 12 memories per run, ranked by relevance, importance, recency and chapter.
