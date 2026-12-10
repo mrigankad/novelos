@@ -49,6 +49,8 @@ export function Composer({ agents, onSend, disabled }: {
   }
 
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // Enter confirms an IME candidate while composing (e.g. Japanese, Chinese); it must not send.
+    if (e.nativeEvent.isComposing) return;
     if (matches.length) {
       if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => (i + 1) % matches.length); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => (i - 1 + matches.length) % matches.length); return; }
@@ -83,6 +85,7 @@ export function Composer({ agents, onSend, disabled }: {
           value={value}
           rows={2}
           disabled={disabled}
+          aria-label="Message the room"
           placeholder="Message the room. Type @ to call an agent."
           onChange={(e) => { setValue(e.target.value); track(e.target.value, e.target.selectionStart); }}
           onKeyDown={onKey}
