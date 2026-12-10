@@ -205,6 +205,13 @@ def ensure_detected(session: Session) -> list[dict]:
 
 # --------------------------------------------------------------- connections CRUD
 
+def _checked_base(url: str) -> str:
+    try:
+        return model_catalog.check_base_url(url)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 def _get(session: Session, cid: str) -> Connection:
     c = session.get(Connection, cid)
     if not c:
@@ -223,6 +230,7 @@ def list_connections(session: Session = Depends(get_session)) -> dict:
 def create_connection(body: ConnectionIn, session: Session = Depends(get_session)) -> dict:
     if body.provider not in PROVIDER_IDS:
         raise HTTPException(422, f"Unknown provider '{body.provider}'")
+    body.base_url = _checked_base(body.base_url)
     existing = session.exec(select(Connection).where(Connection.provider == body.provider)).first()
     if existing:  # one connection per provider: treat as update
         return update_connection(existing.id, ConnectionPatch(**body.model_dump(exclude={"provider", "is_default"})),
@@ -247,7 +255,7 @@ def update_connection(cid: str, body: ConnectionPatch, session: Session = Depend
     if body.label is not None:
         c.label = body.label.strip()
     if body.base_url is not None:
-        c.base_url = body.base_url.strip()
+        c.base_url = _checked_base(body.base_url)
     if body.default_model is not None:
         c.default_model = body.default_model.strip()
     if body.api_key:  # empty keeps the existing key
@@ -324,7 +332,11 @@ def connection_models(cid: str, session: Session = Depends(get_session)) -> dict
         models = [{"id": m} for m in ("sonnet", "opus", "haiku")]
         return {"ok": True, "provider": c.provider, "endpoint": "", "models": models, "error": None,
                 "default_model": c.default_model}
-    base = c.base_url or None
+    try:
+        base = model_catalog.check_base_url(c.base_url) or None
+    except ValueError as e:  # a stored URL from before the rule: never send the key there
+        return {"ok": False, "provider": c.provider, "endpoint": "", "models": [], "error": str(e),
+                "default_model": c.default_model}
     if c.provider == "anthropic" or c.provider == "gemini":
         base = None
     res = model_catalog.list_models(c.provider, base_url=base, api_key=c.api_key or None)
