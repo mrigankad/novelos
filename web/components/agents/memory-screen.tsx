@@ -15,7 +15,31 @@ import { AgentGlyph } from "./agent-icon";
 const KIND_LABEL: Record<MemoryKind, string> = {
   fact: "Facts", decision: "Your decisions", preference: "Your preferences", style: "Style notes",
   summary: "Chapter summaries", research: "Research", episode: "What happened in runs",
+  reflection: "Reflections",
 };
+
+/** Retconned facts: kept, closed at the chapter that replaced them. Read-only history. */
+function SupersededHistory({ rows, byId }: { rows: Memory[]; byId: Map<string, Agent> }) {
+  if (rows.length === 0) return null;
+  return (
+    <details className="mt-10 group">
+      <summary className="cursor-pointer select-none text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+        Superseded history · {rows.length}
+      </summary>
+      <ul className="mt-3">
+        {rows.map((m) => (
+          <li key={m.id} className="border-b border-rule py-2 text-[13px] text-muted last:border-0">
+            <span className="line-through decoration-rule">{m.content}</span>
+            <span className="ml-2">
+              {byId.get(m.agent_id ?? "")?.name ?? "Shared"} · valid ch {m.valid_from_chapter}
+              {m.valid_to_chapter != null && <> to ch {m.valid_to_chapter}</>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 
 function MemoryRow({ m, agent, onPatch, onDelete }: {
@@ -105,6 +129,10 @@ export default function MemoryScreen({ projectId }: { projectId: string }) {
     onError: (e: Error) => toast(e.message, "error"),
   });
 
+  const superseded = useQuery({
+    queryKey: agentKeys.memory(projectId, { ...filters, state: "superseded" }),
+    queryFn: () => agentsApi.memory(projectId, { ...filters, state: "superseded" }),
+  });
   const rows = memories.data ?? [];
   const groups = MEMORY_KINDS.map((k) => [k, rows.filter((m) => m.kind === k)] as const).filter(([, xs]) => xs.length);
 
@@ -168,6 +196,7 @@ export default function MemoryScreen({ projectId }: { projectId: string }) {
           </ul>
         </section>
       ))}
+      <SupersededHistory rows={superseded.data ?? []} byId={byId} />
       {agents.data && agents.data.length > 0 && (
         <p className="mt-10 flex items-center gap-2 text-[12px] text-muted">
           <AgentGlyph role="guardian" size="sm" /> Agents recall up to 12 memories per run, ranked by relevance, importance, recency and chapter.

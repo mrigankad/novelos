@@ -65,9 +65,13 @@ export interface Memory {
   recall_count: number;
   last_recalled_at: string | null;
   created_at: string;
+  /** Bi-temporal validity: true from valid_from_chapter, until valid_to_chapter (null = still true). */
+  valid_from_chapter: number;
+  valid_to_chapter: number | null;
+  superseded_by: string | null;
 }
-export type MemoryKind = "fact" | "decision" | "preference" | "episode" | "summary" | "style" | "research";
-export const MEMORY_KINDS: MemoryKind[] = ["fact", "decision", "preference", "style", "summary", "research", "episode"];
+export type MemoryKind = "fact" | "decision" | "preference" | "episode" | "summary" | "style" | "research" | "reflection";
+export const MEMORY_KINDS: MemoryKind[] = ["fact", "decision", "preference", "style", "summary", "research", "episode", "reflection"];
 
 export interface RoomChapter { number: number; title: string; status: string; assigned_agent_id: string | null }
 
@@ -127,7 +131,7 @@ export const agentsApi = {
   act: (id: string, tid: string, mid: string, action: string) =>
     api.post<{ ok: boolean; runs: string[]; note: string }>(`${P(id)}/threads/${tid}/messages/${mid}/actions/${action}`),
 
-  memory: (id: string, f: { kind?: string; agent_id?: string; q?: string; chapter?: number } = {}) => {
+  memory: (id: string, f: { kind?: string; agent_id?: string; q?: string; chapter?: number; state?: "current" | "superseded" | "all" } = {}) => {
     const qs = new URLSearchParams();
     Object.entries(f).forEach(([k, v]) => { if (v !== undefined && v !== "") qs.set(k, String(v)); });
     const s = qs.toString();
