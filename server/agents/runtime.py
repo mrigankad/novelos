@@ -23,6 +23,7 @@ from ..models.base import now
 from ..services.continuity import continuity_findings
 from . import context as ctx
 from . import memory as mem
+from . import outline
 
 TASKS = ("plan", "draft", "revise", "edit", "check", "voice", "chat")
 PIPELINE = ("plan", "draft", "edit", "check")
@@ -339,31 +340,50 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         out = {"reply": reply, "handoffs": len(handoffs)}
 
     elif task == "plan":
+        target = ch.target_words if ch else 3000
         spec = ("Plan this chapter. Reply in exactly this format and nothing else:\n"
-                "SYNOPSIS: <two or three sentences>\nBEATS:\n- <beat>\n- <beat>\n(5 to 9 beats)")
+                "SYNOPSIS: <two or three sentences>\nBEATS:\n- <beat> | ~<words> words\n- <beat> | ~<words> words\n"
+                f"(5 to 9 beats. Give each beat a word budget; the budgets should add up to about {target} words.)")
         pack = ctx.build(s, project_id, agent, task, chapter, instruction, task_spec=spec)
         text = _complete(s, run_id, agent, pack.system, pack.user)
         syn = re.search(r"SYNOPSIS:\s*(.+?)(?:\n\s*BEATS:|\Z)", text, re.S)
         beats_part = text.split("BEATS:", 1)[1] if "BEATS:" in text else text
-        beats = _bullets(beats_part)
+        beats = outline.budgeted_beats(outline.parse_beats(_bullets(beats_part)), target)
         if ch:
             if syn:
                 ch.synopsis = syn.group(1).strip()
             if beats:
-                ch.beats = beats
+                ch.beats = beats  # [{"text", "words"}]: the word budgets travel with the beats
             ch.updated_at = now()
             s.add(ch)
             s.commit()
             events.publish(project_id, "chapter.updated", {"number": ch.number})
-        say(f"Planned chapter {chapter}: {len(beats)} beats." + (f"\n\n{ch.synopsis}" if ch and ch.synopsis else ""),
-            intent="result")
+        say(f"Planned chapter {chapter}: {len(beats)} beats, about {sum(b['words'] or 0 for b in beats)} words."
+            + (f"\n\n{ch.synopsis}" if ch and ch.synopsis else ""), intent="result")
         out = {"synopsis": ch.synopsis if ch else "", "beats": beats}
 
     elif task == "draft":
-        spec = "Write the full chapter prose now, then the [SCRIBE_STATE_UPDATE] block."
-        pack = ctx.build(s, project_id, agent, task, chapter, instruction, task_spec=spec)
-        raw = _complete(s, run_id, agent, pack.system, pack.user)
-        prose = _clean_prose(raw)
+        items = outline.budgeted_beats(ch.beats, ch.target_words) if ch else []
+        if items:
+            # Outline-controlled: one call per beat, each with its budget, then a cheap check.
+            pack = ctx.build(s, project_id, agent, task, chapter, instruction)
+            segments, raws = [], []
+            for i, item in enumerate(items):
+                so_far = "\n\n".join(segments)
+                user = pack.user + ("\n\n## Draft so far (its end)\n..." + ctx.last_words(so_far, 600) if so_far else "") \
+                    + "\n\n## Your task\n" + outline.beat_spec(i, len(items), item)
+                raw_i = _complete(s, run_id, agent, pack.system, user)
+                raws.append(raw_i)
+                segments.append(_clean_prose(raw_i))
+            raw = "\n".join(raws)
+            prose = "\n\n".join(x for x in segments if x)
+            beat_report = outline.check_beats(items, segments)
+            out["beat_report"] = beat_report
+        else:
+            spec = "Write the full chapter prose now, then the [SCRIBE_STATE_UPDATE] block."
+            pack = ctx.build(s, project_id, agent, task, chapter, instruction, task_spec=spec)
+            raw = _complete(s, run_id, agent, pack.system, pack.user)
+            prose = _clean_prose(raw)
         run = s.get(Run, run_id)
         _version(s, ch, "draft", prose, agent, run.model if run else "")
         _set_text(s, ch, prose, status="drafted")
@@ -376,7 +396,7 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         for f in facts:
             mem.remember(s, project_id, "fact", f, chapter=chapter, source=f"chapter:{chapter}", importance=0.6)
         say(f"Drafted chapter {chapter}: {len(prose.split())} words. Logged {len(facts)} new facts.", intent="result")
-        out = {"words": len(prose.split()), "facts": facts}
+        out.update({"words": len(prose.split()), "facts": facts})
 
     elif task in ("edit", "revise"):
         spec = ("Edit this chapter. Return the FULL edited chapter inside [REVISED_CHAPTER] ... [/REVISED_CHAPTER], "
@@ -541,7 +561,10 @@ def execute_action(session: Session, project_id: str, msg: Message, action: str)
         if not v or not ch:
             raise ValueError("Version not found")
         _set_text(session, ch, v.text, status="revising")
-        note = "Accepted. The chapter text now uses this revision."
+        from . import reflect  # local: reflect imports this module
+
+        reflect.schedule(project_id, ch.number)
+        note = "Accepted. The chapter text now uses this revision. The cast is reflecting on it."
     elif action == "reject":
         note = "Rejected. The revision stays in version history."
     elif action == "intentional":

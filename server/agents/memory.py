@@ -1,5 +1,9 @@
 """Agent memory: remember things, recall the right ones.
 
+Facts are bi-temporal (Zep/Graphiti style): each row holds from valid_from_chapter
+up to valid_to_chapter. supersede() closes a fact at a chapter and writes its
+replacement, so history is kept. recall(as_of=N) only returns facts valid at N.
+
 recall() is a hybrid ranker: a SQL prefilter (project, shared + own, capped at
 ~500 rows) followed by Python scoring that blends BM25-lite keyword overlap,
 importance, recency, a pinned boost and chapter proximity. If the studio's
@@ -25,7 +29,7 @@ from .. import events
 from ..models import Connection, Memory
 from ..models.base import now
 
-KINDS = ("fact", "decision", "preference", "episode", "summary", "style", "research")
+KINDS = ("fact", "decision", "preference", "episode", "summary", "style", "research", "reflection")
 MAX_CANDIDATES = 500
 
 STOPWORDS = frozenset("""
@@ -91,12 +95,13 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 def remember(session: Session, project_id: str, kind: str, content: str, agent_id: Optional[str] = None,
              chapter: Optional[int] = None, source: str = "", importance: float = 0.5,
-             pinned: bool = False, commit: bool = True) -> Memory:
+             pinned: bool = False, commit: bool = True, valid_from: Optional[int] = None) -> Memory:
     content = (content or "").strip()
     m = Memory(project_id=project_id, agent_id=agent_id, kind=kind if kind in KINDS else "fact",
                content=content, chapter=chapter, source=source,
                importance=max(0.0, min(1.0, float(importance))), pinned=pinned,
-               embedding=_embed(session, content))
+               embedding=_embed(session, content),
+               valid_from_chapter=max(0, valid_from if valid_from is not None else (chapter or 0)))
     session.add(m)
     if commit:
         session.commit()
@@ -105,6 +110,38 @@ def remember(session: Session, project_id: str, kind: str, content: str, agent_i
         session.flush()
     events.publish(project_id, "memory.created", {"id": m.id, "kind": m.kind, "agent_id": agent_id})
     return m
+
+
+def supersede(session: Session, project_id: str, memory_id: str, content: str, at_chapter: int,
+              commit: bool = True) -> Memory:
+    """Retcon: the fact stops being true at at_chapter. The old row is closed
+    (valid_to_chapter) and kept; its replacement becomes valid from at_chapter."""
+    old = session.get(Memory, memory_id)
+    if old is None or old.project_id != project_id:
+        raise ValueError("Memory not found")
+    if old.valid_to_chapter is not None:
+        raise ValueError("Memory is already superseded")
+    if at_chapter < old.valid_from_chapter:
+        raise ValueError(f"A retcon cannot land before chapter {old.valid_from_chapter}, where the fact starts")
+    new = remember(session, project_id, old.kind, content, agent_id=old.agent_id, chapter=at_chapter,
+                   source=f"retcon:{old.id}", importance=old.importance, pinned=old.pinned, commit=False,
+                   valid_from=at_chapter)
+    old.valid_to_chapter = at_chapter
+    old.superseded_by = new.id
+    session.add(old)
+    if commit:
+        session.commit()
+        session.refresh(new)
+    events.publish(project_id, "memory.updated", {"id": old.id, "superseded_by": new.id})
+    return new
+
+
+def valid_at(stmt, as_of: Optional[int]):
+    """Filter a Memory select to rows valid at chapter as_of (None = now, i.e. not superseded)."""
+    if as_of is None:
+        return stmt.where(Memory.valid_to_chapter == None)  # noqa: E711
+    return stmt.where(Memory.valid_from_chapter <= as_of,
+                      or_(Memory.valid_to_chapter == None, Memory.valid_to_chapter > as_of))  # noqa: E711
 
 
 def _aware(dt: Optional[datetime]) -> datetime:
@@ -154,12 +191,16 @@ def score_memories(cands: list[Memory], query: str, chapter: Optional[int] = Non
 
 
 def recall(session: Session, project_id: str, query: str, agent_id: Optional[str] = None,
-           chapter: Optional[int] = None, k: int = 12, touch: bool = True) -> list[Memory]:
+           chapter: Optional[int] = None, k: int = 12, touch: bool = True,
+           as_of: Optional[int] = None) -> list[Memory]:
+    """Ranked memories. as_of is a chapter cut: only facts valid at that chapter
+    are considered. None means the present (superseded facts are left out)."""
     stmt = select(Memory).where(Memory.project_id == project_id)
     if agent_id:
         stmt = stmt.where(or_(Memory.agent_id == None, Memory.agent_id == agent_id))  # noqa: E711
     else:
         stmt = stmt.where(Memory.agent_id == None)  # noqa: E711
+    stmt = valid_at(stmt, as_of)
     stmt = stmt.order_by(Memory.pinned.desc(), Memory.importance.desc(), Memory.created_at.desc()).limit(MAX_CANDIDATES)
     cands = list(session.exec(stmt).all())
     if not cands:

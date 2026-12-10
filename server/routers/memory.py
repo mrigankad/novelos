@@ -26,6 +26,11 @@ class MemoryIn(BaseModel):
     source: str = "author"
 
 
+class SupersedeIn(BaseModel):
+    content: str
+    chapter: int  # the chapter from which the old fact stops being true
+
+
 class MemoryPatch(BaseModel):
     content: Optional[str] = None
     kind: Optional[str] = None
@@ -47,13 +52,17 @@ class MemoryOut(BaseModel):
     recall_count: int
     last_recalled_at: Optional[str]
     created_at: str
+    valid_from_chapter: int = 0
+    valid_to_chapter: Optional[int] = None
+    superseded_by: Optional[str] = None
 
 
 def out(m: Memory) -> MemoryOut:
     return MemoryOut(id=m.id, kind=m.kind, content=m.content, agent_id=m.agent_id, chapter=m.chapter, source=m.source,
                      importance=m.importance, pinned=m.pinned, recall_count=m.recall_count,
                      last_recalled_at=m.last_recalled_at.isoformat() if m.last_recalled_at else None,
-                     created_at=m.created_at.isoformat())
+                     created_at=m.created_at.isoformat(), valid_from_chapter=m.valid_from_chapter,
+                     valid_to_chapter=m.valid_to_chapter, superseded_by=m.superseded_by)
 
 
 def _get(s: Session, pid: str, mid: str) -> Memory:
@@ -65,10 +74,18 @@ def _get(s: Session, pid: str, mid: str) -> Memory:
 
 @router.get("/projects/{pid}/memory", response_model=list[MemoryOut])
 def list_memory(pid: str, kind: Optional[str] = None, agent_id: Optional[str] = None, chapter: Optional[int] = None,
-                q: str = "", limit: int = 300, s: Session = Depends(get_session)):
+                q: str = "", limit: int = 300, state: str = "current",
+                s: Session = Depends(get_session)):
+    """state: current (default), superseded (retconned history only) or all."""
     if not s.get(Project, pid):
         raise HTTPException(404, "Project not found")
+    if state not in ("current", "superseded", "all"):
+        raise HTTPException(422, "state must be current, superseded or all")
     stmt = select(Memory).where(Memory.project_id == pid)
+    if state == "current":
+        stmt = stmt.where(Memory.valid_to_chapter == None)  # noqa: E711
+    elif state == "superseded":
+        stmt = stmt.where(Memory.valid_to_chapter != None)  # noqa: E711
     if kind:
         stmt = stmt.where(Memory.kind == kind)
     if agent_id == "shared":
@@ -96,11 +113,26 @@ def create_memory(pid: str, body: MemoryIn, s: Session = Depends(get_session)):
                             source=body.source, importance=body.importance, pinned=body.pinned))
 
 
+@router.post("/projects/{pid}/memory/{mid}/supersede", response_model=MemoryOut, status_code=201)
+def supersede_memory(pid: str, mid: str, body: SupersedeIn, s: Session = Depends(get_session)):
+    """Retcon a fact: close it at body.chapter and record the replacement. Nothing is deleted."""
+    _get(s, pid, mid)
+    if not body.content.strip():
+        raise HTTPException(422, "content is required")
+    try:
+        new = mem.supersede(s, pid, mid, body.content, body.chapter)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return out(new)
+
+
 @router.post("/projects/{pid}/memory/recall", response_model=list[MemoryOut])
 def recall(pid: str, body: dict, s: Session = Depends(get_session)):
-    """Preview what an agent would recall for a query (debug / 'in context' view)."""
+    """Preview what an agent would recall for a query (debug / 'in context' view).
+    as_of: a chapter cut; omit for the present."""
     return [out(m) for m in mem.recall(s, pid, str(body.get("query", "")), agent_id=body.get("agent_id"),
-                                       chapter=body.get("chapter"), k=int(body.get("k", 12)), touch=False)]
+                                       chapter=body.get("chapter"), k=int(body.get("k", 12)), touch=False,
+                                       as_of=body.get("as_of"))]
 
 
 @router.patch("/projects/{pid}/memory/{mid}", response_model=MemoryOut)

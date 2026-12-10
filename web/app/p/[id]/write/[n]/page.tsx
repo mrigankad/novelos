@@ -23,7 +23,8 @@ import { tabPanelProps, Tabs, type TabItem } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, sendKeepalive } from "@/lib/api";
 import { friendlyError } from "@/lib/errors";
-import { actLabel, bk, bookApi, type Chapter, type ChapterPatch } from "@/lib/api/book";
+import { agentsApi, type Run } from "@/lib/api/agents";
+import { actLabel, type Beat, beatText, beatWords, type BeatReport, bk, bookApi, type Chapter, type ChapterPatch } from "@/lib/api/book";
 
 const ProseEditor = dynamic(() => import("@/components/manuscript/editor"), {
   ssr: false,
@@ -228,7 +229,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
                 <p className="mb-10 mt-3 flex items-center gap-2 text-[13px] text-body">
                   <StatusDot status={c.status} /> {c.status}{c.pov && <> · {c.pov}</>}
                 </p>
-                {mode === "plan" && <PlanFields c={c} queue={queue} />}
+                {mode === "plan" && <PlanFields id={id} c={c} queue={queue} />}
                 {mode === "revise" && <ChapterFindings id={id} n={n} />}
                 {/* Kept mounted in Plan mode so unsaved prose never resets. */}
                 <div className={mode === "plan" ? "hidden" : undefined}>
@@ -280,13 +281,42 @@ function TitleField({ c, onSave }: { c: Chapter; onSave: (title: string) => void
   );
 }
 
-function PlanFields({ c, queue }: { c: Chapter; queue: (p: ChapterPatch) => void }) {
+/** The latest finished draft's beat check, if the chapter has been drafted beat by beat. */
+function useBeatReport(id: string, n: number): BeatReport | null {
+  const runs = useQuery({ queryKey: ["p", id, "run", "beat-report", n], queryFn: () => agentsApi.runs(id, n) });
+  const draft = (runs.data ?? []).find((r: Run) => r.task === "draft" && r.status === "done" && r.output?.beat_report);
+  return (draft?.output.beat_report as BeatReport | undefined) ?? null;
+}
+
+function BeatCheck({ report }: { report: BeatReport }) {
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  return (
+    <div className="mt-6 border-t border-rule pt-4">
+      <p className="label">Beat check · {pct(report.mean_coverage)} covered · {report.words} of {report.target_words} words</p>
+      <ol className="mt-2 space-y-1.5">
+        {report.beats.map((b) => (
+          <li key={b.beat} className="grid grid-cols-[24px_1fr_auto] items-baseline gap-3 text-[13px]">
+            <span className="text-muted">{b.beat}</span>
+            <span className="truncate text-body">{b.text}</span>
+            <span className={clsx("whitespace-nowrap", b.coverage < 0.5 ? "text-fail" : "text-body")}>
+              {pct(b.coverage)} covered · {b.words}/{b.budget} words
+              {Math.abs(b.error) > 0.2 && <span className="text-muted"> ({b.error > 0 ? "+" : ""}{Math.round(b.error * 100)}%)</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function PlanFields({ id, c, queue }: { id: string; c: Chapter; queue: (p: ChapterPatch) => void }) {
   const [synopsis, setSynopsis] = useState(c.synopsis);
   const [pov, setPov] = useState(c.pov);
   const [status, setStatus] = useState(c.status);
   const [target, setTarget] = useState(String(c.target_words));
-  const [beats, setBeats] = useState<string[]>(c.beats ?? []);
-  const setBeatsAndSave = (b: string[]) => { setBeats(b); queue({ beats: b }); };
+  const [beats, setBeats] = useState<Beat[]>(c.beats ?? []);
+  const setBeatsAndSave = (b: Beat[]) => { setBeats(b); queue({ beats: b }); };
+  const report = useBeatReport(id, c.number);
 
   return (
     <div className="space-y-8 pb-24">
@@ -310,7 +340,13 @@ function PlanFields({ c, queue }: { c: Chapter; queue: (p: ChapterPatch) => void
           {beats.map((b, i) => (
             <li key={i} className="flex items-center gap-3">
               <span className="w-5 text-right text-[13px] text-muted">{i + 1}</span>
-              <Input value={b} onChange={(e) => setBeatsAndSave(beats.map((x, j) => (j === i ? e.target.value : x)))} />
+              <Input value={beatText(b)} onChange={(e) => setBeatsAndSave(beats.map((x, j) => (
+                j === i ? (typeof x === "string" ? e.target.value : { ...x, text: e.target.value }) : x)))} />
+              <Input aria-label={`Words for beat ${i + 1}`} inputMode="numeric" className="w-24 shrink-0" placeholder="words"
+                value={beatWords(b) ?? ""} onChange={(e) => {
+                  const v = e.target.value.replace(/\D/g, "");
+                  setBeatsAndSave(beats.map((x, j) => (j === i ? { text: beatText(x), words: v ? Number(v) : null } : x)));
+                }} />
               <button type="button" aria-label={`Remove beat ${i + 1}`} onClick={() => setBeatsAndSave(beats.filter((_, j) => j !== i))}
                 className="rounded-[8px] p-2 text-muted hover:bg-sheet hover:text-ink"><X className="h-4 w-4" strokeWidth={1.75} /></button>
             </li>
@@ -319,6 +355,7 @@ function PlanFields({ c, queue }: { c: Chapter; queue: (p: ChapterPatch) => void
         <Button variant="ghost" size="sm" className="mt-2" onClick={() => setBeatsAndSave([...beats, ""])}>
           <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> Add beat
         </Button>
+        {report && <BeatCheck report={report} />}
       </div>
     </div>
   );

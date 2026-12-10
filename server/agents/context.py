@@ -79,12 +79,11 @@ class ContextPack:
 
 
 def _beats_text(beats: list) -> str:
+    from . import outline
+
     lines = []
-    for b in beats or []:
-        if isinstance(b, dict):
-            b = b.get("text") or b.get("summary") or b.get("title") or ""
-        if b:
-            lines.append(f"- {b}")
+    for it in outline.beat_items(beats):
+        lines.append(f"- {it['text']}" + (f" (about {it['words']} words)" if it["words"] else ""))
     return "\n".join(lines)
 
 
@@ -119,6 +118,7 @@ def author_rulings(session: Session, project_id: str, agent_id: Optional[str]) -
             or_(Memory.kind.in_(RULING_KINDS), Memory.pinned == True),  # noqa: E712
         ).order_by(Memory.pinned.desc(), Memory.created_at.desc()).limit(MAX_RULINGS)
     ).all()
+    rows = [m for m in rows if m.valid_to_chapter is None]  # a superseded ruling is no longer binding
     return list(rows)
 
 
@@ -161,8 +161,9 @@ def build(session: Session, project_id: str, agent: Agent, task: str, chapter: O
         user_parts.append("## Book\n" + "\n".join(bits))
 
     query = " ".join(x for x in [instruction, ch.synopsis if ch else "", _beats_text(ch.beats) if ch else ""] if x)
+    # Bi-temporal cut: the book as it stands at the chapter being written.
     memories = mem.recall(session, project_id, query or (ch.title if ch else task), agent_id=agent.id,
-                          chapter=chapter, k=12)
+                          chapter=chapter, k=12, as_of=chapter)
     ruled = {m.id for m in rulings}
     memories = [m for m in memories if m.id not in ruled]
     if memories:
