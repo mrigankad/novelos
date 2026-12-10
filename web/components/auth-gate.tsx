@@ -45,6 +45,7 @@ function SignIn() {
   const [password, setPassword] = useState("");
   const login = useMutation({
     mutationFn: () => api.post("/auth/login", { password }),
+    meta: { silent: true }, // the form shows the error inline
     onSuccess: () => qc.invalidateQueries(),
   });
   const error = login.error instanceof ApiError ? login.error.message : login.error ? String(login.error) : "";

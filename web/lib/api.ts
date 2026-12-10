@@ -9,6 +9,44 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
+  /** The server said the thing is missing, not that something broke. */
+  get notFound() { return this.status === 404; }
+}
+
+type ValidationItem = { loc?: unknown[]; msg?: unknown; type?: unknown };
+
+/**
+ * FastAPI `detail` is either a string, a `{ msg }` object, or a list of
+ * validation errors `{ loc, msg }`. Turn all of them into one readable sentence.
+ */
+export function formatDetail(detail: unknown, fallback = ""): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((item: unknown) => {
+      if (typeof item === "string") return item;
+      if (!item || typeof item !== "object") return "";
+      const { loc, msg } = item as ValidationItem;
+      const msgText = typeof msg === "string" ? msg : "";
+      const field = Array.isArray(loc)
+        ? loc.filter((p) => p !== "body" && p !== "query" && p !== "path" && typeof p !== "number").map(String).join(" › ")
+        : "";
+      if (!msgText) return "";
+      return field ? `${field}: ${sentence(msgText)}` : sentence(msgText);
+    }).filter(Boolean);
+    if (parts.length) return parts.join(" ");
+  }
+  if (detail && typeof detail === "object" && typeof (detail as { msg?: unknown }).msg === "string") {
+    return (detail as { msg: string }).msg;
+  }
+  return fallback;
+}
+
+/** Capitalise the first letter and end with a full stop, unless it already ends in punctuation. */
+function sentence(s: string): string {
+  const t = s.trim();
+  if (!t) return t;
+  const cap = t[0].toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(cap) ? cap : `${cap}.`;
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -21,12 +59,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const res = await fetch(`/api${path}`, init);
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail = "";
     try {
       const j = await res.json();
-      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j);
+      detail = formatDetail(j?.detail, "");
     } catch { /* not json */ }
-    throw new ApiError(res.status, detail || `HTTP ${res.status}`);
+    throw new ApiError(res.status, detail || res.statusText || `HTTP ${res.status}`);
   }
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
