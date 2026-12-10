@@ -29,18 +29,18 @@ test("a FastAPI string detail becomes the ApiError message, with the status", as
   expect((err as ApiError).message).toBe("Chapter not found");
 });
 
-test("a validation detail (array) is serialised so the user sees the reason", async () => {
+test("a validation detail (array) becomes a readable sentence", async () => {
   const detail = [{ loc: ["body", "title"], msg: "field required" }];
   stubFetch(new Response(JSON.stringify({ detail }), { status: 422, headers: { "content-type": "application/json" } }));
   const err = await api.post("/projects", {}).catch((e: unknown) => e);
   expect((err as ApiError).status).toBe(422);
-  expect((err as ApiError).message).toBe(JSON.stringify(detail));
+  expect((err as ApiError).message).toBe("title: Field required.");
 });
 
-test("a JSON error without detail falls back to the whole body", async () => {
+test("a JSON error without detail falls back to the HTTP status", async () => {
   stubFetch(new Response(JSON.stringify({ error: "nope" }), { status: 400, headers: { "content-type": "application/json" } }));
   const err = await api.get("/x").catch((e: unknown) => e);
-  expect((err as ApiError).message).toBe('{"error":"nope"}');
+  expect((err as ApiError).message).toBe("HTTP 400");
 });
 
 test("a non-JSON error uses the status text", async () => {
