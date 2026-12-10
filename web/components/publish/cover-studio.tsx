@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/page";
 import { Select as Dropdown } from "@/components/ui/select";
+import { tabPanelProps, Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
 import { useFocusTrap } from "@/lib/use-focus-trap";
@@ -64,18 +65,13 @@ export function CoverStudio({ projectId }: { projectId: string }) {
             <p className="eyebrow mb-1">Ship</p>
             <h1 className="font-display text-[32px] font-bold leading-none tracking-[-0.03em] text-ink">Cover studio</h1>
           </div>
-          <div role="tablist" aria-label="Cover format" className="flex rounded-[10px] bg-paper p-1 ring-1 ring-rule">
-            {FORMATS.map((f) => (
-              <button key={f.id} role="tab" type="button" aria-selected={format === f.id} onClick={() => setFormat(f.id)}
-                className={clsx("h-8 rounded-[8px] px-3 text-[13px] font-semibold transition-colors",
-                  format === f.id ? "bg-inverse text-on-inverse" : "text-body hover:text-ink")}>
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <Tabs base="cover-format" label="Cover format" items={FORMATS} value={format} onChange={setFormat}
+            className="flex rounded-[10px] bg-paper p-1 ring-1 ring-rule"
+            tabClassName={(on) => clsx("h-8 rounded-[8px] px-3 text-[13px] font-semibold transition-colors",
+              on ? "bg-inverse text-on-inverse" : "text-body hover:text-ink")} />
         </header>
 
-        <div className="flex flex-1 items-center justify-center p-4 sm:p-8 lg:p-12">
+        <div {...tabPanelProps("cover-format", format)} className="flex flex-1 items-center justify-center p-4 outline-none sm:p-8 lg:p-12">
           {spec.data ? (
             <div className={clsx("w-full", format === "audiobook" ? "max-w-[460px]" : format === "ebook" ? "max-w-[380px]" : "max-w-[980px]")}>
               <CoverStage spec={spec.data} cover={cover} title={title} author={author} />

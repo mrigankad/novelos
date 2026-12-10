@@ -18,6 +18,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { Drawer } from "@/components/ui/drawer";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/page";
+import { tabPanelProps, Tabs, type TabItem } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { actLabel, bk, bookApi, type Chapter, type ChapterPatch } from "@/lib/api/book";
 
@@ -27,6 +28,11 @@ const ProseEditor = dynamic(() => import("@/components/manuscript/editor"), {
 });
 
 type Mode = "plan" | "write" | "revise";
+const MODES: TabItem<Mode>[] = [
+  { id: "plan", label: "plan" },
+  { id: "write", label: "write" },
+  { id: "revise", label: "revise" },
+];
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
 const countWords = (t: string) => (t.match(/[\p{L}\p{N}_][\p{L}\p{N}_'’-]*/gu) ?? []).length;
@@ -147,15 +153,10 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
           <ChevronRight className="h-3.5 w-3.5 text-muted" strokeWidth={1.75} />
           <span className="truncate font-semibold text-ink">Chapter {n}</span>
         </nav>
-        <div role="tablist" aria-label="Mode" className="flex rounded-[10px] bg-sheet p-0.5">
-          {(["plan", "write", "revise"] as const).map((m) => (
-            <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-              className={clsx("h-8 rounded-[8px] px-3.5 text-[13px] font-semibold capitalize transition-colors",
-                mode === m ? "bg-paper text-ink shadow-[0_1px_2px_rgba(20,19,26,0.08)]" : "text-body hover:text-ink")}>
-              {m}
-            </button>
-          ))}
-        </div>
+        <Tabs base="chapter-mode" label="Mode" items={MODES} value={mode} onChange={setMode}
+          className="flex rounded-[10px] bg-sheet p-0.5"
+          tabClassName={(on) => clsx("h-8 rounded-[8px] px-3.5 text-[13px] font-semibold capitalize transition-colors",
+            on ? "bg-paper text-ink shadow-[0_1px_2px_rgba(20,19,26,0.08)]" : "text-body hover:text-ink")} />
         <div className="flex items-center gap-3 text-[13px] sm:gap-4">
           <SaveIndicator state={save} />
           <span className="hidden text-body sm:inline"><span className="font-semibold text-ink">{fmt(words)}</span> / {fmt(c?.target_words ?? 0)}</span>
@@ -176,7 +177,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
         <div className="hidden md:flex">
           <Binder projectId={id} chapters={rows} current={n} open={binderOpen} onToggle={() => setBinderOpen((o) => !o)} />
         </div>
-        <div className="min-w-0 flex-1 overflow-y-auto">
+        <div {...tabPanelProps("chapter-mode", mode)} className="min-w-0 flex-1 overflow-y-auto outline-none">
           <div className="mx-auto w-full max-w-[680px] px-4 pt-8 sm:px-6 sm:pt-14">
             {chapter.isLoading && <Skeleton className="h-12 w-2/3" />}
             {chapter.error && <p className="text-[14px] text-fail">This chapter doesn&apos;t exist. <Link className="underline" href={`/p/${id}`}>Back to the manuscript</Link></p>}
