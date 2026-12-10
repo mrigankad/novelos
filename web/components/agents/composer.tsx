@@ -7,6 +7,7 @@ import type { Agent } from "@/lib/api/agents";
 import { Button } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/field";
 import { AgentGlyph } from "./agent-icon";
+import { activeMention, completeMention } from "./mention";
 
 /** Message box with @-mention autocomplete over the cast. */
 export function Composer({ agents, onSend, disabled }: {
@@ -24,20 +25,17 @@ export function Composer({ agents, onSend, disabled }: {
   }, [agents, query]);
 
   function track(text: string, caret: number) {
-    const before = text.slice(0, caret);
-    const m = before.match(/(?:^|\s)@([^\s@]*)$/);
-    setQuery(m ? m[1] : null);
+    setQuery(activeMention(text, caret));
     setActive(0);
   }
 
   function pick(a: Agent) {
     const el = ref.current;
     const caret = el?.selectionStart ?? value.length;
-    const before = value.slice(0, caret).replace(/@([^\s@]*)$/, `@${a.name} `);
-    const next = before + value.slice(caret);
-    setValue(next);
+    const next = completeMention(value, caret, a.name);
+    setValue(next.text);
     setQuery(null);
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(before.length, before.length); });
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(next.caret, next.caret); });
   }
 
   function send() {
