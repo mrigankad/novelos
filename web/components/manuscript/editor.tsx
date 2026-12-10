@@ -20,8 +20,9 @@ export function textToHtml(text: string): string {
       const h = b.match(/^(#{1,3})\s+(.*)$/);
       if (h) return `<h${h[1].length + 1}>${esc(h[2])}</h${h[1].length + 1}>`;
       if (b.startsWith("> ")) return `<blockquote><p>${esc(b.replace(/^>\s?/gm, ""))}</p></blockquote>`;
-      if (/^[-*] /.test(b)) return `<ul>${b.split("\n").map((l) => `<li><p>${esc(l.replace(/^[-*]\s+/, ""))}</p></li>`).join("")}</ul>`;
+      // Scene break before the list check: "* * *" also starts with "* ".
       if (b === "* * *" || b === "---") return "<hr>";
+      if (/^[-*] /.test(b)) return `<ul>${b.split("\n").map((l) => `<li><p>${esc(l.replace(/^[-*]\s+/, ""))}</p></li>`).join("")}</ul>`;
       return `<p>${esc(b).replace(/\n/g, "<br>")}</p>`;
     })
     .join("");
