@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { settingsApi, type Connection } from "@/lib/api/settings";
 import { describeProgress, ollamaApi, ollamaKeys, pullModel } from "@/lib/api/ollama";
@@ -38,6 +39,7 @@ export function LocalModels({ conn }: { conn?: Connection }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
     onError: (e: Error) => toast(e.message, "error"),
   });
+  const { confirm, dialog } = useConfirm();
 
   const [name, setName] = useState("");
   const [pulling, setPulling] = useState<{ model: string; status: string; percent: number | null } | null>(null);
@@ -73,6 +75,7 @@ export function LocalModels({ conn }: { conn?: Connection }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {dialog}
       <div className="flex items-center gap-2 text-[13px] text-body">
         <span className={clsx("h-2 w-2 rounded-full", data?.reachable ? "bg-pass" : "bg-fail")} aria-hidden />
         {status.isLoading ? "Looking for Ollama…" : data?.reachable ? `Ollama ${data.version} · reachable` : "Not running"}
@@ -101,7 +104,9 @@ export function LocalModels({ conn }: { conn?: Connection }) {
                   </Button>
                 )}
                 <Button variant="ghost" size="sm" aria-label={`Delete ${m.name}`} disabled={remove.isPending}
-                  onClick={() => { if (window.confirm(`Delete ${m.name} (${m.size_human}) from this machine?`)) remove.mutate(m.name); }}>
+                  onClick={async () => {
+                    if (await confirm({ title: `Delete ${m.name}?`, body: `Removes ${m.size_human} from this machine.`, confirmLabel: "Delete", danger: true })) remove.mutate(m.name);
+                  }}>
                   <Trash2 size={14} strokeWidth={1.75} />
                 </Button>
               </li>

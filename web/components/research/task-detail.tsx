@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookPlus, Check, ExternalLink, RotateCcw, Square, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { bk, bookApi } from "@/lib/api/book";
 import { Badge, EmptyState, SectionLabel, Skeleton } from "@/components/ui/page";
@@ -87,6 +88,7 @@ export function TaskDetail({ projectId, taskId, onDeleted }: { projectId: string
   const cancel = useMutation({ mutationFn: () => researchApi.cancel(projectId, taskId), onSuccess: refresh });
   const retry = useMutation({ mutationFn: () => researchApi.retry(projectId, taskId), onSuccess: refresh,
     onError: (e) => toast(String(e), "error") });
+  const { confirm, dialog } = useConfirm();
   const remove = useMutation({
     mutationFn: () => researchApi.remove(projectId, taskId),
     onSuccess: () => { void refresh(); onDeleted(); },
@@ -112,11 +114,14 @@ export function TaskDetail({ projectId, taskId, onDeleted }: { projectId: string
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Run again
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={() => remove.mutate()} aria-label="Delete task">
+        <Button size="sm" variant="ghost" aria-label="Delete task" onClick={async () => {
+          if (await confirm({ title: "Delete this research task?", body: "Its findings and sources are removed.", confirmLabel: "Delete", danger: true })) remove.mutate();
+        }}>
           <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
         </Button>
       </div>
 
+      {dialog}
       {task.summary ? (
         <div className="prose-book mt-8 whitespace-pre-line">{task.summary}</div>
       ) : running ? (

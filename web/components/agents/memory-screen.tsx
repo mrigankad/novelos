@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { Pencil, Pin, Plus, Search, Trash2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, SectionLabel, Skeleton } from "@/components/ui/page";
@@ -23,6 +24,7 @@ function MemoryRow({ m, agent, onPatch, onDelete }: {
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(m.content);
+  const { confirm, dialog } = useConfirm();
   return (
     <li className="group flex gap-4 border-b border-rule py-3 last:border-0">
       <div className="min-w-0 flex-1">
@@ -58,10 +60,13 @@ function MemoryRow({ m, agent, onPatch, onDelete }: {
         <Button size="sm" variant="ghost" aria-label="Edit" className="px-2" onClick={() => setEditing(true)}>
           <Pencil className="h-4 w-4" strokeWidth={1.75} />
         </Button>
-        <Button size="sm" variant="ghost" aria-label="Delete" className="px-2 hover:text-fail" onClick={onDelete}>
+        <Button size="sm" variant="ghost" aria-label="Delete" className="px-2 hover:text-fail" onClick={async () => {
+          if (await confirm({ title: "Forget this memory?", body: "The agents will no longer recall it.", confirmLabel: "Forget", danger: true })) onDelete();
+        }}>
           <Trash2 className="h-4 w-4" strokeWidth={1.75} />
         </Button>
       </div>
+      {dialog}
     </li>
   );
 }

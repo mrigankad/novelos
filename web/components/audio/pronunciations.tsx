@@ -5,6 +5,7 @@ import { Plus, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { audioApi, audioKeys } from "@/lib/api/audio";
 
@@ -17,6 +18,7 @@ export function Pronunciations({ projectId }: { projectId: string }) {
   const [sayAs, setSayAs] = useState("");
   const [suggested, setSuggested] = useState<string[]>([]);
   const refresh = () => qc.invalidateQueries({ queryKey: audioKeys.pronunciations(projectId) });
+  const { confirm, dialog } = useConfirm();
 
   const add = useMutation({
     mutationFn: (p: { term: string; say_as: string }) => audioApi.addPronunciation(projectId, p.term, p.say_as),
@@ -42,6 +44,7 @@ export function Pronunciations({ projectId }: { projectId: string }) {
   const rows = list.data ?? [];
   return (
     <div>
+      {dialog}
       {rows.length > 0 && (
         <table className="w-full text-left text-[14px]">
           <thead>
@@ -59,7 +62,9 @@ export function Pronunciations({ projectId }: { projectId: string }) {
                 <td className="py-2 text-right">
                   <button
                     type="button"
-                    onClick={() => remove.mutate(p.id)}
+                    onClick={async () => {
+                      if (await confirm({ title: `Remove ${p.term}?`, body: `It will no longer be said as "${p.say_as}".`, confirmLabel: "Remove", danger: true })) remove.mutate(p.id);
+                    }}
                     className="rounded-[6px] p-1 text-muted hover:bg-sheet hover:text-ink"
                     aria-label={`Remove ${p.term}`}
                   >

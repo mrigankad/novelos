@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { bk, bookApi, type PlotThread } from "@/lib/api/book";
@@ -25,6 +26,7 @@ export function PlotThreads({ id, lastChapter }: { id: string; lastChapter: numb
     onError: (e) => toast(String(e), "error"),
   });
   const remove = useMutation({ mutationFn: (tid: string) => bookApi.deleteThread(id, tid), onSuccess: refresh });
+  const { confirm, dialog } = useConfirm();
 
   const rows = [...(threads.data ?? [])].sort(
     (a, b) => Number(a.status !== "open") - Number(b.status !== "open") || a.priority - b.priority,
@@ -71,7 +73,9 @@ export function PlotThreads({ id, lastChapter }: { id: string; lastChapter: numb
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Reopen
                   </Button>
                 )}
-                <button type="button" aria-label={`Delete ${t.name}`} onClick={() => remove.mutate(t.id)}
+                <button type="button" aria-label={`Delete ${t.name}`} onClick={async () => {
+                  if (await confirm({ title: `Delete ${t.name}?`, body: "The thread and its chapter markers are removed.", confirmLabel: "Delete", danger: true })) remove.mutate(t.id);
+                }}
                   className="rounded-[8px] p-1.5 text-muted opacity-0 transition-opacity hover:bg-sheet hover:text-fail focus:opacity-100 group-hover:opacity-100">
                   <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                 </button>
@@ -81,6 +85,7 @@ export function PlotThreads({ id, lastChapter }: { id: string; lastChapter: numb
         })}
       </ul>
       <AddThread id={id} lastChapter={lastChapter} onDone={refresh} />
+      {dialog}
     </section>
   );
 }

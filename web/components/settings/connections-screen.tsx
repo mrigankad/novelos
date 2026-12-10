@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge, Page, Skeleton } from "@/components/ui/page";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { settingsApi, settingsKeys, type Connection, type ProviderInfo } from "@/lib/api/settings";
 import { AddConnectionSheet } from "./add-connection-sheet";
@@ -108,6 +109,7 @@ export function ConnectionsScreen() {
 }
 
 function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?: Connection; onAdd: () => void }) {
+  const { confirm, dialog } = useConfirm();
   const qc = useQueryClient();
   const toast = useToast();
   const [menu, setMenu] = useState(false);
@@ -151,7 +153,10 @@ function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?:
                   <Star size={14} strokeWidth={1.75} /> Make default
                 </MenuItem>
               )}
-              <MenuItem danger onClick={() => { setMenu(false); remove.mutate(); }}>
+              <MenuItem danger onClick={async () => {
+                setMenu(false);
+                if (await confirm({ title: `Remove ${provider.label}?`, body: "The saved key and settings for this connection are deleted.", confirmLabel: "Remove", danger: true })) remove.mutate();
+              }}>
                 <Trash2 size={14} strokeWidth={1.75} /> Remove
               </MenuItem>
             </div>
@@ -160,6 +165,7 @@ function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?:
       ) : (
         <Button size="sm" variant="secondary" onClick={onAdd}>Add</Button>
       )}
+      {dialog}
     </li>
   );
 }

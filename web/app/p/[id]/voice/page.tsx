@@ -4,6 +4,7 @@ import { use, useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
@@ -62,6 +63,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
     onSuccess: () => qc.invalidateQueries({ queryKey: voiceKeys.all(id) }),
     onError: (e: Error) => toast(e.message, "error"),
   });
+  const { confirm, dialog } = useConfirm();
 
   const p = profile.data;
   const words = (p?.words_analyzed || p?.sample_words || 0).toLocaleString();
@@ -136,7 +138,9 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
                   <p className="mt-1.5 line-clamp-2 font-prose text-[15px] text-body">{s.excerpt}</p>
                 </div>
                 <Button variant="ghost" size="sm" aria-label={`Delete ${s.title}`} disabled={remove.isPending}
-                  onClick={() => remove.mutate(s.id)}>
+                  onClick={async () => {
+                    if (await confirm({ title: `Delete ${s.title || "this sample"}?`, body: "It stops shaping the voice profile after the next learn.", confirmLabel: "Delete", danger: true })) remove.mutate(s.id);
+                  }}>
                   <Trash2 size={15} strokeWidth={1.75} />
                 </Button>
               </li>
@@ -145,6 +149,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
         </>
       )}
 
+      {dialog}
       {adding && <SamplesModal projectId={id} onClose={() => setAdding(false)} />}
     </Page>
   );

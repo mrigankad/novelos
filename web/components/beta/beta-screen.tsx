@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Badge, EmptyState, Page, PageHeader, SectionLabel, Skeleton } from "@/components/ui/page";
 import { Select, type SelectOption } from "@/components/ui/select";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { bookApi, bk as bookKeys } from "@/lib/api/book";
 import { betaApi, bk, type BetaComment, type BetaRound, type CommentFilter, type Reaction } from "@/lib/api/beta";
@@ -123,16 +124,22 @@ function NewRound({ projectId, onDone }: { projectId: string; onDone: (r?: BetaR
 
 function CloseRound({ projectId, round }: { projectId: string; round: BetaRound }) {
   const qc = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const close = useMutation({
     mutationFn: () => betaApi.closeRound(projectId, round.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: bk.rounds(projectId) }),
   });
   if (round.status !== "open") return null;
   return (
-    <Button variant="ghost" size="sm" className="ml-auto" disabled={close.isPending}
-      onClick={() => { if (window.confirm("Close this round? Reader links will stop working.")) close.mutate(); }}>
-      <Lock className="h-3.5 w-3.5" strokeWidth={1.75} /> Close round
-    </Button>
+    <>
+      <Button variant="ghost" size="sm" className="ml-auto" disabled={close.isPending}
+        onClick={async () => {
+          if (await confirm({ title: "Close this round?", body: "Reader links will stop working.", confirmLabel: "Close round", danger: true })) close.mutate();
+        }}>
+        <Lock className="h-3.5 w-3.5" strokeWidth={1.75} /> Close round
+      </Button>
+      {dialog}
+    </>
   );
 }
 
@@ -149,6 +156,7 @@ function Readers({ projectId, round }: { projectId: string; round: BetaRound }) 
     onError: (e) => toast(e instanceof Error ? e.message : "Couldn't add the reader", "error"),
   });
   const remove = useMutation({ mutationFn: (rid: string) => betaApi.removeReader(projectId, rid), onSuccess: refresh });
+  const { confirm, dialog } = useConfirm();
   const copy = async (link: string, id: string) => {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${link}`);
@@ -178,13 +186,16 @@ function Readers({ projectId, round }: { projectId: string; round: BetaRound }) 
                 {copied === r.id ? "Copied" : "Copy link"}
               </Button>
               <Button variant="ghost" size="sm" aria-label={`Remove ${r.name}`}
-                onClick={() => { if (window.confirm(`Remove ${r.name}? Their link and notes will be deleted.`)) remove.mutate(r.id); }}>
+                onClick={async () => {
+                  if (await confirm({ title: `Remove ${r.name}?`, body: "Their link and notes will be deleted.", confirmLabel: "Remove", danger: true })) remove.mutate(r.id);
+                }}>
                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               </Button>
             </li>
           ))}
         </ul>
       ) : <p className="text-[14px] text-muted">No readers yet. Add one and send them their link.</p>}
+      {dialog}
       {round.status === "open" && (
         <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate(); }}>
           <div className="min-w-[10rem] flex-1"><Input aria-label="Reader name" placeholder="Reader name" value={name} onChange={(e) => setName(e.target.value)} /></div>

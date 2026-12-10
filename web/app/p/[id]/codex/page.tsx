@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { bk, bookApi, type CodexEntry } from "@/lib/api/book";
 
@@ -128,6 +129,7 @@ function EntryEditor({ id, entry, all, onDeleted }: { id: string; entry: CodexEn
   const [portrait, setPortrait] = useState(false);
   const touch = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDirty(true); };
 
+  const { confirm, dialog } = useConfirm();
   const invalidate = () => qc.invalidateQueries({ queryKey: bk.codexAll(id) });
   const save = useMutation({
     mutationFn: () => bookApi.updateCodex(id, entry.id, {
@@ -164,7 +166,9 @@ function EntryEditor({ id, entry, all, onDeleted }: { id: string; entry: CodexEn
           codexEntryId={entry.id} onDone={() => { void invalidate(); }} />
         <input aria-label="Name" value={name} onChange={(e) => touch(setName)(e.target.value)}
           className="w-full bg-transparent font-display text-[36px] font-bold leading-tight tracking-[-0.03em] text-ink outline-none" />
-        <Button variant="ghost" size="sm" aria-label="Delete entry" onClick={() => { if (confirm(`Delete ${entry.name}?`)) remove.mutate(); }}>
+        <Button variant="ghost" size="sm" aria-label="Delete entry" onClick={async () => {
+          if (await confirm({ title: `Delete ${entry.name}?`, body: "Its facts, notes and links go with it.", confirmLabel: "Delete", danger: true })) remove.mutate();
+        }}>
           <Trash2 className="h-4 w-4" strokeWidth={1.75} />
         </Button>
       </div>
@@ -206,6 +210,7 @@ function EntryEditor({ id, entry, all, onDeleted }: { id: string; entry: CodexEn
       </div>
 
       <Links id={id} entry={entry} all={all} />
+      {dialog}
     </div>
   );
 }
