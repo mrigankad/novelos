@@ -12,20 +12,19 @@ const VARIANTS: Record<Variant, string> = {
   danger: "border border-rule-strong text-fail hover:border-fail",
 };
 
+/** Button styling for elements other than <button>, e.g. a download link that should look like a button. */
+export function buttonClass({ variant = "primary", size = "md", className }: { variant?: Variant; size?: Size; className?: string } = {}) {
+  return clsx(
+    "inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-colors",
+    "disabled:pointer-events-none disabled:opacity-40",
+    size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-[14px]",
+    VARIANTS[variant],
+    className,
+  );
+}
+
 export function Button({
   variant = "primary", size = "md", className, ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }) {
-  return (
-    <button
-      type="button"
-      className={clsx(
-        "inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-colors",
-        "disabled:pointer-events-none disabled:opacity-40",
-        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-[14px]",
-        VARIANTS[variant],
-        className,
-      )}
-      {...rest}
-    />
-  );
+  return <button type="button" className={buttonClass({ variant, size, className })} {...rest} />;
 }

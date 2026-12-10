@@ -2,10 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Box, Check, Copy, FileDown, ImageDown, Plus, Sparkles, Upload, X } from "lucide-react";
+import { AlertTriangle, Box, Check, CircleCheck, CircleX, Copy, FileDown, ImageDown, Plus, Sparkles, Upload, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
 import { useRef, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/page";
 import { Select as Dropdown } from "@/components/ui/select";
@@ -102,12 +102,12 @@ export function CoverStudio({ projectId }: { projectId: string }) {
               <Box size={16} strokeWidth={S} />3D mockup
             </Button>
             {cover && (format === "paperback" || format === "hardcover") ? (
-              <a href={coverApi.exportUrl(projectId, cover.id, "pdf")} className="flex-1">
-                <Button className="w-full"><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
+              <a href={coverApi.exportUrl(projectId, cover.id, "pdf")} className={buttonClass({ className: "flex-1" })}>
+                <FileDown size={16} strokeWidth={S} />Export print PDF
               </a>
             ) : cover ? (
-              <a href={coverApi.exportUrl(projectId, cover.id, "jpg")} className="flex-1">
-                <Button className="w-full"><ImageDown size={16} strokeWidth={S} />Export JPEG</Button>
+              <a href={coverApi.exportUrl(projectId, cover.id, "jpg")} className={buttonClass({ className: "flex-1" })}>
+                <ImageDown size={16} strokeWidth={S} />Export JPEG
               </a>
             ) : (
               <Button className="flex-1" disabled><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
@@ -370,7 +370,7 @@ function ConceptCard({ concept, onApply, projectId, onGenerated }: {
         <p className="font-display text-[16px] font-bold tracking-[-0.01em] text-ink">{concept.name}</p>
         <div className="flex">
           {concept.palette.map((hex) => (
-            <span key={hex} title={hex} className="-ml-1 h-5 w-5 rounded-full ring-2 ring-sheet first:ml-0" style={{ background: hex }} />
+            <span key={hex} role="img" aria-label={`Colour ${hex}`} title={hex} className="-ml-1 h-5 w-5 rounded-full ring-2 ring-sheet first:ml-0" style={{ background: hex }} />
           ))}
         </div>
       </div>
@@ -390,6 +390,13 @@ function ConceptCard({ concept, onApply, projectId, onGenerated }: {
   );
 }
 
+/** Preflight status is shown as icon + word, never colour alone. */
+const PREFLIGHT: Record<string, { Icon: typeof Check; word: string; tone: string }> = {
+  pass: { Icon: CircleCheck, word: "Pass", tone: "text-pass" },
+  warn: { Icon: AlertTriangle, word: "Warn", tone: "text-warn" },
+  fail: { Icon: CircleX, word: "Fail", tone: "text-fail" },
+};
+
 function PreflightList({ projectId, coverId }: { projectId: string; coverId: string }) {
   const pf = useQuery({ queryKey: publishKeys.preflight(projectId, coverId), queryFn: () => coverApi.preflight(projectId, coverId) });
   return (
@@ -397,16 +404,20 @@ function PreflightList({ projectId, coverId }: { projectId: string; coverId: str
       <h2 className="label mb-2">Preflight</h2>
       {pf.isLoading ? <Skeleton className="h-24" /> : (
         <ul className="space-y-2">
-          {(pf.data?.checks ?? []).map((c) => (
-            <li key={c.key} className="flex items-start gap-2.5 text-[13px]">
-              <span className={clsx("mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                c.status === "pass" ? "bg-pass" : c.status === "warn" ? "bg-warn" : "bg-fail")} aria-label={c.status} />
-              <span className="min-w-0">
-                <span className="text-ink">{c.label}</span>
-                <span className="block text-[12px] text-muted">{c.detail}</span>
-              </span>
-            </li>
-          ))}
+          {(pf.data?.checks ?? []).map((c) => {
+            const s = PREFLIGHT[c.status] ?? PREFLIGHT.fail;
+            return (
+              <li key={c.key} className="flex items-start gap-2.5 text-[13px]">
+                <span className={clsx("mt-px flex w-[52px] shrink-0 items-center gap-1 text-[12px] font-semibold", s.tone)}>
+                  <s.Icon size={14} strokeWidth={S} aria-hidden />{s.word}
+                </span>
+                <span className="min-w-0">
+                  <span className="text-ink">{c.label}</span>
+                  <span className="block text-[12px] text-muted">{c.detail}</span>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

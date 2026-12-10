@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Check, ChevronDown, ChevronRight, Copy, Download, Sparkles, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Page, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
@@ -33,7 +33,8 @@ export function Launch({ projectId }: { projectId: string }) {
           Launch {project.data?.title ? <span className="font-prose italic font-normal">{project.data.title}</span> : "your book"}
         </h1>
         <div className="mt-5 max-w-xl">
-          <div className="h-1.5 overflow-hidden rounded-full bg-sheet">
+          <div role="progressbar" aria-label="Launch steps done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}
+            aria-valuetext={`${done} of ${total} steps`} className="h-1.5 overflow-hidden rounded-full bg-sheet">
             <div className="h-full rounded-full bg-ink transition-[width] duration-500" style={{ width: total ? `${(done / total) * 100}%` : "0%" }} />
           </div>
           <p className="mt-2 text-[13px] text-body">{releases.isLoading ? "Checking…" : `${done} of ${total} launch steps done`}</p>
@@ -243,8 +244,9 @@ function Downloads({ projectId }: { projectId: string }) {
           return off ? (
             <Button key={format} size="sm" variant="secondary" disabled title="Install reportlab on the server">{label}</Button>
           ) : (
-            <a key={format} href={publishApi.compileUrl(projectId, format)} download>
-              <Button size="sm" variant="secondary"><Download size={14} strokeWidth={S} />{label}</Button>
+            <a key={format} href={publishApi.compileUrl(projectId, format)} download
+              className={buttonClass({ variant: "secondary", size: "sm" })}>
+              <Download size={14} strokeWidth={S} />{label}
             </a>
           );
         })}
