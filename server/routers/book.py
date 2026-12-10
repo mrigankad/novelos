@@ -10,6 +10,7 @@ from sqlalchemy import delete as sa_delete
 from sqlmodel import Session, func, or_, select
 
 from .. import events
+from ..agents import reflect
 from ..db import get_session
 from ..models import (
     Agent, Chapter, ChapterVersion, CodexEntry, CodexLink, ContinuityExemption, Memory, PlotThread, Project,
@@ -151,6 +152,7 @@ def update_chapter(project_id: str, n: int, body: ChapterPatch, session: Session
     c = _chapter(session, project_id, n)
     data = body.model_dump(exclude_unset=True)
     previous = c.text
+    was_final = c.status == "final"
     for k, v in data.items():
         if k == "assigned_agent_id" and v == "":
             v = None
@@ -167,6 +169,8 @@ def update_chapter(project_id: str, n: int, body: ChapterPatch, session: Session
     session.commit()
     session.refresh(c)
     events.publish(project_id, "chapter.updated", {"number": c.number, "id": c.id})
+    if c.status == "final" and not was_final:  # committed: the cast reflects on it in the background
+        reflect.schedule(project_id, c.number)
     return _row(c, _agent_names(session, project_id), full=True)
 
 

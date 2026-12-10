@@ -541,7 +541,10 @@ def execute_action(session: Session, project_id: str, msg: Message, action: str)
         if not v or not ch:
             raise ValueError("Version not found")
         _set_text(session, ch, v.text, status="revising")
-        note = "Accepted. The chapter text now uses this revision."
+        from . import reflect  # local: reflect imports this module
+
+        reflect.schedule(project_id, ch.number)
+        note = "Accepted. The chapter text now uses this revision. The cast is reflecting on it."
     elif action == "reject":
         note = "Rejected. The revision stays in version history."
     elif action == "intentional":
