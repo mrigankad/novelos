@@ -174,7 +174,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
 
       <div className="flex min-h-0 flex-1">
         <div className="hidden md:flex">
-          <Binder projectId={id} chapters={rows} current={n} open={binderOpen} onToggle={() => setBinderOpen((o) => !o)} />
+          <Binder projectId={id} chapters={rows} current={n} open={binderOpen} onToggle={() => setBinderOpen((o) => !o)} beforeDelete={flush} />
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[680px] px-4 pt-8 sm:px-6 sm:pt-14">
@@ -205,7 +205,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
       </div>
 
       <Drawer open={sheet === "binder"} onClose={() => setSheet(null)} side="left" label="Chapters" showClose={false} width="w-[232px]">
-        <Binder projectId={id} chapters={rows} current={n} open onToggle={() => setSheet(null)} />
+        <Binder projectId={id} chapters={rows} current={n} open onToggle={() => setSheet(null)} beforeDelete={flush} />
       </Drawer>
       <Drawer open={sheet === "suggestions" && mode === "revise" && !!c} onClose={() => setSheet(null)} side="bottom" label="Editor suggestions">
         <SuggestionsPanel id={id} n={n} items={openSugg} activeId={activeSugg} onActive={setActiveSugg}
