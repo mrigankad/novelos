@@ -18,22 +18,36 @@ from server.services import guardian_evidence as ge
 from plant import PLANTS, POSITIONS, build, detected, manuscript, oracle_claims
 
 
+def _sentence_number(user: str, quote: str) -> int:
+    """The number the prompt gave this sentence, or 999 when the quote is not in the chapter."""
+    for line in user.split("\n"):
+        m = re.match(r"\[(\d+)\] (.*)$", line)
+        if m and m.group(2).strip() == quote.strip():
+            return int(m.group(1))
+    return 999
+
+
 def make_stub(oracle: dict, conflict: bool = True, bad_evidence: bool = False):
+    """Answers as a perfect model would, from the oracle. Quotes become sentence numbers, as the prompts ask."""
     def fake(session, system, user, *, agent=None, max_tokens=None):
         if "STAGE: extract" in system:
-            n = int(re.match(r"Chapter (\d+):", user).group(1))
-            return json.dumps(oracle.get(n, [])), None, "stub"
+            n = int(re.match(r"Chapter (\d+),", user).group(1))
+            items = [{"type": c["type"], "subject": c["subject"], "claim": c["claim"],
+                      "sentence": _sentence_number(user, c["quote"])} for c in oracle.get(n, [])]
+            return json.dumps(items), None, "stub"
         if "STAGE: adjudicate" in system:
-            ca = int(re.search(r"Claim A \(chapter (\d+)", user).group(1))
-            cb = int(re.search(r"Claim B \(chapter (\d+)", user).group(1))
-            qa = re.search(r"Quote A: (.*)", user).group(1)
-            qb = re.search(r"Quote B: (.*)", user).group(1)
-            if not conflict:
-                return json.dumps({"conflict": False}), None, "stub"
-            ev = [{"chapter": ca, "quote": "They never met." if bad_evidence else qa},
-                  {"chapter": cb, "quote": qb}]
-            return json.dumps({"conflict": True, "severity": "critical", "kind": "character",
-                               "message": "The two chapters contradict each other.", "evidence": ev}), None, "stub"
+            parts = re.split(r"(?m)^PAIR (\d+)$", user)[1:]
+            verdicts = []
+            for num, body in zip(parts[::2], parts[1::2]):
+                if not conflict:
+                    verdicts.append({"pair": int(num), "conflict": False})
+                    continue
+                ca, ia = (int(x) for x in re.search(r"Sentence A \(chapter (\d+), sentence (\d+)\)", body).groups())
+                cb, ib = (int(x) for x in re.search(r"Sentence B \(chapter (\d+), sentence (\d+)\)", body).groups())
+                ev = [{"chapter": ca, "sentence": 999 if bad_evidence else ia}, {"chapter": cb, "sentence": ib}]
+                verdicts.append({"pair": int(num), "conflict": True, "severity": "critical", "kind": "character",
+                                 "message": "The two chapters contradict each other.", "evidence": ev})
+            return json.dumps(verdicts), None, "stub"
         raise AssertionError("unexpected stage")
     return fake
 

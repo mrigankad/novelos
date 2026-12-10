@@ -1,14 +1,16 @@
 ﻿"""Evidence-grounded Guardian: a model pass in three stages (after ConStory-Checker, arXiv 2603.05890).
 
-1. Extract: each written chapter yields factual claims (character, timeline, place, object),
-   each with a quote copied from that chapter.
-2. Pair: claims about the same subject in different chapters that say different things
-   become candidate conflicts. Pairing is deterministic; the model does not choose pairs.
-3. Adjudicate: the model decides each pair and cites an evidence chain.
+1. Extract: each written chapter is split into numbered sentences. The model lists the factual
+   claims (character, timeline, place, object) and cites the sentence number that states each one.
+   The quote is the sentence itself, so it is verbatim by construction.
+2. Pair: claims about the same subject in different chapters that say different things become
+   candidate conflicts. Subjects are matched to Codex entries where possible, so "Harlan" and
+   "Old Harlan" are one subject. Pairing is deterministic; the model does not choose pairs.
+3. Adjudicate: the model decides each pair and cites an evidence chain by chapter and sentence.
 
-Every quote is checked against the text it cites. A claim with a quote that is not verbatim
-is dropped at stage 1, and a finding with any unverifiable quote is dropped at stage 3. Stored
-findings keep their quoted spans and chapter numbers, and are read by services/continuity.py.
+A finding is kept only when every quote in it is verbatim in the chapter it cites. Any model-written
+quote that is not verbatim makes the finding unverified and it is dropped (counted in the summary).
+Stored findings keep their quoted spans and chapter numbers, and are read by services/continuity.py.
 Models are called only through server.llm.complete; the run is a job (jobs.submit).
 """
 
@@ -22,7 +24,8 @@ from typing import Optional
 from sqlmodel import Session, select
 
 from .. import jobs, llm
-from ..models import Agent, Chapter, GuardianFinding
+from ..models import Agent, Chapter, CodexEntry, GuardianFinding
+from .continuity import _pattern, _sentences
 
 CLAIM_TYPES = ("character", "timeline", "place", "object")
 SUBTYPES = ("negated_fact", "timeline", "location_jump", "object", "character")
@@ -30,25 +33,29 @@ SEVERITIES = ("critical", "warning", "info")
 MAX_PAIRS = 60
 
 EXTRACT_SYSTEM = """STAGE: extract
-You extract verifiable factual claims from ONE chapter of a novel: who a character is or what they
-have, where someone or something is, when something happened, and what an object is or where it is.
+You extract verifiable factual claims from ONE chapter of a novel. The chapter is given as numbered
+sentences. Facts to pick up: who a character is, what they have or know, where someone or something is,
+when something happened or how long it took, and what an object is or where it is. Include every
+sentence that states such a fact, even when it is one clause inside a longer sentence.
 Return ONLY a JSON array. Each item:
 {"type": "character|timeline|place|object", "subject": "<the entity, named as in the text>",
- "claim": "<the fact in a few words>", "quote": "<one sentence copied verbatim from the chapter>"}
-Copy every quote character for character from the chapter. Skip opinions and dialogue filler.
+ "claim": "<the fact in a few words>", "sentence": <the number of the sentence that states it>}
 Return [] when the chapter states no checkable facts."""
 
 ADJUDICATE_SYSTEM = """STAGE: adjudicate
-You decide whether two claims from DIFFERENT chapters of one novel contradict each other.
+You are given numbered PAIRS. In each pair, two claims come from DIFFERENT chapters of one novel.
+For each pair, decide whether the two claims contradict each other.
 Count these as conflicts: a negated fact, a changed value, impossible timing, a location that cannot
 be reached in the time given, an object in two places, a character acting after a stated end.
 Do not count compatible differences (tired in one scene, rested in another).
-Return ONLY a JSON object:
-{"conflict": true|false, "severity": "critical|warning|info",
+Return ONLY a JSON array with one object per pair:
+{"pair": <pair number>, "conflict": true|false, "severity": "critical|warning|info",
  "kind": "negated_fact|timeline|location_jump|object|character",
  "message": "one sentence saying what contradicts what",
- "evidence": [{"chapter": <number>, "quote": "<sentence copied verbatim from that chapter>"}]}
-The evidence must quote both claims, each verbatim from its chapter."""
+ "evidence": [{"chapter": <number>, "sentence": <number>}, ...]}
+When conflict is true, the evidence cites the sentence of each claim by chapter and sentence number."""
+
+PAIRS_PER_CALL = 8
 
 
 def _norm(s: str) -> str:
@@ -71,9 +78,24 @@ def _parse(raw: str, opener: str, closer: str):
         return None
 
 
+def _numbered(text: str) -> tuple[list[str], str]:
+    sents = _sentences(text)
+    body = "\n".join(f"[{i}] {s}" for i, s in enumerate(sents, 1))
+    return sents, body
+
+
+def _sentence(sents: list[str], index) -> Optional[str]:
+    try:
+        i = int(index)
+    except (TypeError, ValueError):
+        return None
+    return sents[i - 1] if 1 <= i <= len(sents) else None
+
+
 def extract_claims(session: Session, agent: Optional[Agent], chapter: Chapter) -> list[dict]:
+    sents, body = _numbered(chapter.text)
     raw, _route, _model = llm.complete(session, EXTRACT_SYSTEM,
-                                       f"Chapter {chapter.number}:\n\n{chapter.text}", agent=agent)
+                                       f"Chapter {chapter.number}, sentences:\n\n{body}", agent=agent)
     items = _parse(raw, "[", "]")
     if not isinstance(items, list):
         return []
@@ -81,23 +103,33 @@ def extract_claims(session: Session, agent: Optional[Agent], chapter: Chapter) -
     for it in items:
         if not isinstance(it, dict) or it.get("type") not in CLAIM_TYPES:
             continue
-        subject, claim, quote = (str(it.get(k) or "").strip() for k in ("subject", "claim", "quote"))
-        if not subject or not claim or not verbatim(quote, chapter.text):
-            continue  # not verbatim in the chapter it cites: dropped
+        subject, claim = (str(it.get(k) or "").strip() for k in ("subject", "claim"))
+        quote = _sentence(sents, it.get("sentence"))
+        if not subject or not claim or quote is None or not verbatim(quote, chapter.text):
+            continue  # no sentence it cites: dropped
         out.append({"type": it["type"], "subject": subject, "claim": claim, "quote": quote,
-                    "chapter": chapter.number})
+                    "chapter": chapter.number, "index": int(it["sentence"])})
     return out
 
 
-def _subject_key(c: dict) -> tuple[str, str]:
-    return c["type"], _norm(c["subject"]).lower()
+def canonical_subject(subject: str, entries: list[CodexEntry]) -> str:
+    """The Codex entry id the subject names, or the normalised subject text."""
+    for e in entries:
+        if _pattern(e).search(subject):
+            return f"codex:{e.id}"
+    return _norm(subject).lower()
 
 
-def pair_claims(claims: list[dict], limit: int = MAX_PAIRS) -> list[tuple[dict, dict]]:
+def _subject_key(c: dict, entries: list[CodexEntry] = ()) -> tuple[str, str]:
+    return c["type"], canonical_subject(c["subject"], list(entries))
+
+
+def pair_claims(claims: list[dict], entries: list[CodexEntry] = (), limit: int = MAX_PAIRS
+                ) -> list[tuple[dict, dict]]:
     """Candidate conflicts: same type and subject, different chapters, different wording."""
     groups: dict[tuple[str, str], list[dict]] = {}
     for c in claims:
-        groups.setdefault(_subject_key(c), []).append(c)
+        groups.setdefault(_subject_key(c, entries), []).append(c)
     pairs = []
     for key in sorted(groups):
         items = sorted(groups[key], key=lambda c: c["chapter"])
@@ -113,16 +145,37 @@ def pair_claims(claims: list[dict], limit: int = MAX_PAIRS) -> list[tuple[dict, 
     return pairs
 
 
-def adjudicate(session: Session, agent: Optional[Agent], a: dict, b: dict,
-               texts: dict[int, str]) -> tuple[Optional[dict], bool]:
-    """Returns (finding or None, unverified). unverified is True when the model cited a quote
-    that is not verbatim in the chapter it names."""
-    user =(f"Claim A (chapter {a['chapter']}, {a['type']}, subject {a['subject']}): {a['claim']}\n"
-            f"Quote A: {a['quote']}\n\n"
+def _pair_text(a: dict, b: dict) -> str:
+    return (f"Claim A (chapter {a['chapter']}, {a['type']}, subject {a['subject']}): {a['claim']}\n"
+            f"Sentence A (chapter {a['chapter']}, sentence {a['index']}): {a['quote']}\n"
             f"Claim B (chapter {b['chapter']}, {b['type']}, subject {b['subject']}): {b['claim']}\n"
-            f"Quote B: {b['quote']}")
-    raw, _route, _model = llm.complete(session, ADJUDICATE_SYSTEM, user, agent=agent)
-    verdict = _parse(raw, "{", "}")
+            f"Sentence B (chapter {b['chapter']}, sentence {b['index']}): {b['quote']}")
+
+
+def adjudicate_batch(session: Session, agent: Optional[Agent], pairs: list[tuple[dict, dict]],
+                     sentences: dict[int, list[str]], entries: list[CodexEntry] = ()
+                     ) -> list[tuple[Optional[dict], bool]]:
+    """One model call decides up to PAIRS_PER_CALL pairs. Per pair returns (finding or None, unverified);
+    unverified is True when the model cited something that is not a verbatim sentence of the chapter it names."""
+    out: list[tuple[Optional[dict], bool]] = []
+    for start in range(0, len(pairs), PAIRS_PER_CALL):
+        chunk = pairs[start:start + PAIRS_PER_CALL]
+        user = "\n\n".join(f"PAIR {k}\n{_pair_text(a, b)}" for k, (a, b) in enumerate(chunk, 1))
+        raw, _route, _model = llm.complete(session, ADJUDICATE_SYSTEM, user, agent=agent)
+        verdicts = _parse(raw, "[", "]")
+        by_pair: dict[int, dict] = {}
+        for v in verdicts if isinstance(verdicts, list) else []:
+            try:
+                by_pair.setdefault(int(v.get("pair")), v)
+            except (AttributeError, TypeError, ValueError):
+                continue
+        for k, (a, b) in enumerate(chunk, 1):
+            out.append(_finding_from_verdict(by_pair.get(k), a, b, sentences, entries))
+    return out
+
+
+def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[str]],
+                          entries: list[CodexEntry]) -> tuple[Optional[dict], bool]:
     if not isinstance(verdict, dict) or verdict.get("conflict") is not True:
         return None, False
     evidence = verdict.get("evidence")
@@ -136,11 +189,10 @@ def adjudicate(session: Session, agent: Optional[Agent], a: dict, b: dict,
             ch = int(ev.get("chapter"))
         except (TypeError, ValueError):
             return None, True
-        quote = str(ev.get("quote") or "")
-        if ch not in texts or not verbatim(quote, texts[ch]):
-            return None, True  # any unverifiable quote drops the finding
-        spans.append({"chapter": ch, "quote": _norm(quote)})
-    # Keep the first occurrence of each quote, in order.
+        quote = _sentence(sentences.get(ch, []), ev.get("sentence"))
+        if quote is None or not verbatim(quote, " ".join(sentences.get(ch, []))):
+            return None, True  # any unverifiable citation drops the finding
+        spans.append({"chapter": ch, "quote": quote})
     seen, unique = set(), []
     for sp in spans:
         k = (sp["chapter"], sp["quote"])
@@ -151,7 +203,8 @@ def adjudicate(session: Session, agent: Optional[Agent], a: dict, b: dict,
     severity = verdict.get("severity") if verdict.get("severity") in SEVERITIES else "warning"
     message = str(verdict.get("message") or "").strip() or f"{a['subject']}: claims conflict across chapters."
     lo, hi = sorted((a["chapter"], b["chapter"]))
-    digest = hashlib.sha1(f"{a['type']}|{_subject_key(a)[1]}|{lo}|{hi}|{subtype}".encode()).hexdigest()[:12]
+    subject_id = _subject_key(a, entries)[1]
+    digest = hashlib.sha1(f"{a['type']}|{subject_id}|{lo}|{hi}|{subtype}".encode()).hexdigest()[:12]
     finding = {"key": f"evidence:{digest}", "severity": severity, "kind": f"evidence_{subtype}",
                "message": message, "chapter_a": lo, "chapter_b": hi, "spans": unique}
     return finding, False
@@ -161,19 +214,19 @@ def run_check(session: Session, project_id: str, run_id: str = "", agent: Option
     """The whole pass for a project. Replaces the project's stored evidence findings."""
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
                             .order_by(Chapter.number)).all()
+    entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
     written = [c for c in chapters if c.word_count > 0 and c.text.strip()]
-    texts = {c.number: c.text for c in written}
+    sentences = {c.number: _sentences(c.text) for c in written}
     claims: list[dict] = []
     for c in written:
         if run_id:
             jobs.check(run_id)
         claims.extend(extract_claims(session, agent, c))
-    pairs = pair_claims(claims)
+    pairs = pair_claims(claims, entries)
+    if run_id:
+        jobs.check(run_id)
     found, dropped = [], 0
-    for a, b in pairs:
-        if run_id:
-            jobs.check(run_id)
-        f, unverified = adjudicate(session, agent, a, b, texts)
+    for f, unverified in adjudicate_batch(session, agent, pairs, sentences, entries):
         if unverified:
             dropped += 1
         elif f is not None:
@@ -193,5 +246,3 @@ def run_check(session: Session, project_id: str, run_id: str = "", agent: Option
 
 def guardian_agent(session: Session, project_id: str) -> Optional[Agent]:
     return session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == "guardian")).first()
-
-
