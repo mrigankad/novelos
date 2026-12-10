@@ -74,3 +74,39 @@ def test_spoofed_header_cannot_dodge_password_gate(monkeypatch):
     monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
     ok, code, _ = auth.allowed("/api/projects", "127.0.0.1", "127.0.0.1, 203.0.113.9", None)
     assert not ok and code == 403
+
+def test_login_rate_limit_keys_on_trusted_ip(client, monkeypatch):
+    from server.routers import auth as auth_router
+    auth_router._attempts.clear()
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    # Rotating the spoofed first hop must not reset the counter for the real client.
+    codes = []
+    for i in range(12):
+        r = client.post("/api/auth/login", json={"password": "nope"},
+                        headers={"x-forwarded-for": f"10.9.9.{i}, 203.0.113.9"})
+        codes.append(r.status_code)
+    assert codes[-1] == 429
+    # TestClient's peer is not loopback, so the header is ignored and the peer keys the limit.
+    assert "testclient" in auth_router._attempts
+    assert not any(k.startswith("10.9.9.") for k in auth_router._attempts)
+
+
+def test_cookie_secure_ignores_x_forwarded_proto(client, monkeypatch):
+    from server.routers import auth as auth_router
+    auth_router._attempts.clear()
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    monkeypatch.delenv("NOVEL_OS_COOKIE_SECURE", raising=False)
+    r = client.post("/api/auth/login", json={"password": "orchard"}, headers={"x-forwarded-proto": "https"})
+    assert r.status_code == 200
+    assert "secure" not in r.headers["set-cookie"].lower()
+
+
+def test_cookie_secure_env_setting(monkeypatch):
+    monkeypatch.delenv("NOVEL_OS_COOKIE_SECURE", raising=False)
+    assert auth.cookie_secure("https") is True
+    assert auth.cookie_secure("http") is False
+    monkeypatch.setenv("NOVEL_OS_COOKIE_SECURE", "1")
+    assert auth.cookie_secure("http") is True
+    monkeypatch.setenv("NOVEL_OS_COOKIE_SECURE", "0")
+    assert auth.cookie_secure("https") is False

@@ -32,7 +32,7 @@ def status(request: Request) -> dict:
 def login(body: LoginIn, request: Request, response: Response) -> dict:
     if not auth.password():
         raise HTTPException(400, "No password is set for this studio.")
-    who = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0]
+    who = auth.client_ip(request.client.host if request.client else None, request.headers.get("x-forwarded-for")) or "?"
     now = time.time()
     _attempts[who] = [t for t in _attempts[who] if now - t < 600]
     if len(_attempts[who]) >= MAX_ATTEMPTS:
@@ -40,7 +40,7 @@ def login(body: LoginIn, request: Request, response: Response) -> dict:
     _attempts[who].append(now)
     if not auth.check_password(body.password):
         raise HTTPException(401, "That password isn't right.")
-    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    secure = auth.cookie_secure(request.url.scheme)
     response.set_cookie(auth.COOKIE, auth.issue(), max_age=auth.SESSION_DAYS * 86400, httponly=True,
                         samesite="lax", secure=secure, path="/")
     return {"signed_in": True}

@@ -63,6 +63,18 @@ def valid(token: Optional[str]) -> bool:
     return hmac.compare_digest(sig, good) and expires.isdigit() and int(expires) > time.time()
 
 
+def cookie_secure(request_scheme: str) -> bool:
+    """Secure flag for the session cookie. NOVEL_OS_COOKIE_SECURE=1/0 decides when set
+    (use 1 when a TLS proxy fronts the studio); otherwise the scheme of the request this
+    server itself received. X-Forwarded-Proto is never trusted here."""
+    env = os.environ.get("NOVEL_OS_COOKIE_SECURE", "").strip().lower()
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if env in ("0", "false", "no", "off"):
+        return False
+    return request_scheme == "https"
+
+
 def check_password(given: str) -> bool:
     pw = password()
     return bool(pw) and hmac.compare_digest(given.encode(), pw.encode())
