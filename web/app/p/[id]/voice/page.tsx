@@ -74,7 +74,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
   return (
     <Page wide>
       <PageHeader
-        eyebrow="VOICE LAB"
+        eyebrow="Voice lab"
         title="Your Voice DNA"
         description={hasSamples
           ? `Learned from ${words} of your words across ${n} sample${n === 1 ? "" : "s"}. Every agent writes against it.`

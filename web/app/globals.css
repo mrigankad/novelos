@@ -128,8 +128,8 @@
 }
 
 @layer components {
-  .eyebrow { @apply text-[11px] font-medium uppercase tracking-[0.12em] text-gall; }
-  .label { @apply text-[11px] font-medium uppercase tracking-[0.1em] text-muted; }
+  .eyebrow { @apply text-[13px] font-semibold text-gall; }
+  .label { @apply text-[12px] font-semibold text-muted; }
   .prose-book { font-family: var(--font-prose); font-size: 19px; line-height: 1.7; color: var(--color-prose); }
   .prose-book p { margin: 0 0 1em; }
   @media (max-width: 639px) {

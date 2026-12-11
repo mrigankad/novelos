@@ -79,7 +79,7 @@ export function GenerateImageSheet({
     <Sheet open={open} onClose={onClose} eyebrow="Generate" title={title}
       footer={
         <div className="flex w-full items-center justify-between gap-3">
-          <p className="text-[12px] text-muted">Saved to Media. Usually 10–60 seconds.</p>
+          <p className="text-[12px] text-muted">Saved to Media. Usually 10 to 60 seconds.</p>
           <Button variant="ai" onClick={() => generate.mutate()} disabled={busy || !chosen || prompt.trim().length < 3}>
             <Sparkles size={16} strokeWidth={1.75} /> {busy ? "Generating…" : "Generate"}
           </Button>
@@ -135,7 +135,7 @@ export function GenerateImageSheet({
 
         {busy && (
           <div aria-live="polite">
-            <div className="h-1 overflow-hidden rounded-full bg-rule"><div className="h-full w-1/3 animate-pulse rounded-full bg-gall" /></div>
+            <div className="h-1 overflow-hidden rounded-full bg-rule"><div className="h-full w-1/3 rounded-full bg-gall" /></div>
             <p className="mt-2 text-[13px] text-body">Generating with {providers.data?.find((p) => p.id === chosen)?.label}…</p>
           </div>
         )}

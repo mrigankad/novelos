@@ -55,7 +55,7 @@ export function HeatStrip({ data }: { data: BetaInsights }) {
               <span className="text-muted">{h.chapter}</span>
               <div className="grid grid-cols-10 gap-[2px]">
                 {h.total.map((v, i) => (
-                  <div key={i} className="h-5 rounded-[3px] bg-sheet" title={`${i * 10}–${i * 10 + 10}%: ${v}`}
+                  <div key={i} className="h-5 rounded-[3px] bg-sheet" title={`${i * 10} to ${i * 10 + 10}%: ${v}`}
                     style={v ? { background: `color-mix(in srgb, var(--color-ink) ${Math.round(12 + (v / max) * 78)}%, transparent)` } : undefined} />
                 ))}
               </div>

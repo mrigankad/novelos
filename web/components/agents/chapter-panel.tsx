@@ -92,7 +92,7 @@ export default function ChapterAgentPanel({ projectId, chapter }: { projectId: s
                       {i + 1}. {STAGE_LABEL[st.task]} <span className="font-normal text-body">· {st.agent_name || "No agent"}</span>
                     </p>
                     <p className="truncate text-[11px] text-muted">{a?.model_line ?? ""}</p>
-                    {st.status === "running" && <div className="mt-1 h-1 overflow-hidden rounded-full bg-sheet"><div className="h-full w-1/2 animate-pulse rounded-full bg-gall" /></div>}
+                    {st.status === "running" && <div className="mt-1 h-1 overflow-hidden rounded-full bg-sheet"><div className="h-full w-1/2 rounded-full bg-gall" /></div>}
                     {st.error && <p className="truncate text-[11px] text-fail" title={st.error}>{st.error}</p>}
                   </div>
                   {(st.status === "running" || st.status === "queued") && st.run_id && (

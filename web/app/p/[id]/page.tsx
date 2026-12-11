@@ -149,16 +149,15 @@ function ChapterLine({ id, c, dragging, onDragStart, onDragEnd, onDropOn, onMove
             className="rounded p-0.5 text-muted hover:text-ink disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5" /></button>
         </span>
       </span>
-      <Link href={`/p/${id}/write/${c.number}`} draggable={false}
-        className="group grid w-full grid-cols-[20px_32px_1fr_auto] items-center gap-3 border-b border-rule py-3.5 sm:grid-cols-[20px_32px_1fr_160px_90px_140px]">
+      <Link href={`/p/${id}/write/${c.number}`} draggable={false} title={c.synopsis || undefined}
+        className="group grid h-10 w-full grid-cols-[20px_32px_1fr_auto] items-center gap-3 border-b border-rule sm:grid-cols-[20px_32px_1fr_160px_90px_140px]">
         <StatusDot status={c.status} />
         <span className="text-[13px] text-muted">{c.number}</span>
         <span className="min-w-0">
-          <span className="block truncate text-[16px] font-semibold text-ink group-hover:underline">{c.title || "Untitled"}</span>
-          {c.synopsis && <span className="block truncate text-[13px] text-body">{c.synopsis}</span>}
+          <span className="block truncate text-[14px] font-semibold text-ink group-hover:underline">{c.title || "Untitled"}</span>
         </span>
         <span className="hidden truncate text-[13px] text-body sm:block">{c.pov || "No POV"}</span>
-        <span className="text-right text-[13px] text-body">{c.word_count ? fmt(c.word_count) : "—"}</span>
+        <span className="text-right text-[13px] text-body">{c.word_count ? fmt(c.word_count) : "Empty"}</span>
         <span className="hidden items-center justify-end gap-1.5 text-[12px] sm:flex">
           {c.assigned_agent_name
             ? <><Bot className="h-3.5 w-3.5 text-gall" strokeWidth={1.75} /><span className="truncate text-gall">{c.assigned_agent_name}</span></>

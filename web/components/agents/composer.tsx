@@ -61,7 +61,7 @@ export function Composer({ agents, onSend, disabled }: {
   return (
     <div className="relative">
       {matches.length > 0 && (
-        <ul className="absolute bottom-full left-0 mb-2 w-72 overflow-hidden rounded-[12px] border border-rule bg-paper py-1 shadow-[0_8px_24px_rgba(20,19,26,0.10)]" role="listbox">
+        <ul className="absolute bottom-full left-0 mb-2 w-72 overflow-hidden rounded-[12px] border border-rule bg-paper py-1 shadow-[0_4px_12px_rgba(20,19,26,0.12)]" role="listbox">
           {matches.map((a, i) => (
             <li key={a.id}>
               <button

@@ -40,7 +40,7 @@ export function SamplesModal({ projectId, onClose }: { projectId: string; onClos
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(20,19,26,0.32)] p-4" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="samples-title"
-        className="w-full max-w-xl rounded-[16px] bg-paper p-6 shadow-[0_24px_64px_rgba(20,19,26,0.2)]"
+        className="w-full max-w-xl rounded-[16px] bg-paper p-6 shadow-[0_4px_12px_rgba(20,19,26,0.12)]"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 id="samples-title" className="font-display text-[22px] font-bold tracking-[-0.02em]">Add writing samples</h2>

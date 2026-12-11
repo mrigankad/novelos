@@ -50,7 +50,7 @@ export default function Reader({ token }: { token: string }) {
 function Shell({ children, author, onChapters }: { children: React.ReactNode; author?: string; onChapters?: () => void }) {
   return (
     <div className="min-h-full bg-paper">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-rule bg-paper/95 px-4 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-rule bg-paper px-4 sm:px-6">
         <BrandMark className="h-5 w-5" />
         <span className="min-w-0 flex-1 truncate text-[13px] text-body">
           {author ? <>Shared with you by <span className="font-semibold text-ink">{author}</span></> : "Novel OS"}
