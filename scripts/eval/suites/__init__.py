@@ -8,7 +8,9 @@ from typing import Callable
 from ..meter import Meter
 
 # name -> module (under scripts.eval.suites) whose run(meter) returns a suite result.
-SUITE_MODULES: dict[str, str] = {}
+SUITE_MODULES: dict[str, str] = {
+    "continuity": "continuity",
+}
 
 Suite = Callable[[Meter], dict]
 
