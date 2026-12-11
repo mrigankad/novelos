@@ -1,19 +1,26 @@
 """Novel OS MCP server: lets Claude Code, Claude Desktop, Cursor or Codex work on a book.
 
     python -m server.mcp_server                    # stdio (Claude Code, .mcp.json)
-    python -m server.mcp_server --http --port 8765 # Streamable HTTP at http://127.0.0.1:8765/mcp
+    NOVEL_OS_MCP_TOKEN=... python -m server.mcp_server --http --port 8765
+                                                   # Streamable HTTP at http://127.0.0.1:8765/mcp
 
 Works directly on the studio database (server.db), so changes show up in the web app.
+HTTP mode always needs the bearer token in NOVEL_OS_MCP_TOKEN; without it the server
+does not start. Requests must name this machine in Host and Origin.
 """
 
 from __future__ import annotations
 
 import argparse
+import hmac
+import os
 import re
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from mcp.server.fastmcp import FastMCP
 from sqlmodel import Session, func, or_, select
+from starlette.responses import PlainTextResponse
 
 from .db import engine, init_db
 from .models import Chapter, ChapterVersion, CodexEntry, Memory, PlotThread, Project
@@ -38,6 +45,56 @@ Never contradict canon silently. If the author's request conflicts with canon, s
 
 def _words(text: str) -> int:
     return len(re.findall(r"\S+", text or ""))
+
+
+TOKEN_ENV = "NOVEL_OS_MCP_TOKEN"
+_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
+
+
+class HttpAccessGuard:
+    """ASGI wrapper for --http. Every HTTP request needs the bearer token. Host must name
+    this machine (loopback, or the address the server was bound to) so DNS rebinding from
+    a browser cannot reach the server. An Origin header, if sent, must name the same."""
+
+    def __init__(self, app: Any, token: str, bind_host: str):
+        self.app = app
+        self._token = token.encode("utf-8")
+        bound = (bind_host or "").strip("[]").lower()
+        self._hosts = _LOOPBACK_NAMES | ({bound} if bound not in ("", "0.0.0.0", "::") else set())
+
+    def _host_ok(self, value: str) -> bool:
+        try:
+            return (urlsplit("//" + value).hostname or "") in self._hosts
+        except ValueError:
+            return False
+
+    async def __call__(self, scope, receive, send):  # noqa: ANN001
+        if scope["type"] != "http":  # lifespan and friends pass straight through
+            await self.app(scope, receive, send)
+            return
+        headers: dict[str, str] = {}
+        for k, v in scope.get("headers", []):
+            headers.setdefault(k.decode("latin-1").lower(), v.decode("latin-1"))
+        if not self._host_ok(headers.get("host", "")):
+            await PlainTextResponse("Host not allowed.", status_code=403)(scope, receive, send)
+            return
+        origin = headers.get("origin")
+        if origin is not None:
+            try:
+                parts = urlsplit(origin)
+                origin_ok = parts.scheme in ("http", "https") and (parts.hostname or "") in self._hosts
+            except ValueError:
+                origin_ok = False
+            if not origin_ok:
+                await PlainTextResponse("Origin not allowed.", status_code=403)(scope, receive, send)
+                return
+        auth = headers.get("authorization", "")
+        presented = auth[7:].strip().encode("utf-8") if auth[:7].lower() == "bearer " else b""
+        if not presented or not hmac.compare_digest(presented, self._token):
+            await PlainTextResponse("Unauthorized.", status_code=401,
+                                    headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 def _project(s: Session, project_id: str) -> Project:
@@ -184,8 +241,16 @@ def main(argv: Optional[list[str]] = None) -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args(argv)
-    server = build_server(args.host, args.port)
-    server.run("streamable-http" if args.http else "stdio")
+    if not args.http:
+        build_server(args.host, args.port).run("stdio")
+        return
+    token = os.environ.get(TOKEN_ENV, "").strip()
+    if not token:
+        ap.error(f"HTTP mode needs a bearer token. Set {TOKEN_ENV} first (any long random string).")
+    import uvicorn
+
+    app = HttpAccessGuard(build_server(args.host, args.port).streamable_http_app(), token, args.host)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 
 if __name__ == "__main__":
