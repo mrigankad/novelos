@@ -7,6 +7,8 @@ Supports any LLM provider via these backend types:
   - anthropic    Claude (anthropic SDK)
   - openai       Native OpenAI (openai SDK)
   - azure        Azure OpenAI (openai SDK, AzureOpenAI client)
+  - azure_foundry  Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok...):
+                   OpenAI-compatible; api-key header, or Entra ID via azure-identity
   - gemini       Google Gemini (google-genai SDK)
   - openai_compatible  ANY endpoint that speaks OpenAI's /v1/chat/completions:
                        Kimi/Moonshot, Together, Groq, OpenRouter, DeepSeek,
@@ -130,6 +132,7 @@ DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 DEFAULT_OPENAI_MODEL = "gpt-4o"
 DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
+DEFAULT_FOUNDRY_API_VERSION = "2024-05-01-preview"
 
 
 # CLI-login providers: the user's existing CLI sign-in is the credential, no API key.
@@ -297,6 +300,8 @@ class LLMClient:
         if name == "azure":
             backend, deployment = self._build_azure(model or env_model)
             return backend, deployment
+        if name == "azure_foundry":
+            return self._build_azure_foundry(), self._require_model(model or env_model, "Azure AI Foundry")
         if name == "gemini":
             return self._build_gemini(), model or env_model or DEFAULT_GEMINI_MODEL
         if name == "bedrock":
@@ -388,6 +393,48 @@ class LLMClient:
         client = AzureOpenAI(api_key=key, api_version=api_version, azure_endpoint=endpoint,
                              timeout=self.timeout, max_retries=0)
         return client, deployment
+
+    def _require_model(self, model: Optional[str], label: str) -> str:
+        if not model:
+            raise LLMError(f"{label} needs a model (deployment or model id) in the connection's default model.")
+        return model
+
+    def _build_azure_foundry(self):
+        """Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok, ...).
+
+        The endpoint speaks OpenAI chat completions at {endpoint}/chat/completions with an
+        api-version query. Auth is the `api-key` header; when no key is given and
+        azure-identity is installed, an Entra ID bearer token from DefaultAzureCredential is used."""
+        try:
+            from openai import OpenAI  # type: ignore
+        except ImportError as e:
+            raise LLMError("Install: pip install openai") from e
+        endpoint = (self._explicit_base_url or os.environ.get("AZURE_AI_FOUNDRY_ENDPOINT") or "").strip().rstrip("/")
+        if not endpoint:
+            raise LLMError("Azure AI Foundry needs an endpoint, e.g. https://RESOURCE.services.ai.azure.com/models.")
+        version = os.environ.get("AZURE_AI_FOUNDRY_API_VERSION", DEFAULT_FOUNDRY_API_VERSION)
+        key = self._explicit_api_key or os.environ.get("AZURE_AI_FOUNDRY_API_KEY") or os.environ.get("AZURE_OPENAI_API_KEY")
+        headers: dict = {}
+        if key:
+            headers["api-key"] = key
+            bearer = key
+        else:
+            bearer = self._entra_token()
+        return OpenAI(api_key=bearer, base_url=endpoint, default_query={"api-version": version},
+                      default_headers=headers, timeout=self.timeout, max_retries=0)
+
+    @staticmethod
+    def _entra_token() -> str:
+        try:
+            from azure.identity import DefaultAzureCredential  # type: ignore
+        except ImportError as e:
+            raise LLMError("No Azure key set. Add AZURE_AI_FOUNDRY_API_KEY, or install Entra sign-in: "
+                           "pip install azure-identity") from e
+        try:
+            token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/.default")
+        except Exception as e:  # noqa: BLE001 - credential chain failures vary by environment
+            raise LLMError(f"Azure sign-in failed: {e}") from e
+        return token.token
 
     def _build_bedrock(self):
         """Claude on AWS Bedrock. Credentials come from the normal AWS chain
