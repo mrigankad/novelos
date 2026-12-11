@@ -13,6 +13,7 @@ from ..agents import runtime
 from ..db import get_session
 from ..llm import resolve
 from ..models import Agent, Chapter, Message, Project, Run, Thread
+from ..providers_guard import check_provider
 
 router = APIRouter(tags=["agents"])
 
@@ -173,7 +174,9 @@ def create_agent(pid: str, body: AgentIn, s: Session = Depends(get_session)):
     if not body.name.strip():
         raise HTTPException(422, "Give the agent a name")
     runtime.ensure_cast(s, pid)
-    a = Agent(project_id=pid, **body.model_dump())
+    data = body.model_dump()
+    data["provider"] = check_provider(data.get("provider") or "")
+    a = Agent(project_id=pid, **data)
     s.add(a)
     s.commit()
     s.refresh(a)
@@ -183,7 +186,10 @@ def create_agent(pid: str, body: AgentIn, s: Session = Depends(get_session)):
 @router.patch("/projects/{pid}/agents/{aid}", response_model=AgentOut)
 def update_agent(pid: str, aid: str, body: AgentPatch, s: Session = Depends(get_session)):
     a = _agent(s, pid, aid)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    patch = body.model_dump(exclude_unset=True)
+    if "provider" in patch and patch["provider"] is not None:
+        patch["provider"] = check_provider(patch["provider"])
+    for k, v in patch.items():
         setattr(a, k, v)
     s.add(a)
     s.commit()
