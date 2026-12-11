@@ -42,6 +42,8 @@ cd web && npm install && npm run dev         # Studio → http://localhost:3000
 
 Optional:
 - `pip install playwright && playwright install chromium` gives the research swarm a real browser.
+- `pip install "novel-os[aws,gcp,azure]"` adds the optional cloud SDKs: `boto3` for Bedrock, `google-genai` for Gemini and Vertex, `azure-identity` for Azure AI Foundry with Entra ID. Each is imported only when that provider is used, so the base install works without them.
+- Docker: `docker compose up --build` (see `docs/DOCKER.md`).
 - `OLLAMA_API_KEY=...` in `.env` makes Ollama Cloud the default model.
 
 Data lives in `./data` (SQLite, WAL). Set `NOVEL_OS_DATABASE_URL=postgresql+psycopg://…` for Postgres.

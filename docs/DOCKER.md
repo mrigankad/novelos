@@ -11,7 +11,8 @@ docker compose up --build         # studio: http://localhost:3000, API: http://l
 - The `novel-data` volume holds `/app/data` (SQLite database and media). Back it up, or use
   the studio's `.novelos.zip` export.
 - Ports: `NOVEL_OS_WEB_PORT` and `NOVEL_OS_API_PORT` change the host side.
-- Healthchecks: `GET /api/health` (api) and `GET /` (web); `web` waits for a healthy `api`.
+- Healthchecks: `GET /api/health` (api) and `GET /healthz` (web, answers without the API); `web` waits for a healthy `api`.
+- Both services run as non-root users (uid 10001 for the API, 1000 for the web).
 
 ### Postgres
 
@@ -23,6 +24,16 @@ NOVEL_OS_DATABASE_URL=postgresql+psycopg://novel:novel@postgres:5432/novel_os \
 `psycopg[binary]` is installed in the image. Migrations run on API startup. Start the `postgres`
 service first (or rerun `up`) if the API starts before the database accepts connections.
 
+### Optional cloud providers
+
+The base image has no AWS, Google Cloud or Azure SDKs. They are imported only when a connection
+uses that provider, so add the ones you need at build time:
+
+```bash
+EXTRA_PIP="boto3 google-genai azure-identity" docker compose build api
+# same packages as the pyproject extras: pip install "novel-os[aws,gcp,azure]"
+```
+
 ### Research browser
 
 ```bash
@@ -33,6 +44,7 @@ WITH_BROWSER=1 docker compose build api     # installs Playwright + headless Chr
 
 ```bash
 docker build -t novel-os .                  # target "all": uvicorn + node under scripts/supervise.py
+docker build --target api -t novel-os-api . # API only, with the same non-root, slim runtime
 docker run -p 3000:3000 -v novel-data:/app/data --env-file .env novel-os
 ```
 
