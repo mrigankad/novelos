@@ -101,6 +101,8 @@ export interface Finding {
   chapter: number | null;
   entity: string | null;
   fix: { type: "chapter"; chapter: number } | { type: "codex"; id: string } | null;
+  /** Verbatim quotes that back the finding, with the chapter each one is from. */
+  spans?: { chapter: number; quote: string }[];
 }
 
 /** An author's ruling that a finding is intentional. `finding_key` is e.g. "dormant_thread:<id>". */
