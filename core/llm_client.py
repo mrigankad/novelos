@@ -255,16 +255,28 @@ _NON_INTERACTIVE_PREAMBLE = (
 _BASE_ENV_KEYS = ("PATH", "PATHEXT", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT",
                   "SYSTEMDRIVE", "COMSPEC", "TEMP", "TMP", "LANG", "LC_ALL", "XDG_CONFIG_HOME",
                   "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
+# Per-CLI auth and config variables, from each CLI's documentation (sources in docs/PROVIDERS.md).
+# Only names a CLI documents as reading at run time are listed. Login-time-only variables (for
+# example OPENAI_API_KEY for `codex login --with-api-key`) are left out, and so is ANTHROPIC_API_KEY
+# for claude: when it is set, Claude Code uses it instead of the user's subscription sign-in.
 _CLI_AUTH_ENV = {
-    "claude": ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"),
-    "codex_cli": ("CODEX_HOME",),
+    "claude": ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT",
+               "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"),
+    "codex_cli": ("CODEX_HOME", "CODEX_CA_CERTIFICATE", "SSL_CERT_FILE"),
     "cursor_cli": ("CURSOR_API_KEY",),
     "gemini_cli": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_CLOUD_PROJECT",
-                   "GOOGLE_CLOUD_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS"),
-    "copilot_cli": ("GH_TOKEN", "GITHUB_TOKEN", "COPILOT_GITHUB_TOKEN"),
-    "opencode_cli": ("OPENCODE_CONFIG",),
-    "qwen_cli": ("DASHSCOPE_API_KEY",),
-    "kimi_cli": ("KIMI_API_KEY",),
+                   "GOOGLE_CLOUD_PROJECT_ID", "GOOGLE_CLOUD_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS"),
+    "copilot_cli": ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "COPILOT_PROVIDER_BASE_URL",
+                    "COPILOT_PROVIDER_API_KEY", "COPILOT_GH_HOST", "GH_HOST"),
+    "opencode_cli": ("OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CLAUDE_PATH",
+                     "OPENROUTER_API_KEY", "LITELLM_API_KEY", "LITELLM_PROXY_API_KEY", "LITELLM_BASE_URL",
+                     "LITELLM_PROXY_URL", "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION",
+                     "AWS_ACCESS_KEY_ID", "AWS_BEARER_TOKEN_BEDROCK", "GOOGLE_VERTEX_PROJECT",
+                     "GOOGLE_VERTEX_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS", "AZURE_RESOURCE_NAME"),
+    "qwen_cli": ("DASHSCOPE_API_KEY", "QWENCLOUD_API_KEY", "QWENCLOUD_TOKEN_PLAN_API_KEY",
+                 "BAILIAN_CODING_PLAN_API_KEY", "BAILIAN_TOKEN_PLAN_API_KEY", "OPENAI_API_KEY",
+                 "OPENAI_BASE_URL", "OPENAI_MODEL"),
+    "kimi_cli": ("KIMI_CODE_HOME", "KIMI_API_KEY", "KIMI_BASE_URL", "KIMI_MODEL_NAME"),
     "amp_cli": ("AMP_API_KEY",),
 }
 # Windows caps a whole command line at 32767 characters; a prompt above this cannot go on argv.
