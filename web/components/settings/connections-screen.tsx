@@ -1,7 +1,7 @@
 "use client";
 
 import { Code2, FolderGit2, Globe2, MoreHorizontal, Sparkles, Star, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge, Page, Skeleton } from "@/components/ui/page";
@@ -25,6 +25,8 @@ export function ConnectionsScreen() {
   const list = conns.data?.connections ?? [];
   const byProvider = new Map(list.map((c) => [c.provider, c]));
   const others = (providers.data ?? []).filter((p) => p.id !== "ollama" && p.id !== "ollama_cloud");
+  const [query, setQuery] = useState("");
+  const groups = useMemo(() => groupProviders(others, query), [others, query]);
 
   return (
     <Page wide>
@@ -61,11 +63,23 @@ export function ConnectionsScreen() {
             </div>
           )}
 
-          <ul className="mt-6 divide-y divide-rule border-y border-rule">
-            {others.map((p) => (
-              <ProviderRow key={p.id} provider={p} conn={byProvider.get(p.id)} onAdd={() => setSheet(p)} />
-            ))}
-          </ul>
+          <div className="mt-6">
+            <label className="sr-only" htmlFor="provider-search">Search providers</label>
+            <input id="provider-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${others.length} providers`}
+              className="w-full rounded-[10px] border border-rule bg-paper px-4 py-2.5 text-[14px] text-ink placeholder:text-body focus:outline-none focus:ring-2 focus:ring-gall/40" />
+          </div>
+          {groups.length === 0 && <p className="mt-6 text-[14px] text-body">No provider matches “{query}”.</p>}
+          {groups.map(([group, items]) => (
+            <section key={group} className="mt-8" aria-label={group}>
+              <h3 className="label mb-2">{group} <span className="text-body">· {items.length}</span></h3>
+              <ul className="divide-y divide-rule border-y border-rule">
+                {items.map((p) => (
+                  <ProviderRow key={p.id} provider={p} conn={byProvider.get(p.id)} onAdd={() => setSheet(p)} />
+                ))}
+              </ul>
+            </section>
+          ))}
         </section>
 
         <section>
@@ -106,6 +120,21 @@ export function ConnectionsScreen() {
         onClose={() => setSheet(null)} />
     </Page>
   );
+}
+
+const GROUP_ORDER = ["Model makers", "CLI logins", "Clouds", "Inference hosts", "Gateways", "Enterprise clouds", "Local runtimes", "Image and audio"];
+
+/** Filter providers by a free-text query, then bucket them under their group headers in a fixed order. */
+export function groupProviders(list: ProviderInfo[], query: string): [string, ProviderInfo[]][] {
+  const q = query.trim().toLowerCase();
+  const hit = (p: ProviderInfo) => !q || [p.label, p.id, p.description, p.group ?? ""].some((v) => v.toLowerCase().includes(q));
+  const buckets = new Map<string, ProviderInfo[]>();
+  for (const p of list.filter(hit)) {
+    const key = p.group ?? "Other";
+    buckets.set(key, [...(buckets.get(key) ?? []), p]);
+  }
+  const rank = (g: string) => (GROUP_ORDER.indexOf(g) === -1 ? GROUP_ORDER.length : GROUP_ORDER.indexOf(g));
+  return [...buckets.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
 function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?: Connection; onAdd: () => void }) {
