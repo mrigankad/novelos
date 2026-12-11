@@ -9,6 +9,7 @@ import { QueryState } from "@/components/ui/query-state";
 import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
+import { JudgeAgreement } from "@/components/voice/judge-agreement";
 import { SamplesModal } from "@/components/voice/samples-modal";
 import { DeltaReadout, LiftControl, ScoreCard } from "@/components/voice/score-card";
 import { SignatureMoves } from "@/components/voice/signature-moves";
@@ -130,6 +131,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
             <section className="flex flex-col gap-8">
               <ScoreCard projectId={id} match={match.data} loading={match.isLoading && chapter != null} />
               <DeltaReadout delta={delta.data} />
+              <JudgeAgreement projectId={id} />
               <LiftControl value={p?.lift ?? "me_plus_lift"} disabled={setLift.isPending}
                 onChange={(l) => setLift.mutate(l)} />
             </section>
