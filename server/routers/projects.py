@@ -76,11 +76,26 @@ def _covers(session: Session, ids: list[str]) -> dict[str, dict]:
     return out
 
 
-def _out(session: Session, p: Project, cover: Optional[dict] = None) -> ProjectOut:
-    words, count = session.exec(
-        select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id))
-        .where(Chapter.project_id == p.id)
-    ).one()
+def _totals(session: Session, ids: list[str]) -> dict[str, tuple[int, int]]:
+    """One query for every book's (word_count, chapter_count)."""
+    if not ids:
+        return {}
+    rows = session.exec(
+        select(Chapter.project_id, func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id))
+        .where(Chapter.project_id.in_(ids)).group_by(Chapter.project_id)
+    ).all()
+    return {pid: (int(words), int(count)) for pid, words, count in rows}
+
+
+def _out(session: Session, p: Project, cover: Optional[dict] = None,
+         totals: Optional[tuple[int, int]] = None) -> ProjectOut:
+    if totals is None:
+        words, count = session.exec(
+            select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id))
+            .where(Chapter.project_id == p.id)
+        ).one()
+        totals = (int(words), int(count))
+    words, count = totals
     return ProjectOut(**p.model_dump(exclude={"created_at", "updated_at"}),
                       word_count=int(words), chapter_count=int(count), cover=cover,
                       updated_at=p.updated_at.isoformat())
@@ -90,7 +105,8 @@ def _out(session: Session, p: Project, cover: Optional[dict] = None) -> ProjectO
 def list_projects(session: Session = Depends(get_session)):
     rows = session.exec(select(Project).order_by(Project.updated_at.desc())).all()
     covers = _covers(session, [p.id for p in rows])
-    return [_out(session, p, covers.get(p.id)) for p in rows]
+    totals = _totals(session, [p.id for p in rows])
+    return [_out(session, p, covers.get(p.id), totals.get(p.id, (0, 0))) for p in rows]
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=201)

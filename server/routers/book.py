@@ -8,6 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
+from sqlalchemy.orm import defer
 from sqlmodel import Session, func, or_, select
 
 from .. import events
@@ -123,7 +124,11 @@ def _renumber(session: Session, ordered: list[Chapter]) -> None:
 def list_chapters(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     names = _agent_names(session, project_id)
-    return [_row(c, names) for c in _chapters(session, project_id)]
+    # The list never shows prose: leave the text and editor document out of the query.
+    rows = session.exec(select(Chapter).where(Chapter.project_id == project_id)
+                        .options(defer(Chapter.text), defer(Chapter.doc))
+                        .order_by(Chapter.number)).all()
+    return [_row(c, names) for c in rows]
 
 
 @router.post(P + "/chapters", response_model=ChapterOut, status_code=201)
