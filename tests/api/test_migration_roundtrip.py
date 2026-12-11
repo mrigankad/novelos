@@ -8,7 +8,11 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 
-HEAD = "6723c98ce85b"
+def _head(cfg) -> str:
+    """The single head revision, read from the migration scripts so a new revision needs no edit here."""
+    heads = ScriptDirectory.from_config(cfg).get_heads()
+    assert len(heads) == 1, f"expected one head, found {heads}"
+    return heads[0]
 
 
 def _fresh(isolated_database):
@@ -32,9 +36,10 @@ def _schema(db) -> dict[str, list[str]]:
 def test_upgrade_downgrade_base_upgrade(isolated_database):
     db = _fresh(isolated_database)
     cfg = db._alembic_config()
+    head = _head(cfg)
 
     command.upgrade(cfg, "head")
-    assert _versions(db) == [HEAD]
+    assert _versions(db) == [head]
     at_head = _schema(db)
     assert "chapter" in at_head
 
@@ -43,7 +48,7 @@ def test_upgrade_downgrade_base_upgrade(isolated_database):
     assert _schema(db) == {}
 
     command.upgrade(cfg, "head")
-    assert _versions(db) == [HEAD]
+    assert _versions(db) == [head]
     assert _schema(db) == at_head
     db.reset_engine()
 
@@ -55,6 +60,7 @@ def test_each_revision_downgrades_and_reupgrades(isolated_database):
     """
     db = _fresh(isolated_database)
     cfg = db._alembic_config()
+    head = _head(cfg)
     command.upgrade(cfg, "head")
     at_head = _schema(db)
     command.downgrade(cfg, "base")
@@ -66,6 +72,6 @@ def test_each_revision_downgrades_and_reupgrades(isolated_database):
         command.downgrade(cfg, "-1")
         command.upgrade(cfg, "+1")
         assert _schema(db) == here, f"schema drifted round-tripping {rev.revision}"
-    assert _versions(db) == [HEAD]
+    assert _versions(db) == [head]
     assert _schema(db) == at_head
     db.reset_engine()
