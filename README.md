@@ -126,7 +126,7 @@ flowchart LR
 ## Privacy
 
 - **Local first.** Books, memory, chapters and media live in `./data` on your machine (SQLite in WAL mode, or Postgres if you set `NOVEL_OS_DATABASE_URL`). Text leaves the machine only for model calls to the provider you chose (or a local runtime) and for research requests you start.
-- **Keys.** Keys are stored by the engine in its local database and are never returned to the browser, which only sees whether a key exists. The desktop shell also exposes OS keychain storage (Windows Credential Manager, macOS Keychain, Linux Secret Service), but the engine does not read from it yet, so keys currently stay in the local database.
+- **Keys.** In the desktop app, keys live in the OS keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service). The engine holds them in memory only while the app runs and never writes them to its database or to backups. In the web and Docker versions the engine stores keys in its local database. Either way the browser only sees whether a key exists.
 - **Backups.** `.novelos.zip` backups leave out connection API keys and beta reader tokens.
 - **Access.** There are no accounts. The studio is reachable only from this computer unless you set `NOVEL_OS_PASSWORD` and bind to another interface. Beta reader links are the only public pages.
 

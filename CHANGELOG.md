@@ -1,12 +1,12 @@
 # Changelog
 
 All notable changes to Novel OS. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
-versions follow [semantic versioning](https://semver.org/) — pre-1.0, so minor
+versions follow [semantic versioning](https://semver.org/), pre-1.0, so minor
 versions carry features and may change interfaces.
 
 ---
 
-## [2.1.0] — 2026-12-11 (unreleased)
+## [2.1.0], 2026-12-11 (unreleased)
 
 Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or published yet.
 
@@ -37,6 +37,14 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 - **Desktop shell (Tauri 2).** Starts the engine as a sidecar, shows a splash while it boots, runs a
   single instance, remembers window state, opens `.novelos` backups and `novelos://` links, and has
   OS keychain commands for the UI. Installers come from the `desktop` CI workflow.
+- **Desktop app that feels native.** The engine and the static UI run inside the shell on Windows,
+  macOS and Linux. Menus drive real actions (new book, import, restore, EPUB, DOCX and PDF export
+  through native save dialogs, settings, sidebar). API keys live in the OS keychain and the engine
+  keeps them in memory only. Mica on Windows 11 and vibrancy on macOS. Engine error, restart and
+  offline notices.
+- **First-run model step.** When no writing model is set up, the library offers the sign-ins found on
+  the machine (Claude Code, Codex, Gemini CLI, Copilot, opencode, Ollama) or an API key, tests it, and
+  continues. It is skipped when the environment already names a model.
 - **Evals and performance.** `scripts/eval` (continuity, temporal memory, beat adherence, judge and
   cost suites, with a stub provider) and `scripts/perf.py` with budget tests. See `docs/EVALS.md` and
   `docs/PERFORMANCE.md`.
@@ -48,6 +56,12 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
   deterministic stub. It is refused anywhere else.
 
 ### Changed
+- Continuity scans are saved per chapter, so the first check after a restart takes about 55 ms
+  instead of 0.9 s, and a Codex rename rescans only chapters that mention the changed names.
+- Oversized uploads are refused from their declared size before the body is read.
+- CLI providers get only the sign-in variables their own docs list. Claude Code never receives
+  `ANTHROPIC_API_KEY`, so a subscription login is not overridden.
+- `NOVEL_OS_ALLOWED_HOSTS` adds names for network binds; the machine's own names are accepted.
 - Chapter and project lists skip prose columns and load book totals in one grouped query.
 - Continuity prefilters Codex names and memoises each chapter's scan by content hash. A new migration
   (`a9d2e6b41f07_perf_indexes`) adds four composite indexes.
@@ -86,7 +100,7 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 
 ---
 
-## [2.0.0] — 2026-11-13
+## [2.0.0], 2026-11-13
 
 **Novel OS 2 is a rebuild.** The JSON-state CLI and Vite studio are replaced by a FastAPI +
 SQLModel + Alembic server and a Next.js 15 studio. The database is now the source of truth.
@@ -122,13 +136,13 @@ SQLModel + Alembic server and a Next.js 15 studio. The database is now the sourc
 
 ---
 
-## [0.3.0] — 2026-08-08
+## [0.3.0], 2026-08-08
 
 **Novel OS became a studio.** v0.2.0 was a multi-agent CLI with a dashboard. This
 release adds the writing surface, the world model behind it, and a way to get a
 finished book out the other end.
 
-### Added — the studio
+### Added, the studio
 
 - **Rich-text manuscript** (ProseMirror/TipTap). Final is a real document with
   inline images and comments anchored to positions that survive edits. Agents
@@ -136,19 +150,19 @@ finished book out the other end.
 - **Track changes.** Suggest mode turns typing into proposals and deleting into
   struck text, with author attribution and per-change or bulk accept/reject.
 - **Plan / Write / Revise modes** (`⌘1` `⌘2` `⌘3`). The four pipeline stages are
-  now *provenance* — where a paragraph came from — rather than a workflow.
+  now *provenance*, where a paragraph came from, rather than a workflow.
   Write mode collapses both rails and volunteers nothing.
 - **One selection bar.** Rewrite · Expand · Comment · Ask, sharing a single
   definition with the right-click menu. Every AI action returns the same
   three-part answer: the proposal, what it breaks, what it might mean.
-- **Quick capture** (`⌘.`) — a note filed against the current chapter without
+- **Quick capture** (`⌘.`), a note filed against the current chapter without
   leaving the page.
 - **Binder, corkboard, outliner, research board, collections**, saved searches,
   writing targets, and manuscript statistics.
-- **Codex** — typed world entries (character, location, worldbuilding, item)
+- **Codex**, typed world entries (character, location, worldbuilding, item)
   with portraits, a relationship chart, and `⌘K` search across all of it.
 
-### Added — the moat
+### Added, the moat
 
 - **Continuity engine grew to 12 deterministic checks**, including relationship
   integrity, since-anachronisms, contradictory bonds, hostile pairs sharing a
@@ -160,21 +174,21 @@ finished book out the other end.
   persisted and keyed to the fact rather than the wording. The filter lives in
   the engine, so the Guardian stops re-raising it too.
 - **Codex auto-extract.** Import a manuscript and the cast is *proposed* from the
-  prose — deterministic, instant, and never written without confirmation.
+  prose, deterministic, instant, and never written without confirmation.
 - **Consequence preview.** Rewrite a passage and see the deterministic ripple
   before accepting; AI-inferred effects are labelled `predicted`, never fact.
 - **Context packs** replace dump-and-truncate: ranked, budgeted per purpose.
 
-### Added — publishing
+### Added, publishing
 
 - **Compile engine** split into gather and render, so formats are renderers
   rather than new walks of the manuscript.
-- **DOCX, EPUB, HTML and Markdown export — with no new dependencies.** Both
+- **DOCX, EPUB, HTML and Markdown export, with no new dependencies.** Both
   binary formats are ZIP-of-XML and are written directly against the spec.
 - **Named styles** drive compile output: change what "Block Quote" means once
   and the whole book follows.
 
-### Added — foundations
+### Added, foundations
 
 - Ordered document tree (parts / chapters / scenes) with a golden-file migration.
 - Content-addressed media store; images de-duplicate and cache by SHA-256.
@@ -209,18 +223,18 @@ finished book out the other end.
 
 ---
 
-## [0.2.0] — 2026-06-10
+## [0.2.0], 2026-06-10
 
-- **Key-free Claude Code backend** (`claude_cli`) — run the whole pipeline on a
+- **Key-free Claude Code backend** (`claude_cli`), run the whole pipeline on a
   Claude subscription with no API key and no per-token billing.
-- **Setup wizard** (`python core/orchestrator.py setup`) — detects the CLI, any
+- **Setup wizard** (`python core/orchestrator.py setup`), detects the CLI, any
   provider key, or a local server, runs a live connection test, and writes
   `.env` without clobbering existing settings.
 - Providers: Anthropic, OpenAI, Azure, Gemini, plus any OpenAI-compatible
   endpoint (Kimi, Groq, Together, OpenRouter, DeepSeek, Mistral, Fireworks,
   NVIDIA, Ollama, LM Studio).
 
-## [0.1.0] — 2026-05-23
+## [0.1.0], 2026-05-23
 
 Initial release. Five-agent pipeline (Architect, Scribe, Editor, Continuity
 Guardian, Style Curator), persistent `story_state.json`, and the deterministic
