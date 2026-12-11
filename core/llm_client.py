@@ -126,9 +126,9 @@ OPENAI_COMPAT_ALIASES = {
     "kimi":       ("https://api.moonshot.ai/v1",      "kimi-k2-0905-preview",        "KIMI_API_KEY"),
     "moonshot":   ("https://api.moonshot.ai/v1",      "kimi-k2-0905-preview",        "MOONSHOT_API_KEY"),
     "groq":       ("https://api.groq.com/openai/v1",  "llama-3.3-70b-versatile",     "GROQ_API_KEY"),
-    "together":   ("https://api.together.xyz/v1",     "meta-llama/Llama-3.3-70B-Instruct-Turbo", "TOGETHER_API_KEY"),
-    "openrouter": ("https://openrouter.ai/api/v1",    "anthropic/claude-sonnet-4.5", "OPENROUTER_API_KEY"),
-    "deepseek":   ("https://api.deepseek.com/v1",     "deepseek-chat",               "DEEPSEEK_API_KEY"),
+    "together":   ("https://api.together.ai/v1",      "MiniMaxAI/MiniMax-M3.1-Flash", "TOGETHER_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1",    "~anthropic/claude-sonnet-latest", "OPENROUTER_API_KEY"),
+    "deepseek":   ("https://api.deepseek.com",          "deepseek-flash",              "DEEPSEEK_API_KEY"),
     "mistral":    ("https://api.mistral.ai/v1",       "mistral-large-latest",        "MISTRAL_API_KEY"),
     "fireworks":  ("https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/llama-v3p3-70b-instruct", "FIREWORKS_API_KEY"),
     # Local Ollama needs no key; OLLAMA_HOST overrides the server (see _ollama_local_base).
@@ -137,18 +137,17 @@ OPENAI_COMPAT_ALIASES = {
     "ollama_cloud": ("https://ollama.com/v1",         "gpt-oss:120b",                "OLLAMA_API_KEY"),
     "lmstudio":   ("http://localhost:1234/v1",        "local-model",                 "LMSTUDIO_API_KEY"),
     "nvidia":     ("https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY"),
-    "xai":        ("https://api.x.ai/v1",             "grok-4",                      "XAI_API_KEY"),
+    "xai":        ("https://api.x.ai/v1",             "grok-4.7",                      "XAI_API_KEY"),
     "perplexity": ("https://api.perplexity.ai",       "sonar-pro",                   "PERPLEXITY_API_KEY"),
     # --- key-based hosted inference (step 5 of the provider work)
-    "cerebras":   ("https://api.cerebras.ai/v1",      "llama-3.3-70b",               "CEREBRAS_API_KEY"),
-    "sambanova":  ("https://api.sambanova.ai/v1",     "Meta-Llama-3.3-70B-Instruct", "SAMBANOVA_API_KEY"),
-    "huggingface": ("https://router.huggingface.co/v1", "meta-llama/Llama-3.3-70B-Instruct", "HUGGINGFACE_API_KEY"),
-    "github_models": ("https://models.github.ai/inference", "openai/gpt-4.1",        "GITHUB_MODELS_API_KEY"),
-    "cohere":     ("https://api.cohere.ai/compatibility/v1", "command-a-03-2025",     "COHERE_API_KEY"),
+    "cerebras":   ("https://api.cerebras.ai/v1",      "qwen-3.8-27b",                "CEREBRAS_API_KEY"),
+    "sambanova":  ("https://api.sambanova.ai/v1",     "MiniMax-M3.1-Flash",          "SAMBANOVA_API_KEY"),
+    "huggingface": ("https://router.huggingface.co/v1", "deepseek-ai/DeepSeek-V4.1-Flash", "HUGGINGFACE_API_KEY"),
+    "cohere":     ("https://api.cohere.ai/compatibility/v1", "command-a-plus-05-2026", "COHERE_API_KEY"),
     "qwen":       ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
     "zhipu":      ("https://open.bigmodel.cn/api/paas/v4", "glm-4.6",              "ZHIPU_API_KEY"),
     # --- hosted open-model and specialist inference
-    "deepinfra":  ("https://api.deepinfra.com/v1/openai", "meta-llama/Llama-3.3-70B-Instruct", "DEEPINFRA_API_KEY"),
+    "deepinfra":  ("https://api.deepinfra.com/v1/openai", "deepseek-ai/DeepSeek-V4-Flash-0731", "DEEPINFRA_API_KEY"),
     "novita":     ("https://api.novita.ai/openai",    "meta-llama/llama-3.3-70b-instruct", "NOVITA_API_KEY"),
     "hyperbolic": ("https://api.hyperbolic.xyz/v1",   "meta-llama/Llama-3.3-70B-Instruct", "HYPERBOLIC_API_KEY"),
     "nebius":     ("https://api.studio.nebius.com/v1", "meta-llama/Llama-3.3-70B-Instruct", "NEBIUS_API_KEY"),
@@ -180,7 +179,7 @@ OPENAI_COMPAT_ALIASES = {
     "volcengine": ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-1-6-250615", "ARK_API_KEY"),
     "hunyuan":    ("https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-turbos-latest", "HUNYUAN_API_KEY"),
     # --- gateways and routers (base URLs are presets; the key goes to the gateway)
-    "vercel_gateway": ("https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-4.5", "AI_GATEWAY_API_KEY"),
+    "vercel_gateway": ("https://ai-gateway.vercel.sh/v1", "anthropic/claude-opus-5", "AI_GATEWAY_API_KEY"),
     "litellm":    ("http://localhost:4000/v1",        "gpt-4o",                      "LITELLM_API_KEY"),
     "portkey":    ("https://api.portkey.ai/v1",       "gpt-4o",                      "PORTKEY_API_KEY"),
     "requesty":   ("https://router.requesty.ai/v1",   "anthropic/claude-sonnet-4-5", "REQUESTY_API_KEY"),
@@ -213,9 +212,9 @@ def ollama_local_base() -> str:
     return host
 
 
-DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
-DEFAULT_OPENAI_MODEL = "gpt-5"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+DEFAULT_OPENAI_MODEL = "gpt-6.2-astra"
+DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
 DEFAULT_FOUNDRY_API_VERSION = "2024-05-01-preview"
 
@@ -629,7 +628,7 @@ class LLMClient:
             return cmd, prompt
         # Text-only CLIs: the prompt is the argument of their print/run flag.
         text_cmds = {
-            "copilot_cli": [binary, "-p"],
+            "copilot_cli": [binary, "--prompt"],
             "opencode_cli": [binary, "run"],
             "qwen_cli": [binary, "-p"],
             "kimi_cli": [binary, "--print", "-p"],

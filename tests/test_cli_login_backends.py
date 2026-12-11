@@ -255,7 +255,7 @@ def test_stream_with_no_output_raises(cli_env):
 # --- text-only CLIs (copilot, opencode, qwen, kimi, amp) ------------------------
 
 TEXT_CLIS = {
-    "copilot_cli": ("copilot", ["-p"]),
+    "copilot_cli": ("copilot", ["--prompt"]),
     "opencode_cli": ("opencode", ["run"]),
     "qwen_cli": ("qwen", ["-p"]),
     "kimi_cli": ("kimi", ["--print", "-p"]),

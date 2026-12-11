@@ -58,7 +58,7 @@ Every model is chosen in Settings > Connections. Provider ids below are what `NO
 | `codex_cli` | `codex login` | `codex exec`, read-only sandbox, streams JSONL. |
 | `cursor_cli` | `cursor-agent login` | `cursor-agent -p`, streams stream-json. Flags written from the docs, not yet run here. |
 | `gemini_cli` | Gemini CLI sign-in | `gemini -p`, plan approval mode, streams. |
-| `copilot_cli` | `copilot` `/login` | `copilot -p`, one answer per call. |
+| `copilot_cli` | `copilot` `/login` | `copilot --prompt`, one answer per call. The `--prompt` flag is from the Copilot CLI docs; `-p` was the old form. |
 | `opencode_cli` | `opencode auth login` | `opencode run`, one answer per call. |
 | `qwen_cli` | `qwen` sign-in | `qwen -p`, one answer per call. |
 | `kimi_cli` | `kimi` login | `kimi --print -p`, one answer per call. Flags unverified. |
@@ -83,7 +83,7 @@ Every model is chosen in Settings > Connections. Provider ids below are what `NO
 
 | Id | Notes |
 |---|---|
-| `openrouter`, `groq`, `together`, `fireworks`, `nvidia`, `cerebras`, `sambanova`, `huggingface`, `github_models` | Hosted open and proprietary models. `github_models` takes a GitHub token. |
+| `openrouter`, `groq`, `together`, `fireworks`, `nvidia`, `cerebras`, `sambanova`, `huggingface` | Hosted open and proprietary models. |
 | `deepinfra`, `novita`, `hyperbolic`, `nebius`, `baseten`, `featherless`, `chutes`, `inference_net`, `lambda`, `scaleway`, `ovhcloud`, `digitalocean`, `siliconflow`, `friendli`, `venice` | Other serverless inference. |
 | `cloudflare` | Workers AI. Put your account id in the URL field (`.../accounts/ACCOUNT_ID/ai/v1`). |
 
@@ -95,7 +95,7 @@ Every model is chosen in Settings > Connections. Provider ids below are what `NO
 
 **Image and audio** (not writing models): `runway`, `google_flow`, `higgsfield`, `elevenlabs`, `openai_tts`.
 
-Model lists come from each endpoint's `/models` where it exists. Base URLs and default models for the newer aliases are taken from each provider's public documentation as recalled and were not all re-checked against live docs; treat them as presets you can edit.
+Model lists come from each endpoint's `/models` where it exists. Base URLs and default models are checked against each provider's public docs in `docs/PROVIDERS.md`, which also says which entries were not confirmed; treat them as presets you can edit.
 
 ## Architecture
 
