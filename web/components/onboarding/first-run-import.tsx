@@ -8,7 +8,7 @@ import { ProgressBar, fmt } from "@/components/manuscript/bits";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { qk } from "@/lib/api";
+import { projectsApi, qk } from "@/lib/api";
 import {
   IMPORT_ACCEPT, type ImportReport, type ImportRun, MAX_IMPORT_BYTES, transferApi,
 } from "@/lib/api/transfer";
@@ -47,6 +47,27 @@ export function FirstRunImport({ onSample, sampling }: { onSample: () => void; s
     onSuccess: (r) => setJob({ projectId: r.project.id, runId: r.run_id }),
     onError: (e) => toast(String(e instanceof Error ? e.message : e), "error"),
   });
+  // Retry re-imports the same file into a new book: the failed book is removed first.
+  const retry = useMutation({
+    mutationFn: async () => {
+      if (job) await projectsApi.remove(job.projectId);
+      return transferApi.startImport(file!, { title: title.trim() });
+    },
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: qk.projects });
+      setJob({ projectId: r.project.id, runId: r.run_id });
+    },
+    onError: (e) => toast(String(e instanceof Error ? e.message : e), "error"),
+  });
+  const discard = useMutation({
+    mutationFn: () => projectsApi.remove(job!.projectId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.projects });
+      setJob(null);
+      reset();
+    },
+    onError: (e) => toast(String(e instanceof Error ? e.message : e), "error"),
+  });
 
   const run = useQuery({
     queryKey: ["p", job?.projectId ?? "none", "run", "import", job?.runId ?? "none"],
@@ -79,21 +100,26 @@ export function FirstRunImport({ onSample, sampling }: { onSample: () => void; s
 
   if (job) {
     const finished = TERMINAL.includes(status ?? "");
+    const stopped = status === "failed" || status === "cancelled";
     const o = run.data?.output;
     return (
       <section aria-label="Import progress" className={panel}>
         <p className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">
-          {status === "failed" ? "The import stopped" : status === "done" ? "Your book is ready" : "Setting up your book"}
+          {stopped ? "The import stopped" : status === "done" ? "Your book is ready" : "Setting up your book"}
         </p>
-        {status !== "failed" && (
+        {!stopped && (
           <>
             <p className="mt-2 text-[14px] text-body">{stepLabel(run.data)}</p>
             <ProgressBar className="mt-4" value={o?.step === "facts" ? (o.done ?? 0) : 0}
               max={o?.step === "facts" ? (o.total ?? 1) : 1} />
           </>
         )}
-        {status === "failed" && <p className="mt-2 text-[14px] text-fail">{run.data?.error || "Something went wrong."}</p>}
-        {finished && status !== "failed" && (
+        {stopped && (
+          <p className="mt-2 text-[14px] text-fail">
+            {run.data?.error || (status === "cancelled" ? "The import was stopped." : "Something went wrong.")}
+          </p>
+        )}
+        {finished && !stopped && (
           <p className="mt-3 text-[13px] text-body">
             {fmt(o?.chapters ?? 0)} chapters · {fmt(o?.proposals ?? 0)} Codex proposals · {fmt(o?.facts ?? 0)} facts
           </p>
@@ -103,8 +129,18 @@ export function FirstRunImport({ onSample, sampling }: { onSample: () => void; s
             {errors.map((e) => <li key={e}>{e}</li>)}
           </ul>
         )}
-        {(status === "done" || status === "failed") && job && (
+        {status === "done" && job && (
           <Button className="mt-6" onClick={() => router.push(`/p/${job.projectId}`)}>Open the book</Button>
+        )}
+        {stopped && job && (
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Button onClick={() => retry.mutate()} disabled={retry.isPending || discard.isPending || !file}>
+              {retry.isPending ? "Retrying…" : "Retry"}
+            </Button>
+            <Button variant="ghost" onClick={() => discard.mutate()} disabled={retry.isPending || discard.isPending}>
+              Delete
+            </Button>
+          </div>
         )}
       </section>
     );
