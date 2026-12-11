@@ -1,52 +1,92 @@
-<p align="center"><img src="docs/readme/01-hero.png" alt="Novel OS, an open-source AI writing studio. Headline: Write the book. It remembers. Six agents, 13 tools replaced, open source under the AGPL, beside the chapter editor with a Guardian continuity warning about the grafting knife."></p>
+<p align="center"><img src="docs/assets/logo.svg" alt="Novel OS" width="72"></p>
 
 <h1 align="center">Novel OS</h1>
-<p align="center"><strong>The writing studio that remembers chapter 3.</strong><br>
-A team of AI agents with real memory, a research swarm that cites its sources, and everything you need to ship the book.</p>
 
-<p align="center"><img src="docs/readme/02-cast-memory.png" alt="The cast: Architect, Scribe, Editor, Guardian, Curator and Researcher, each with a one-line role, and long-term memory showing a binding ruling, a recalled fact and a cited research note."></p>
+<p align="center">A local-first writing studio for novels: a cast of agents that share one memory of your book, check it for continuity, and draft beat by beat in your voice.</p>
 
-<p align="center"><img src="docs/readme/03-chapter-flow.png" alt="How a chapter gets written: Architect plans, Scribe drafts, Editor suggests, Guardian checks, then you approve. Shared memory feeds every step."></p>
+<p align="center">
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="docs/GETTING_STARTED.md">Getting started</a> ·
+  <a href="docs/PROVIDERS.md">Providers</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="LICENSE">AGPL-3.0-or-later</a>
+</p>
 
----
+## See it working
+
+The library and a new book. Each book starts with its own agents.
+
+<p align="center"><img src="docs/assets/gifs/01-create-a-book.gif" alt="Creating a book from the library"></p>
+
+The Architect plans chapter 1 into five beats with word budgets. The Scribe drafts them, and the chapter opens on the draft.
+
+<p align="center"><img src="docs/assets/gifs/02-plan-and-draft.gif" alt="Planning a chapter and drafting it beat by beat"></p>
+
+The Guardian checks the manuscript against the Codex. Each finding quotes the sentences it rests on. A dead character who speaks in a later chapter is flagged with both quotes, and the author can mark it intentional, which becomes a ruling every agent follows.
+
+<p align="center"><img src="docs/assets/gifs/03-continuity-evidence.gif" alt="Continuity findings with the quoted evidence from two chapters"></p>
+
+In the writers' room the author mentions the Scribe. The Scribe answers and hands the continuity question to the Guardian. The author approves the handoff.
+
+<p align="center"><img src="docs/assets/gifs/04-writers-room-handoff.gif" alt="Writers' room: an @mention, then a handoff that the author approves"></p>
+
+Voice Lab compares a draft with the author's own writing on measured traits and gives a match score.
+
+<p align="center"><img src="docs/assets/gifs/05-voice-lab.gif" alt="Voice Lab comparing a draft with the author's voice"></p>
+
+Beta readers open a private link on a phone and page through the chapters.
+
+<p align="center"><img src="docs/assets/gifs/06-beta-reader-phone.gif" alt="Beta reader page on a phone-sized screen"></p>
 
 ## What it does
 
-| | |
-|---|---|
-| **Manuscript** | Chapters by act, a calm book-typeset editor, autosave, snapshots and version diffs, a Codex of characters, places and lore. |
-| **Agent room** | Architect, Scribe, Editor, Guardian, Curator and Researcher. Assign agents to chapters, give each its own model, @mention them, and watch them hand work to each other ("Ask before acting" or Autopilot). |
-| **Memory** | Agents remember facts from every chapter, your rulings ("this is intentional"), your preferences and what research found. Recall is ranked by relevance, importance and recency, and you can pin, edit or delete any memory. |
-| **Continuity** | Deterministic checks (dormant threads, absent characters, the dead walking, lost objects reappearing) plus a Guardian agent. |
-| **Research swarm** | Parallel browser agents (headless Chromium if installed) search, read and quote. Findings carry citations and file straight into the Codex. |
-| **Voice Lab** | Learns your Voice DNA from your own writing, scores every chapter against it, and steers the Scribe. |
-| **Ship** | Media library, a cover studio with spine width from live page count and print preflight, one metadata vault for every store, launch checklists, EPUB/DOCX/PDF/HTML/MD export, and a marketing kit. |
-| **Bring any model** | Ollama Cloud or local, Claude Code login, Anthropic, OpenAI, Gemini, OpenRouter, Groq and more, set per role or per agent. |
-| **Claude Code / MCP** | `claude mcp add novel-os -- python -m server.mcp_server` lets Claude Code, Cursor or Codex read canon, write chapters and run continuity. |
+- **Manuscript.** Chapters grouped by act, a book-typeset editor with autosave, snapshots and version diffs, and a Codex of characters, places, items and lore.
+- **Agent room.** Architect (plans), Scribe (drafts), Editor (line and structural edits), Guardian (continuity), Curator (voice) and Researcher (facts with citations). Add your own agents. Each agent can use its own model.
+- **Memory.** Facts from every chapter, your rulings ("this is intentional"), your preferences and research notes. Recall is ranked by relevance, importance and recency. You can pin, edit or delete any memory.
+- **Continuity.** Deterministic checks (dormant plot threads, absent characters, dead characters acting, lost objects reappearing) with quoted evidence, plus a model pass by the Guardian.
+- **Research swarm.** Parallel browser agents search, read and quote sources. Findings keep their citations and can be filed into the Codex.
+- **Voice Lab.** Learns a Voice DNA from your own samples, scores chapters against it and steers the Scribe.
+- **Publishing.** Media library, cover studio with spine width from the page count, metadata vault, EPUB, DOCX, PDF, HTML and Markdown export, and a backup format (`.novelos.zip`).
+- **Beta readers.** Private reader links, rounds, a phone-width reader and notes that go back to the agents.
+- **Claude Code and other MCP clients.** Claude Code, Cursor and Codex can read canon, write chapters and run continuity through an MCP server.
 
-<p align="center"><img src="docs/readme/04-studio-tour.png" alt="Studio tour: the Agent room with live handoffs and the research swarm, Voice Lab scoring a chapter at 92 percent, the Cover studio with a computed spine, and Connections with the Claude Code MCP command."></p>
+## Install
 
-<p align="center"><img src="docs/readme/05-capabilities.png" alt="Capabilities: Ship (cover studio, metadata vault, store launch checklists, EPUB, DOCX and PDF export, marketing kit) and Write (memory, continuity, research swarm, Voice Lab, inline edits). Authors juggle 10 to 15 tools and spend 500 to 1,500 dollars a year; Novel OS is one studio for all 13 stages."></p>
+### Desktop app (Windows, macOS, Linux)
 
-<p align="center"><img src="docs/readme/06-models-mcp.png" alt="Any model, any tool: Ollama local and cloud, Claude Code login, Anthropic, OpenAI, Azure, AWS Bedrock, Gemini, OpenRouter, Groq and any OpenAI-compatible URL, plus the MCP command for Claude Code, Cursor and Codex."></p>
+The desktop app is a Tauri 2 shell around the same engine and studio. It starts the engine itself, so there is nothing to run in a terminal. Installers are built by the desktop CI workflow (`.github/workflows/desktop.yml`) and attached to releases. Until a release is published, build it yourself with the steps in [CONTRIBUTING.md](CONTRIBUTING.md#desktop-build). Signing and notarisation depend on release secrets; see [docs/RELEASE.md](docs/RELEASE.md).
 
-## Run it
+### Web (Python and Node)
 
-<p align="center"><img src="docs/readme/07-quick-start.png" alt="Quick start in three steps: pip install -r requirements.txt, run uvicorn on port 8000, then npm run dev in web for the studio on port 3000. Licensed under the GNU AGPL v3."></p>
+Requires Python 3.10 or newer and Node 20 or newer.
 
 ```bash
 pip install -r requirements.txt
-uvicorn server.main:app --port 8000          # API, agents, database
-cd web && npm install && npm run dev         # Studio → http://localhost:3000
+python -m novel_os                # API on :8000 and studio on :3000, opens the browser
 ```
 
-Optional:
-- `pip install playwright && playwright install chromium` gives the research swarm a real browser.
-- `pip install "novel-os[aws,gcp,azure]"` adds the optional cloud SDKs: `boto3` for Bedrock, `google-genai` for Gemini and Vertex, `azure-identity` for Azure AI Foundry with Entra ID. Each is imported only when that provider is used, so the base install works without them.
-- Docker: `docker compose up --build` (see `docs/DOCKER.md`).
-- `OLLAMA_API_KEY=...` in `.env` makes Ollama Cloud the default model.
+The launcher offers to run `npm install` in `web/` the first time. To run the two parts yourself, see [docs/BUILD.md](docs/BUILD.md).
 
-Data lives in `./data` (SQLite, WAL). Set `NOVEL_OS_DATABASE_URL=postgresql+psycopg://…` for Postgres.
+### Docker
+
+```bash
+cp .env.example .env              # optional: keys can also be added in the studio
+docker compose up --build         # studio on http://localhost:3000
+```
+
+Ports bind to loopback by default. See [docs/DOCKER.md](docs/DOCKER.md) for Postgres, optional cloud SDKs, the research browser and remote access with a password.
+
+## Quick start
+
+1. Open the studio and go to **Settings > Connections**.
+2. Pick a provider and connect it. Any of these works:
+   - **Claude Code login.** Run `claude login` once in a terminal. Novel OS then uses the `claude_cli` provider and needs no API key.
+   - **Codex login.** Run `codex login` once. This uses the `codex_cli` provider.
+   - **Ollama.** Run a model with Ollama locally, or set `OLLAMA_API_KEY` in `.env` to use Ollama Cloud.
+   - **An API key.** Add it under Connections, or put it in `.env` (see `.env.example`), for Anthropic, OpenAI, Gemini and the others.
+3. Create a book, add a chapter and press **Plan**, then **Draft**.
+
+Each agent can use a different connection. Assign them in **Settings > Agents and models**. Connection tests send one small request and report the result.
 
 ## Network access
 
@@ -60,92 +100,54 @@ Three variables decide what is reachable (see `docs/DOCKER.md`):
 
 ## Providers
 
-Every model is chosen in Settings > Connections. Provider ids below are what `NOVEL_OS_LLM_PROVIDER` and the catalogue use. "Test" on a connection sends one tiny completion and reports ok or the error text.
+Novel OS talks to model providers through one gateway (`server/llm.py`). It supports CLI logins (Claude Code, Codex, Gemini, Cursor, GitHub Copilot, opencode, Qwen Code, Kimi and Amp), native APIs (Anthropic, OpenAI, Gemini, Azure OpenAI, Azure AI Foundry, AWS Bedrock, Vertex AI), and OpenAI-compatible endpoints for hosted, gateway, enterprise and local runtimes such as Ollama, LM Studio and llama.cpp.
 
-**CLI logins** (no API key: the CLI's own sign-in is used; offered only when the binary is on PATH)
-
-| Id | Auth | Notes |
-|---|---|---|
-| `claude_cli` | `claude login` | Claude Code print mode, streams. |
-| `codex_cli` | `codex login` | `codex exec`, read-only sandbox, streams JSONL. |
-| `cursor_cli` | `cursor-agent login` | `cursor-agent -p`, streams stream-json. Flags written from the docs, not yet run here. |
-| `gemini_cli` | Gemini CLI sign-in | `gemini -p`, plan approval mode, streams. |
-| `copilot_cli` | `copilot` `/login` | `copilot --prompt`, one answer per call. The `--prompt` flag is from the Copilot CLI docs; `-p` was the old form. |
-| `opencode_cli` | `opencode auth login` | `opencode run`, one answer per call. |
-| `qwen_cli` | `qwen` sign-in | `qwen -p`, one answer per call. |
-| `kimi_cli` | `kimi` login | `kimi --print -p`, one answer per call. Flags unverified. |
-| `amp_cli` | `amp login` | `amp -x`, one answer per call. |
-
-**Model makers and clouds**
-
-| Id | Auth | Notes |
-|---|---|---|
-| `anthropic` | API key | Claude, native SDK, streams. |
-| `openai` | API key | Native OpenAI SDK, streams. |
-| `gemini` | API key | Google AI Studio via google-genai. |
-| `vertex` | ADC (`gcloud auth application-default login`) | Gemini on Vertex AI. Project from the connection URL field or `GOOGLE_CLOUD_PROJECT`, location `GOOGLE_CLOUD_LOCATION` (default us-central1). |
-| `azure` | API key + endpoint + deployment | Azure OpenAI deployments. |
-| `azure_foundry` | API key, or Entra ID via azure-identity | Azure AI Foundry models endpoint: Llama, Mistral, DeepSeek, Phi, Grok. |
-| `bedrock` | AWS credential chain (env, profile, SSO) | Converse / ConverseStream through boto3 for any model. Region from the URL field or `AWS_REGION`; profile from `NOVEL_OS_AWS_PROFILE` or `AWS_PROFILE`. |
-| `xai` | API key | Grok, OpenAI-compatible. |
-| `mistral`, `deepseek`, `kimi`, `cohere`, `qwen`, `zhipu`, `perplexity`, `minimax`, `ai21`, `writer`, `reka`, `upstage`, `inception`, `sarvam`, `krutrim`, `stepfun`, `lingyi`, `qianfan`, `volcengine`, `hunyuan` | API key | OpenAI-compatible endpoints from each vendor. `volcengine` takes an Ark endpoint id as the model. |
-| `watsonx`, `oci`, `sap_ai_core` | not available | Not implemented. Their auth (IAM / OCI request signing / SAP service keys) needs its own client. |
-
-**Inference hosts** (OpenAI-compatible, API key)
-
-| Id | Notes |
-|---|---|
-| `openrouter`, `groq`, `together`, `fireworks`, `nvidia`, `cerebras`, `sambanova`, `huggingface` | Hosted open and proprietary models. |
-| `deepinfra`, `novita`, `hyperbolic`, `nebius`, `baseten`, `featherless`, `chutes`, `inference_net`, `lambda`, `scaleway`, `ovhcloud`, `digitalocean`, `siliconflow`, `friendli`, `venice` | Other serverless inference. |
-| `cloudflare` | Workers AI. Put your account id in the URL field (`.../accounts/ACCOUNT_ID/ai/v1`). |
-
-**Gateways and routers**: `vercel_gateway`, `requesty`, `portkey`, `helicone`, `opper`, `inworld`, `litellm` (your proxy, default `localhost:4000`), `cloudflare_gateway` (set the gateway URL). Each takes its own key.
-
-**Enterprise endpoints**: `databricks` (serving endpoints; put the workspace URL in the URL field, token as key) and `snowflake` (Cortex REST; put the account URL in the URL field, token as key).
-
-**Local runtimes** (no key needed, URL field): `ollama` (`OLLAMA_HOST` honoured), `lmstudio`, `vllm`, `llamacpp` (llama-server), `localai`, `jan`, `koboldcpp`, `textgen_webui`, `gpt4all`, `docker_model_runner`, and `openai_compatible` for anything else.
-
-**Image and audio** (not writing models): `runway`, `google_flow`, `higgsfield`, `elevenlabs`, `openai_tts`.
-
-Model lists come from each endpoint's `/models` where it exists. Base URLs and default models are checked against each provider's public docs in `docs/PROVIDERS.md`, which also says which entries were not confirmed; treat them as presets you can edit.
+The full list with ids, authentication and notes is in [docs/PROVIDERS.md](docs/PROVIDERS.md). Default models are presets; edit them per connection.
 
 ## Architecture
 
-- `server/`: FastAPI and SQLModel. One gateway for every model call (`server/llm.py`), a job runner for agent work, Server-Sent Events for live updates, and auto-mounted routers.
-- `core/`: the engine (provider clients, continuity, compile, style stats).
-- `web/`: Next.js 15 App Router, TanStack Query, lucide icons.
-- `agents/*/prompt.md`: role prompts.
-
-See [`docs/BUILD.md`](docs/BUILD.md) for the full contract.
-
-## Test
-
-```bash
-python -m pytest
-# Live smoke tests call the real CLIs (codex, gemini) and spend their quota: opt in.
-NOVEL_OS_LIVE=1 python -m pytest -m live
-cd web && npm run typecheck && npm run lint && npx next build
+```mermaid
+flowchart LR
+  shell["Desktop shell (Tauri) or browser"] --> ui["Studio UI (Next.js)"]
+  ui -->|"HTTP and server-sent events"| engine["Engine (FastAPI, SQLModel)"]
+  engine --> agents["Agents: cast, runtime, context"]
+  agents --> memory["Memory: facts, rulings, ranked recall"]
+  agents --> gateway["Model gateway (server/llm.py)"]
+  engine --> continuity["Continuity checks (services/continuity.py)"]
+  gateway --> providers["Providers: CLI logins, APIs, local runtimes"]
+  engine --> db[("SQLite or Postgres")]
 ```
 
-### Running E2E
+- `server/` is the engine: routers, jobs, events, the agent runtime and the MCP server.
+- `core/` holds the provider clients, the compile step for exports and the style statistics.
+- `web/` is the studio.
+- `agents/<role>/prompt.md` holds the role prompts. [AGENTS.md](AGENTS.md) explains the cast, handoffs and autonomy.
 
-The Playwright suite in `web/e2e/` runs against a real API and studio. `npm run e2e` starts the
-FastAPI server (uvicorn on port 8765) and `next dev` on port 3100, each on a fresh temporary database,
-with `NOVEL_OS_LLM=fake` so no model or key is needed. Specs run one after another, in file-name order,
-because they share one database: the first-run import comes first, on an empty library.
+## Privacy
 
-```bash
-cd web
-npx playwright install chromium   # once per machine
-npm run e2e
-```
+- **Local first.** Books, memory, chapters and media live in `./data` on your machine (SQLite in WAL mode, or Postgres if you set `NOVEL_OS_DATABASE_URL`). Text leaves the machine only for model calls to the provider you chose (or a local runtime) and for research requests you start.
+- **Keys.** Keys are stored by the engine in its local database and are never returned to the browser, which only sees whether a key exists. The desktop shell also exposes OS keychain storage (Windows Credential Manager, macOS Keychain, Linux Secret Service), but the engine does not read from it yet, so keys currently stay in the local database.
+- **Backups.** `.novelos.zip` backups leave out connection API keys and beta reader tokens.
+- **Access.** There are no accounts. The studio is reachable only from this computer unless you set `NOVEL_OS_PASSWORD` and bind to another interface. Beta reader links are the only public pages.
 
-Set `E2E_API_PORT`, `E2E_WEB_PORT` or `E2E_PYTHON` (the interpreter for uvicorn) to change the defaults.
+## Documentation
+
+| Document | Read it for |
+|---|---|
+| [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | Your first book, end to end, in about ten minutes |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md) | Every provider id, its sign-in and what was verified |
+| [docs/DOCKER.md](docs/DOCKER.md) | Compose, Postgres, optional SDKs, remote access |
+| [docs/BUILD.md](docs/BUILD.md) | The build contract: layout, rules, event and query conventions |
+| [AGENTS.md](AGENTS.md) | The cast, memory, handoffs, autonomy and runs |
+| [docs/EVALS.md](docs/EVALS.md) | The agent evaluation harness and its suites |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Latency budgets on large books and the benchmark |
+| [desktop/README.md](desktop/README.md) | The desktop shell, engine contract and installers |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, tests, migrations and commit style |
+| [docs/RELEASE.md](docs/RELEASE.md) | The release checklist |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 
 ## License
 
-Novel OS is free software, licensed under the **GNU Affero General Public License v3.0 or later** ([LICENSE](LICENSE)).
-You can use, study, change and share it. If you modify Novel OS and let people use it over a network
-(for example, hosting it as a service), you must offer them the source of your modified version under the same license.
+Novel OS is licensed under the GNU Affero General Public License v3.0 or later ([LICENSE](LICENSE)). If you run a modified version for other people over a network, you must offer them its source under the same license.
 
 Copyright (c) 2026 Mriganka Dey.

@@ -1,6 +1,6 @@
 [package]
 name = "novel-os-desktop"
-version = "0.1.0"
+version = "2.1.0"
 description = "Novel OS native desktop shell"
 authors = ["Novel OS"]
 edition = "2021"

@@ -24,7 +24,7 @@ from .db import init_db
 from .uploads import UploadLimitMiddleware
 from .recovery import recover_interrupted
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 
 class _GZipExceptStreams(GZipMiddleware):

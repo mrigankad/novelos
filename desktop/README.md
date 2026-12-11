@@ -87,8 +87,9 @@ python -I dev/build-fake-sidecar.py   # needs pyinstaller; writes src-tauri/bina
 npm run build                          # stage-ui + tauri build
 ```
 
-The real sidecar is produced by `scripts/build_engine.py` at the repo root, which does not
-exist yet. The CI job fails with a clear message until it does.
+The real sidecar is produced by `scripts/build_engine.py` at the repo root
+(`--target <triple> --out desktop/src-tauri/binaries`). Step-by-step build commands are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#desktop-build).
 
 ## Building installers
 
@@ -225,6 +226,6 @@ Not verified:
 - Not tested: macOS and Linux builds, the Linux smoke test, the single-instance hand-off and
   `.novelos` launches, deep links, updater, menu events, zoom, Copy log button, keychain
   commands (no UI calls them yet).
-- `web/` has no `build:desktop` script yet; the UI build step in CI fails until one exists.
+- The UI build is `npm run build:desktop` in `web/` (a static export into `web/out`).
 - The docs URL in `src/menu.rs` (`DOCS_URL`) is a placeholder.
 - The bundle identifier `com.novelos.desktop` and the update endpoint are placeholders.
