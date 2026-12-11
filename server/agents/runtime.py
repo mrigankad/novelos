@@ -15,7 +15,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlmodel import Session, select
 
 from .. import events, jobs, llm
@@ -23,6 +23,7 @@ from ..db import engine, session_scope
 from ..models import (Agent, Chapter, ChapterVersion, CodexEntry, ContinuityExemption, EntityState, Message, Project,
                       Run, Thread)
 from ..models.base import now
+from ..services import book as svc
 from ..services.continuity import continuity_findings
 from . import context as ctx
 from . import memory as mem
@@ -300,15 +301,62 @@ def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model:
     return v
 
 
-def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None) -> None:
-    ch.text = text
-    ch.word_count = len(text.split())
+AGENT_SNAPSHOT_NOTE = "Before agent change"
+CONFLICT_NOTE = "Proposed, not applied: the chapter changed while this ran"
+
+
+def _already_kept(s: Session, chapter_id: str, before: str, new_text: str) -> bool:
+    """True when the newest version that is not the agent's own new output already holds `before`.
+    The agent records its output as a version before it writes, so that output is skipped here."""
+    rows = s.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == chapter_id)
+                  .order_by(ChapterVersion.created_at.desc()).limit(20)).all()
+    for v in rows:
+        if v.text != new_text:
+            return v.text == before
+    return False
+
+
+def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None, *,
+              expected: Optional[str] = None) -> bool:
+    """Overwrite the chapter text with an agent's output. Returns False when nothing was written.
+
+    The text being replaced is always kept first, as a "snapshot" version (unless the latest
+    version already holds it), so an agent pass never destroys prose.
+
+    With `expected` (the text the run started from), the write is one conditional UPDATE that
+    only applies while the chapter still holds `expected`. If the author edited the chapter
+    during the run, nothing is written and False is returned; the caller proposes instead."""
+    before = ch.text if expected is None else expected
+    if (before or "").strip() and not _already_kept(s, ch.id, before, text):
+        s.add(svc.snapshot(s, ch, kind="snapshot", note=AGENT_SNAPSHOT_NOTE, text=before))
+    stamp = now()
+    values = {"text": text, "word_count": len(text.split()), "updated_at": stamp}
     if status:
-        ch.status = status
-    ch.updated_at = now()
-    s.add(ch)
-    s.commit()
+        values["status"] = status
+    if expected is None:
+        for k, v in values.items():
+            setattr(ch, k, v)
+        s.add(ch)
+        s.commit()
+    else:
+        res = s.execute(update(Chapter).where(Chapter.id == ch.id, Chapter.text == expected)
+                        .values(**values).execution_options(synchronize_session=False))
+        if res.rowcount != 1:
+            s.rollback()  # discards the snapshot too: the author's text stays as it is
+            s.refresh(ch)
+            return False
+        s.commit()
+        s.refresh(ch)
     events.publish(ch.project_id, "chapter.updated", {"number": ch.number})
+    return True
+
+
+def _mark_conflict(s: Session, version_id: str) -> None:
+    v = s.get(ChapterVersion, version_id)
+    if v is not None:
+        v.note = (CONFLICT_NOTE + ("; " + v.note if v.note else "")).strip()
+        s.add(v)
+        s.commit()
 
 
 def _clean_prose(text: str) -> str:
@@ -352,6 +400,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
     ch = get_chapter(s, project_id, chapter) if chapter is not None else None
     if task not in ("chat",) and chapter is not None and not ch:
         raise ValueError(f"Chapter {chapter} not found")
+    # The text the author had when this run started. A write only lands while it still holds this.
+    base_text = ch.text if ch is not None else None
     me = f"agent:{agent.id}"
     out: dict = {}
 
@@ -486,17 +536,27 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
                         _version(s, ch, "candidate", text, agent, run.model if run else "",
                                  note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}",
                                  draft_id=draft_v.id)
-        _set_text(s, ch, prose, status="drafted")
-        facts = mem.facts_from_scribe(raw)
-        if not facts and prose:
-            facts = _bullets(_complete(s, run_id, agent,
-                                       "You extract canon facts from fiction. Reply only with a bulleted list.",
-                                       "List up to 5 new, specific story facts established in this chapter, "
-                                       f"one per line starting with '- '.\n\n{prose[:12000]}"))[:5]
-        for f in facts:
-            mem.remember(s, project_id, "fact", f, chapter=chapter, source=f"chapter:{chapter}", importance=0.6)
-        say(f"Drafted chapter {chapter}: {len(prose.split())} words. Logged {len(facts)} new facts.", intent="result")
-        out.update({"words": len(prose.split()), "facts": facts})
+        applied = _set_text(s, ch, prose, status="drafted", expected=base_text)
+        if not applied:
+            _mark_conflict(s, draft_v.id)
+            say(f"Drafted chapter {chapter}, but the chapter changed while I was writing, so I did not overwrite "
+                f"it. My draft ({len(prose.split())} words) is saved as a proposal.", intent="proposal",
+                actions=[{"label": "Accept", "action": "accept", "version_id": draft_v.id},
+                         {"label": "Reject", "action": "reject", "version_id": draft_v.id}])
+            out.update({"words": len(prose.split()), "facts": [], "version_id": draft_v.id, "applied": False})
+            facts = []
+        else:
+            facts = mem.facts_from_scribe(raw)
+            if not facts and prose:
+                facts = _bullets(_complete(s, run_id, agent,
+                                           "You extract canon facts from fiction. Reply only with a bulleted list.",
+                                           "List up to 5 new, specific story facts established in this chapter, "
+                                           f"one per line starting with '- '.\n\n{prose[:12000]}"))[:5]
+            for f in facts:
+                mem.remember(s, project_id, "fact", f, chapter=chapter, source=f"chapter:{chapter}", importance=0.6)
+            say(f"Drafted chapter {chapter}: {len(prose.split())} words. Logged {len(facts)} new facts.",
+                intent="result")
+            out.update({"words": len(prose.split()), "facts": facts, "applied": True})
 
     elif task in ("edit", "revise"):
         spec = ("Edit this chapter. Return the FULL edited chapter inside [REVISED_CHAPTER] ... [/REVISED_CHAPTER], "
@@ -512,14 +572,20 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         run = s.get(Run, run_id)
         v = _version(s, ch, "revision" if task == "revise" else "edit", revised, agent, run.model if run else "",
                      note=summary)
-        if agent.autonomy == "autopilot":
-            _set_text(s, ch, revised, status="revising")
+        applied = agent.autonomy == "autopilot" and _set_text(
+            s, ch, revised, status="revising", expected=base_text)
+        if applied:
             say(f"Applied my {task} to chapter {chapter}." + (f" {summary}" if summary else ""), intent="result")
             out = {"version_id": v.id, "applied": True}
         else:
+            # ask mode, or autopilot on a chapter the author changed meanwhile: propose, never overwrite
+            conflict = agent.autonomy == "autopilot"
+            if conflict:
+                _mark_conflict(s, v.id)
             verdict = judge.pairwise(lambda sy, us: _complete(s, run_id, agent, sy, us), ch.text, revised, v.id)
             judge.record_proposal(s, project_id, chapter, v.id, agent.id, verdict)
-            say(f"Proposed {task} for chapter {chapter} ({len(revised.split())} words)."
+            lead = ("The chapter changed while I worked, so I did not overwrite it. " if conflict else "")
+            say(f"{lead}Proposed {task} for chapter {chapter} ({len(revised.split())} words)."
                 + (f"\n\n{summary}" if summary else ""), intent="proposal",
                 actions=[{"label": "Accept", "action": "accept", "version_id": v.id},
                          {"label": "Reject", "action": "reject", "version_id": v.id}])
