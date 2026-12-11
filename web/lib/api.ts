@@ -103,6 +103,8 @@ export interface Project {
   bible: Record<string, unknown>;
   status: string;
   target_words: number;
+  /** Quiet mode: inline Editor suggestions wait for an idle pause or a request. */
+  quiet_mode: boolean;
   word_count: number;
   chapter_count: number;
   cover: { media_id: string | null; background: string; text: string } | null;

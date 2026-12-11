@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { JSONContent } from "@tiptap/react";
 import { clsx } from "clsx";
 import { Bot, Check, ChevronRight, ListTree, Loader2, Plus, Sparkles, X } from "lucide-react";
@@ -17,11 +17,12 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Drawer } from "@/components/ui/drawer";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { QueryError } from "@/components/ui/query-state";
 import { Skeleton } from "@/components/ui/page";
 import { tabPanelProps, Tabs, type TabItem } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { ApiError, sendKeepalive } from "@/lib/api";
+import { ApiError, projectsApi, qk, sendKeepalive, type Project } from "@/lib/api";
 import { friendlyError } from "@/lib/errors";
 import { agentsApi, type Run } from "@/lib/api/agents";
 import { actLabel, type Beat, beatText, beatWords, type BeatReport, bk, bookApi, type Chapter, type ChapterPatch } from "@/lib/api/book";
@@ -60,6 +61,21 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
   const [sheet, setSheet] = useState<"binder" | "suggestions" | "agents" | null>(null);
   const chapters = useQuery({ queryKey: bk.chapters(id), queryFn: () => bookApi.chapters(id) });
   const chapter = useQuery({ queryKey: bk.chapter(id, n), queryFn: () => bookApi.chapter(id, n) });
+  const project = useQuery({ queryKey: qk.project(id), queryFn: () => projectsApi.get(id) });
+  const quiet = project.data?.quiet_mode ?? true;
+  const quietMode = useMutation({
+    mutationFn: (on: boolean) => projectsApi.update(id, { quiet_mode: on }),
+    onMutate: async (on) => {
+      const prev = qc.getQueryData<Project>(qk.project(id));
+      if (prev) qc.setQueryData<Project>(qk.project(id), { ...prev, quiet_mode: on });
+      return { prev };
+    },
+    onSuccess: (p) => qc.setQueryData(qk.project(id), p),
+    onError: (e, _on, ctx) => {
+      if (ctx?.prev) qc.setQueryData(qk.project(id), ctx.prev);
+      toast(`Couldn't change quiet mode: ${friendlyError(e)}`, "error");
+    },
+  });
 
   // ---- saving (debounced 800ms) ------------------------------------------------
   const pending = useRef<ChapterPatch>({});
@@ -128,8 +144,13 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
   // Save whatever is left when leaving the chapter.
   useEffect(() => () => { void flush(); }, [flush]);
 
+  // Each edit restarts the Editor's idle timer (quiet mode: 8 s after the last keystroke).
+  const [typedAt, setTypedAt] = useState(0);
+  const [suggestTick, setSuggestTick] = useState(0);
+
   const onEditorChange = useCallback((doc: JSONContent, text: string) => {
     setLiveWords(countWords(text));
+    setTypedAt(Date.now());
     queue({ doc: doc as Record<string, unknown>, text });
   }, [queue]);
 
@@ -151,6 +172,12 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
             toast("Snapshot saved", "success");
           } catch (err) { toast(String(err), "error"); }
         })();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setMode("revise");
+        setSuggestTick((t) => t + 1); // ask the Editor now (Ctrl+Shift+E)
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
@@ -195,6 +222,10 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
           tabClassName={(on) => clsx("h-8 rounded-[8px] px-3.5 text-[13px] font-semibold capitalize transition-colors",
             on ? "bg-paper text-ink shadow-[0_1px_2px_rgba(20,19,26,0.08)]" : "text-body hover:text-ink")} />
         <div className="flex items-center gap-3 text-[13px] sm:gap-4">
+          <label className="hidden items-center gap-2 text-[13px] text-body md:flex" title="Quiet mode: suggestions wait 8 s after you stop typing, or until you ask (Ctrl+Shift+E)">
+            <Switch label="Quiet mode" checked={quiet} onChange={(on) => quietMode.mutate(on)} disabled={!project.data} />
+            Quiet
+          </label>
           <SaveIndicator state={save} />
           <span className="hidden text-body sm:inline"><span className="font-semibold text-ink">{fmt(words)}</span> / {fmt(c?.target_words ?? 0)}</span>
           {mode === "revise" && c && (
@@ -242,7 +273,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
         </div>
         {mode === "revise" && c && (
           <SuggestionsPanel id={id} n={n} items={openSugg} activeId={activeSugg} onActive={setActiveSugg}
-            beforeAction={flush} onApplied={onApplied} />
+            beforeAction={flush} onApplied={onApplied} quiet={quiet} typedAt={typedAt} requestTick={suggestTick} />
         )}
         <div className="hidden 2xl:flex"><ChapterAgentPanel projectId={id} chapter={n} /></div>
       </div>
@@ -252,7 +283,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
       </Drawer>
       <Drawer open={sheet === "suggestions" && mode === "revise" && !!c} onClose={() => setSheet(null)} side="bottom" label="Editor suggestions">
         <SuggestionsPanel id={id} n={n} items={openSugg} activeId={activeSugg} onActive={setActiveSugg}
-          beforeAction={flush} onApplied={onApplied} inDrawer />
+          beforeAction={flush} onApplied={onApplied} inDrawer quiet={quiet} typedAt={typedAt} requestTick={suggestTick} />
       </Drawer>
       <Drawer open={sheet === "agents"} onClose={() => setSheet(null)} side="right" label="Chapter agents" width="w-[min(360px,92vw)]">
         <ChapterAgentPanel projectId={id} chapter={n} />
