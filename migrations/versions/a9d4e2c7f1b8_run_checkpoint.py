@@ -1,13 +1,13 @@
 """run checkpoint and resume count: jobs survive a restart
 
 Revision ID: a9d4e2c7f1b8
-Revises: f3a1c7d2b9e4
+Revises: a9d2e6b41f07
 """
 import sqlalchemy as sa
 from alembic import op
 
 revision = 'a9d4e2c7f1b8'
-down_revision = 'f3a1c7d2b9e4'
+down_revision = 'a9d2e6b41f07'
 branch_labels = None
 depends_on = None
 

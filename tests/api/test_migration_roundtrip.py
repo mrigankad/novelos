@@ -8,7 +8,7 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 
-HEAD = "f3a1c7d2b9e4"
+HEAD = "6723c98ce85b"
 
 
 def _fresh(isolated_database):

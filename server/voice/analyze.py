@@ -234,7 +234,8 @@ def match(you: dict, draft: dict, *, who: str = "the POV character") -> dict:
 DELTA_MFW = 150  # the 150 most frequent words, as in the Burrows setup
 DELTA_CHUNK = 500  # words per reference chunk
 DELTA_MIN_CHUNKS = 3
-DELTA_MIN_WORDS = 200  # a chapter shorter than this is too noisy to score
+DELTA_MIN_WORDS = 1000  # a chapter shorter than this is too noisy to score
+DELTA_LOW_CONFIDENCE_WORDS = 2000  # scored, but a short chapter moves the number a lot
 
 # Heuristic bands for a single number. Delta is only comparable within one author and one
 # reference set, so these labels are a rough guide, not a verdict.
@@ -251,8 +252,10 @@ def _delta_label(value: float) -> str:
 def burrows_delta(reference: str, chapter: str, *, mfw: int = DELTA_MFW, chunk_words: int = DELTA_CHUNK) -> dict:
     """Burrows' Delta of a chapter against the author's reference writing.
 
-    Returns {"delta", "label", "words", "reference_chunks", "mfw"}; delta is None (with a
-    "reason") when there is too little text on either side to score honestly.
+    Returns {"delta", "label", "words", "reference_chunks", "mfw", "confidence"}. "words" is the
+    chapter length actually used. "confidence" is "low" under DELTA_LOW_CONFIDENCE_WORDS and "ok"
+    otherwise; both are None when delta is None (with a "reason") because there is too little
+    text on either side to score honestly.
     """
     ref = tokenize(reference)
     chap = tokenize(chapter)
@@ -260,9 +263,10 @@ def burrows_delta(reference: str, chapter: str, *, mfw: int = DELTA_MFW, chunk_w
     if len(chunks) > 1 and len(chunks[-1]) < chunk_words // 2:  # fold a short tail into the last chunk
         tail = chunks.pop()
         chunks[-1] = chunks[-1] + tail
-    base = {"delta": None, "label": "", "words": len(chap), "reference_chunks": len(chunks), "mfw": 0}
+    base = {"delta": None, "label": "", "words": len(chap), "reference_chunks": len(chunks), "mfw": 0,
+            "confidence": None}
     if len(chap) < DELTA_MIN_WORDS:
-        return {**base, "reason": f"Needs at least {DELTA_MIN_WORDS} words in the chapter."}
+        return {**base, "reason": f"Needs at least {DELTA_MIN_WORDS:,} words in the chapter."}
     if len(chunks) < DELTA_MIN_CHUNKS:
         return {**base, "reason": "Needs more of your writing (about 1,500 words) to measure against."}
 
@@ -286,5 +290,6 @@ def burrows_delta(reference: str, chapter: str, *, mfw: int = DELTA_MFW, chunk_w
     if not used:
         return {**base, "reason": "The reference has no varied function words to compare."}
     value = round(total / used, 3)
+    confidence = "low" if len(chap) < DELTA_LOW_CONFIDENCE_WORDS else "ok"
     return {"delta": value, "label": _delta_label(value), "words": len(chap),
-            "reference_chunks": len(chunks), "mfw": used}
+            "reference_chunks": len(chunks), "mfw": used, "confidence": confidence}

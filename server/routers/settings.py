@@ -26,6 +26,7 @@ from ..db import get_session
 from ..models import Connection
 from ..models.base import now
 from ..models.settings_extra import RoleDefault
+from ..providers_guard import check_provider
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -502,9 +503,10 @@ def put_roles(body: list[RoleIn], session: Session = Depends(get_session)) -> li
     for item in body:
         if item.role not in ROLES:
             raise HTTPException(422, f"Unknown role '{item.role}'")
+        provider = check_provider(item.provider)
         rd = session.exec(select(RoleDefault).where(RoleDefault.role == item.role)).first() \
             or RoleDefault(role=item.role)
-        rd.provider = item.provider.strip()
+        rd.provider = provider
         rd.model = item.model.strip()
         rd.temperature = min(max(item.temperature, 0.0), 2.0)
         rd.updated_at = now()
@@ -541,6 +543,8 @@ def _sse(data: dict) -> str:
 @router.post("/playground")
 def playground(body: PlaygroundIn, session: Session = Depends(get_session)) -> StreamingResponse:
     route: Optional[llm.Route]
+    if body.provider:
+        check_provider(body.provider)
     if body.connection_id:
         route = llm.route_for_connection(_get(session, body.connection_id), body.model, "playground")
     elif body.provider:

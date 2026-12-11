@@ -20,3 +20,15 @@ test("renders nothing before a chapter is measured", () => {
   const { container } = render(<DeltaReadout />);
   expect(container).toBeEmptyDOMElement();
 });
+
+test("shows the chapter length and flags low confidence under 2,000 words", () => {
+  const { unmount } = render(
+    <DeltaReadout delta={{ ...base, delta: 0.8, label: "Close to your voice", mfw: 38, words: 1200, confidence: "low" }} />,
+  );
+  expect(screen.getByText(/Scored on 1,200 words/)).toBeInTheDocument();
+  expect(screen.getByText(/low confidence/)).toBeInTheDocument();
+  unmount();
+  render(<DeltaReadout delta={{ ...base, delta: 0.8, label: "Close to your voice", mfw: 38, words: 2400, confidence: "ok" }} />);
+  expect(screen.getByText(/Scored on 2,400 words/)).toBeInTheDocument();
+  expect(screen.queryByText(/low confidence/)).not.toBeInTheDocument();
+});

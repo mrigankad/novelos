@@ -95,3 +95,50 @@ def test_preview_still_reports_without_writing(client, monkeypatch):
     r = client.post("/api/projects/import/preview", files={"file": ("book.txt", DOC.encode(), "text/plain")})
     assert r.status_code == 200 and len(r.json()["chapters"]) == 2
     assert len(client.get("/api/projects").json()) == before
+
+
+def test_a_crashed_import_does_not_leave_the_book_importing(client, monkeypatch):
+    fake_llm(monkeypatch)
+
+    def boom(project_id, book, filename):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(onboard, "_write_chapters", boom)
+    r = upload(client, title="Doomed")
+    pid, rid = r.json()["project"]["id"], r.json()["run_id"]
+    assert run_of(client, pid, rid)["status"] == "failed"
+    with Session(engine()) as s:
+        assert s.get(Project, pid).status == "import_failed"
+        assert s.exec(select(Chapter).where(Chapter.project_id == pid)).all() == []
+
+
+def test_a_cancelled_import_is_not_stuck_importing(client, monkeypatch):
+    fake_llm(monkeypatch)
+    from server import jobs
+
+    def stop(project_id, book, filename):
+        raise jobs.Cancelled("stopped by author")
+
+    monkeypatch.setattr(onboard, "_write_chapters", stop)
+    r = upload(client)
+    pid = r.json()["project"]["id"]
+    with Session(engine()) as s:
+        assert s.get(Project, pid).status == "import_failed"
+
+
+def test_an_interrupted_import_is_recovered_out_of_importing(client, monkeypatch):
+    from server import recovery
+    from server.models import Run
+    from server.models.base import now
+
+    with Session(engine()) as s:
+        p = Project(title="Cut short", status="importing")
+        s.add(p)
+        s.commit()
+        s.refresh(p)
+        s.add(Run(project_id=p.id, task="import", status="running", input={}, output={}))
+        s.commit()
+        pid = p.id
+    recovery.recover_interrupted()
+    with Session(engine()) as s:
+        assert s.get(Project, pid).status == "import_failed"

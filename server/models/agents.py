@@ -44,8 +44,9 @@ class Memory(SQLModel, table=True):
 
     id: str = id_field()
     project_id: str = fk("project")
+    # Deleting an agent keeps its memories: they become shared project memory (agent_id NULL).
     agent_id: Optional[str] = Field(default=None, foreign_key="agent.id", index=True, nullable=True,
-                                    ondelete="CASCADE")
+                                    ondelete="SET NULL")
     kind: str = Field(index=True)
     content: str
     chapter: Optional[int] = Field(default=None, index=True)

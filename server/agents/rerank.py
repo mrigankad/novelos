@@ -2,10 +2,12 @@
 
 The Scribe writes N candidates for one beat. Each candidate gets a deterministic score
 (how much of the beat it covers, how far it missed the word budget, whether it brings
-back an entity the author has put out of play) and one cheap judge call that sees the
-recalled memory facts, the entity states and all candidates, and names the best one.
-The judge's vote is a bonus, not a veto: a judge that fails or answers badly changes
-nothing, so the deterministic score always decides in the end.
+back an entity the author has put out of play). The deterministic score decides the
+winner. One cheap judge call sees the recalled memory facts, the entity states and all
+candidates and names one; that vote only breaks ties. It is honoured only when the voted
+candidate is within JUDGE_MARGIN of the top deterministic score AND has the fewest state
+violations of all candidates. A judge that fails, answers badly, or picks a candidate
+outside those limits changes nothing.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ NON_ACTIVE = frozenset({"lost", "destroyed", "dead", "absent"})
 JUDGE_SYSTEM = ("You compare candidate passages from a novel against the story facts and the state of "
                 "each character or item. Pick the candidate that best covers the beat, respects the facts "
                 "and keeps everyone in the state they are in. Reply with one line only: BEST: <number>.")
-VOTE_BONUS = 0.25
+JUDGE_MARGIN = 0.05  # the judge may only pick a candidate scoring this close to the best one
 VIOLATION_PENALTY = 0.15
 MAX_JUDGE_CHARS = 2400  # per candidate, so the judge call stays cheap
 
@@ -98,8 +100,13 @@ def rerank(beat_text: str, budget: int, candidates: Sequence[str], *,
         err = (len(seg.split()) - budget) / budget if budget else 0.0
         viol = state_violations(beat_text, seg, states)
         total = 0.6 * cov + 0.2 * (1 - min(1.0, abs(err))) - VIOLATION_PENALTY * len(viol)
-        if vote == i:
-            total += VOTE_BONUS
-        scored.append(Scored(i, round(cov, 3), round(err, 3), viol, vote == i, round(total, 4)))
+        scored.append(Scored(i, round(cov, 3), round(err, 3), viol, False, round(total, 4)))
+    top = max(x.total for x in scored)
+    fewest = min(len(x.violations) for x in scored)
     best = max(scored, key=lambda x: (x.total, -x.index))
+    if vote is not None:
+        voted = scored[vote]
+        if voted.total >= top - JUDGE_MARGIN and len(voted.violations) == fewest:
+            voted.judge_vote = True
+            best = voted
     return best.index, scored

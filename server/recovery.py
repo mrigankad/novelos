@@ -15,7 +15,7 @@ from sqlmodel import Session, select
 
 from . import jobs
 from .db import engine
-from .models import ResearchTask, Run
+from .models import Project, ResearchTask, Run
 from .models.base import now
 
 INTERRUPTED = "Interrupted: the Novel OS server restarted while this was running. Retry it."
@@ -43,6 +43,12 @@ def recover_interrupted(*, inline: bool = False) -> dict:
             r.error = INTERRUPTED + (GAVE_UP if jobs.resumable(r) else "")
             s.add(r)
             failed += 1
+            if r.task == "import":  # a first-run import cut short must not leave its book "importing"
+                project = s.get(Project, r.project_id)
+                if project is not None and project.status == "importing":
+                    project.status = "import_failed"
+                    project.updated_at = now()
+                    s.add(project)
         tasks = s.exec(select(ResearchTask).where(
             ResearchTask.status.in_(("queued", "browsing", "synthesizing")))).all()
         for t in tasks:

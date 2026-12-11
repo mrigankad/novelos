@@ -77,7 +77,11 @@ async def start_import(file: UploadFile = File(...), title: Optional[str] = Form
     session.add(p)
     session.commit()
     session.refresh(p)
-    run = onboard.start(p.id, book, file.filename or "")
+    try:
+        run = onboard.start(p.id, book, file.filename or "")
+    except Exception:
+        onboard.abandon_import(p.id)  # never leave the new book stuck in "importing"
+        raise
     return {"project": _out(session, p), "run_id": run.id}
 
 

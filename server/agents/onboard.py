@@ -127,8 +127,32 @@ def _facts(project_id: str, agent_id: Optional[str], run_id: str, errors: list[s
     return stored
 
 
+IMPORT_FAILED = "import_failed"
+
+
+def abandon_import(project_id: str) -> None:
+    """The import did not finish (failed, cancelled, or interrupted by a restart). The project leaves
+    "importing" so it is never stuck there, and is marked import_failed. Chapters already written are
+    kept, not removed: the failed screen offers Retry and Delete and the author decides. A project
+    whose import already completed (status revising) is left alone."""
+    with session_scope() as s:
+        project = s.get(Project, project_id)
+        if project is None or project.status != "importing":
+            return
+        project.status = IMPORT_FAILED
+        project.updated_at = now()
+        s.add(project)
+
+
 def _work(project_id: str, book: ParsedBook, filename: str, agent_id: Optional[str]) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
+        try:
+            return _run(run_id)
+        except BaseException:
+            abandon_import(project_id)
+            raise
+
+    def _run(run_id: str) -> dict:
         ck = jobs.saved(run_id)  # progress from an earlier attempt, empty on a fresh run
         errors: list[str] = list(ck.get("errors", []))
         total = len(book.chapters)

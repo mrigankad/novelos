@@ -11,9 +11,11 @@ so nested runs never fight over a write lock.
 from __future__ import annotations
 
 import re
+import threading
 import time
 from typing import Callable, Optional
 
+from sqlalchemy import text, update
 from sqlmodel import Session, select
 
 from .. import events, jobs, llm
@@ -21,6 +23,7 @@ from ..db import engine, session_scope
 from ..models import (Agent, Chapter, ChapterVersion, CodexEntry, ContinuityExemption, EntityState, Message, Project,
                       Run, Thread)
 from ..models.base import now
+from ..services import book as svc
 from ..services.continuity import continuity_findings
 from . import context as ctx
 from . import memory as mem
@@ -50,16 +53,30 @@ TASK_WORDS = [("revise", "revise"), ("draft", "draft"), ("write", "draft"), ("ed
 
 # ---- cast -------------------------------------------------------------------------
 
+_CAST_LOCK = threading.Lock()  # serialises first-use seeding within the server process
+
+
+def _cast_rows(session: Session, project_id: str) -> list[Agent]:
+    return list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+
+
 def ensure_cast(session: Session, project_id: str) -> list[Agent]:
-    agents = list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+    """The book's agents, seeding the default cast on first use. Idempotent under concurrency:
+    two requests racing on a new book seed it once, because the seed runs under a lock and
+    re-checks for agents another request has just written."""
+    agents = _cast_rows(session, project_id)
     if agents:
         return agents
-    for role, name, brief in DEFAULT_CAST:
-        session.add(Agent(project_id=project_id, role=role, name=name, brief=brief,
-                          temperature=0.8 if role == "scribe" else 0.5,
-                          use_voice_dna=role in ("scribe", "editor", "curator")))
-    session.commit()
-    return list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+    with _CAST_LOCK:
+        agents = _cast_rows(session, project_id)  # re-check: another request may have seeded it
+        if agents:
+            return agents
+        for role, name, brief in DEFAULT_CAST:
+            session.add(Agent(project_id=project_id, role=role, name=name, brief=brief,
+                              temperature=0.8 if role == "scribe" else 0.5,
+                              use_voice_dna=role in ("scribe", "editor", "curator")))
+        session.commit()
+    return _cast_rows(session, project_id)
 
 
 def pick_agent(session: Session, project_id: str, task: str, chapter: Optional[int] = None) -> Optional[Agent]:
@@ -309,37 +326,61 @@ def _checkpoint(s: Session, run_id: str, key: str, value) -> None:
 
 
 def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent, model: str, pool: list,
-                  rerank_log: list, facts: list[str]) -> None:
+                  rerank_log: list, facts: list[str], *, expected: Optional[str] = None) -> tuple[str, bool]:
     """The draft version, its alternates, the chapter text, the canon facts and the checkpoint
-    that marks the draft finished: one transaction, so a restart never writes any of them twice."""
+    that marks the draft finished: one transaction, so a restart never writes any of them twice.
+
+    The text being replaced is kept first as a snapshot. With `expected` (the text the run started
+    from), the chapter is only overwritten while it still holds that text; if the author edited it
+    during the run, the draft is kept as a proposal instead, no facts are logged, and the author's
+    text is untouched. Returns (draft version id, applied)."""
+    before = ch.text if expected is None else expected
+    keep_before = bool((before or "").strip()) and not _already_kept(s, ch.id, before, prose)
+    # Built first so it sorts before the draft in the history; only added if the write applies.
+    before_v = ChapterVersion(chapter_id=ch.id, kind="snapshot", text=before or "",
+                              word_count=len((before or "").split()), produced_by="author",
+                              note=AGENT_SNAPSHOT_NOTE) if keep_before else None
     draft_v = ChapterVersion(chapter_id=ch.id, kind="draft", text=prose, word_count=len(prose.split()),
                              produced_by=f"agent:{agent.id}", model=model)
     s.add(draft_v)
     for i, cands in enumerate(pool if rerank_log else []):  # losing candidates are kept as alternates
         best = rerank_log[i]["best"] - 1
-        for k, text in enumerate(cands):
-            if k != best and text.strip():
-                s.add(ChapterVersion(chapter_id=ch.id, kind="candidate", text=text, word_count=len(text.split()),
+        for k, text_k in enumerate(cands):
+            if k != best and text_k.strip():
+                s.add(ChapterVersion(chapter_id=ch.id, kind="candidate", text=text_k, word_count=len(text_k.split()),
                                      produced_by=f"agent:{agent.id}", model=model,
                                      note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}",
                                      draft_id=draft_v.id))
-    ch.text = prose
-    ch.word_count = len(prose.split())
-    ch.status = "drafted"
-    ch.updated_at = now()
-    s.add(ch)
-    for f in facts:
-        mem.remember(s, ch.project_id, "fact", f, chapter=ch.number, source=f"chapter:{ch.number}",
-                     importance=0.6, commit=False)
+    applied = True
+    values = {"text": prose, "word_count": len(prose.split()), "status": "drafted", "updated_at": now()}
+    if expected is None:
+        for k, v in values.items():
+            setattr(ch, k, v)
+        s.add(ch)
+    else:
+        res = s.execute(update(Chapter).where(Chapter.id == ch.id, Chapter.text == expected)
+                        .values(**values).execution_options(synchronize_session=False))
+        applied = res.rowcount == 1
+    if applied:
+        if before_v is not None:  # the replaced text is kept; on a conflict it was never replaced
+            s.add(before_v)
+        for f in facts:
+            mem.remember(s, ch.project_id, "fact", f, chapter=ch.number, source=f"chapter:{ch.number}",
+                         importance=0.6, commit=False)
+    else:
+        draft_v.note = CONFLICT_NOTE
     run = s.get(Run, run_id)
     if run is not None:
         ck = dict(run.checkpoint or {})
         draft_ck = dict(ck.get("draft") or {})
-        draft_ck["finished"] = {"version_id": draft_v.id, "facts": facts}
+        draft_ck["finished"] = {"version_id": draft_v.id, "facts": facts if applied else [], "applied": applied}
         run.checkpoint = {**ck, "draft": draft_ck}
         s.add(run)
     s.commit()
+    if applied:
+        s.refresh(ch)
     events.publish(ch.project_id, "chapter.updated", {"number": ch.number})
+    return draft_v.id, applied
 
 
 def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "",
@@ -352,15 +393,62 @@ def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model:
     return v
 
 
-def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None) -> None:
-    ch.text = text
-    ch.word_count = len(text.split())
+AGENT_SNAPSHOT_NOTE = "Before agent change"
+CONFLICT_NOTE = "Proposed, not applied: the chapter changed while this ran"
+
+
+def _already_kept(s: Session, chapter_id: str, before: str, new_text: str) -> bool:
+    """True when the newest version that is not the agent's own new output already holds `before`.
+    The agent records its output as a version before it writes, so that output is skipped here."""
+    rows = s.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == chapter_id)
+                  .order_by(ChapterVersion.created_at.desc()).limit(20)).all()
+    for v in rows:
+        if v.text != new_text:
+            return v.text == before
+    return False
+
+
+def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None, *,
+              expected: Optional[str] = None) -> bool:
+    """Overwrite the chapter text with an agent's output. Returns False when nothing was written.
+
+    The text being replaced is always kept first, as a "snapshot" version (unless the latest
+    version already holds it), so an agent pass never destroys prose.
+
+    With `expected` (the text the run started from), the write is one conditional UPDATE that
+    only applies while the chapter still holds `expected`. If the author edited the chapter
+    during the run, nothing is written and False is returned; the caller proposes instead."""
+    before = ch.text if expected is None else expected
+    if (before or "").strip() and not _already_kept(s, ch.id, before, text):
+        s.add(svc.snapshot(s, ch, kind="snapshot", note=AGENT_SNAPSHOT_NOTE, text=before))
+    stamp = now()
+    values = {"text": text, "word_count": len(text.split()), "updated_at": stamp}
     if status:
-        ch.status = status
-    ch.updated_at = now()
-    s.add(ch)
-    s.commit()
+        values["status"] = status
+    if expected is None:
+        for k, v in values.items():
+            setattr(ch, k, v)
+        s.add(ch)
+        s.commit()
+    else:
+        res = s.execute(update(Chapter).where(Chapter.id == ch.id, Chapter.text == expected)
+                        .values(**values).execution_options(synchronize_session=False))
+        if res.rowcount != 1:
+            s.rollback()  # discards the snapshot too: the author's text stays as it is
+            s.refresh(ch)
+            return False
+        s.commit()
+        s.refresh(ch)
     events.publish(ch.project_id, "chapter.updated", {"number": ch.number})
+    return True
+
+
+def _mark_conflict(s: Session, version_id: str) -> None:
+    v = s.get(ChapterVersion, version_id)
+    if v is not None:
+        v.note = (CONFLICT_NOTE + ("; " + v.note if v.note else "")).strip()
+        s.add(v)
+        s.commit()
 
 
 def _clean_prose(text: str) -> str:
@@ -404,6 +492,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
     ch = get_chapter(s, project_id, chapter) if chapter is not None else None
     if task not in ("chat",) and chapter is not None and not ch:
         raise ValueError(f"Chapter {chapter} not found")
+    # The text the author had when this run started. A write only lands while it still holds this.
+    base_text = ch.text if ch is not None else None
     me = f"agent:{agent.id}"
     out: dict = {}
     if payload.get("pipeline_total"):
@@ -489,6 +579,9 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         pool, rerank_log = list(ds.get("pool", [])), list(ds.get("rerank_log", []))
         replans = list(ds.get("replans", []))
         finished = ds.get("finished")
+        # The text this draft started from, kept in the checkpoint so a resumed run still notices
+        # an author edit made while it was down.
+        draft_base = ds["base"] if "base" in ds else base_text
         if items and finished is None:
             # Outline-controlled: per beat, N candidates (studio setting, default 2), reranked
             # against memory and entity states, then a cheap check on the chosen segments.
@@ -525,7 +618,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
                             intent="note")
                 # Saved after every beat: a restart resumes at beat i + 1 from these segments.
                 _checkpoint(s, run_id, "draft", {"items": items, "next": i, "segments": segments, "raws": raws,
-                                                 "pool": pool, "rerank_log": rerank_log, "replans": replans})
+                                                 "pool": pool, "rerank_log": rerank_log, "replans": replans,
+                                                 "base": draft_base})
         if items:
             raw = "\n".join(raws)
             prose = "\n\n".join(x for x in segments if x)
@@ -547,11 +641,21 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
                                            "List up to 5 new, specific story facts established in this chapter, "
                                            f"one per line starting with '- '.\n\n{prose[:12000]}"))[:5]
             run = s.get(Run, run_id)
-            _commit_draft(s, run_id, ch, prose, agent, run.model if run else "", pool, rerank_log, facts)
+            version_id, applied = _commit_draft(s, run_id, ch, prose, agent, run.model if run else "", pool,
+                                                rerank_log, facts, expected=draft_base)
+        else:  # an earlier attempt already committed the draft
+            version_id, applied = finished.get("version_id"), finished.get("applied", True)
+            facts = list(finished.get("facts") or [])
+        if applied:
+            say(f"Drafted chapter {chapter}: {len(prose.split())} words. Logged {len(facts)} new facts.",
+                intent="result")
         else:
-            facts = list(finished.get("facts") or [])  # an earlier attempt already committed the draft
-        say(f"Drafted chapter {chapter}: {len(prose.split())} words. Logged {len(facts)} new facts.", intent="result")
-        out.update({"words": len(prose.split()), "facts": facts})
+            facts = []
+            say(f"Drafted chapter {chapter}, but the chapter changed while I was writing, so I did not overwrite "
+                f"it. My draft ({len(prose.split())} words) is saved as a proposal.", intent="proposal",
+                actions=[{"label": "Accept", "action": "accept", "version_id": version_id},
+                         {"label": "Reject", "action": "reject", "version_id": version_id}])
+        out.update({"words": len(prose.split()), "facts": facts, "version_id": version_id, "applied": applied})
 
     elif task in ("edit", "revise"):
         spec = ("Edit this chapter. Return the FULL edited chapter inside [REVISED_CHAPTER] ... [/REVISED_CHAPTER], "
@@ -567,14 +671,20 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         run = s.get(Run, run_id)
         v = _version(s, ch, "revision" if task == "revise" else "edit", revised, agent, run.model if run else "",
                      note=summary)
-        if agent.autonomy == "autopilot":
-            _set_text(s, ch, revised, status="revising")
+        applied = agent.autonomy == "autopilot" and _set_text(
+            s, ch, revised, status="revising", expected=base_text)
+        if applied:
             say(f"Applied my {task} to chapter {chapter}." + (f" {summary}" if summary else ""), intent="result")
             out = {"version_id": v.id, "applied": True}
         else:
+            # ask mode, or autopilot on a chapter the author changed meanwhile: propose, never overwrite
+            conflict = agent.autonomy == "autopilot"
+            if conflict:
+                _mark_conflict(s, v.id)
             verdict = judge.pairwise(lambda sy, us: _complete(s, run_id, agent, sy, us), ch.text, revised, v.id)
             judge.record_proposal(s, project_id, chapter, v.id, agent.id, verdict)
-            say(f"Proposed {task} for chapter {chapter} ({len(revised.split())} words)."
+            lead = ("The chapter changed while I worked, so I did not overwrite it. " if conflict else "")
+            say(f"{lead}Proposed {task} for chapter {chapter} ({len(revised.split())} words)."
                 + (f"\n\n{summary}" if summary else ""), intent="proposal",
                 actions=[{"label": "Accept", "action": "accept", "version_id": v.id},
                          {"label": "Reject", "action": "reject", "version_id": v.id}])
@@ -691,10 +801,46 @@ def author_message(session: Session, project_id: str, thread: Thread, body: str)
     return msg, runs
 
 
+def _claim_actions(session: Session, message_id: str) -> bool:
+    """Atomically take the quick replies off a message. True only for the request that found them
+    still there: the conditional UPDATE is one statement, so two requests that both read the
+    message cannot both win. Committed at once so the claim is visible to the other request."""
+    n = session.execute(text("UPDATE message SET actions = :empty WHERE id = :id AND CAST(actions AS TEXT) <> '[]'"),
+                        {"empty": "[]", "id": message_id}).rowcount
+    session.commit()
+    return n == 1
+
+
+def _restore_actions(session: Session, message_id: str, actions: list) -> None:
+    import json
+
+    session.execute(text("UPDATE message SET actions = :a WHERE id = :id"),
+                    {"a": json.dumps(actions), "id": message_id})
+    session.commit()
+
+
 def execute_action(session: Session, project_id: str, msg: Message, action: str) -> dict:
-    """Run a quick-reply action on a message. Returns {"ok", "runs": [...], "note"}."""
-    thread = session.get(Thread, msg.thread_id)
+    """Run a quick-reply action on a message. Returns {"ok", "runs": [...], "note"}.
+
+    The quick replies are claimed atomically before anything runs, so a double click or two
+    requests racing on the same card cannot both execute it: the second one raises ValueError
+    (the route answers 409). If the action then fails, the replies are put back."""
     spec = next((a for a in msg.actions or [] if a.get("action") == action), None)
+    if spec is None or action == "remember":
+        return _execute_action(session, project_id, msg, action, spec)
+    original = list(msg.actions or [])
+    if not _claim_actions(session, msg.id):
+        raise ValueError("This has already been handled.")
+    try:
+        return _execute_action(session, project_id, msg, action, spec)
+    except Exception:
+        session.rollback()
+        _restore_actions(session, msg.id, original)
+        raise
+
+
+def _execute_action(session: Session, project_id: str, msg: Message, action: str, spec: Optional[dict]) -> dict:
+    thread = session.get(Thread, msg.thread_id)
     chapter = thread.chapter if thread else None
     runs: list[Run] = []
     note = ""

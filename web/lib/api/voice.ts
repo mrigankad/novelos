@@ -59,6 +59,8 @@ export interface VoiceDelta {
   words: number;
   reference_chunks: number;
   mfw: number;
+  /** "low" under 2,000 chapter words, "ok" above; null when no number is shown. */
+  confidence?: "low" | "ok" | null;
   reason?: string;
 }
 
