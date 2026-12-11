@@ -50,6 +50,18 @@ export interface VoiceMatch {
   gaps: string[];
 }
 
+export interface VoiceDelta {
+  chapter: number;
+  title: string;
+  /** Burrows' Delta against your samples: lower is closer. Null when there is too little text. */
+  delta: number | null;
+  label: string;
+  words: number;
+  reference_chunks: number;
+  mfw: number;
+  reason?: string;
+}
+
 export interface ChapterScore {
   chapter: number;
   title: string;
@@ -75,6 +87,7 @@ export const voiceApi = {
   learn: (id: string) => api.post<{ run_id: string; status: string }>(`${base(id)}/learn`),
   match: (id: string, chapter: number) => api.get<VoiceMatch>(`${base(id)}/match?chapter=${chapter}`),
   matchAll: (id: string) => api.get<ChapterScore[]>(`${base(id)}/match/all`),
+  delta: (id: string, chapter: number) => api.get<VoiceDelta>(`${base(id)}/delta?chapter=${chapter}`),
 };
 
 export const voiceKeys = {
@@ -83,4 +96,5 @@ export const voiceKeys = {
   profile: (id: string) => ["p", id, "voice", "profile"] as const,
   match: (id: string, n: number) => ["p", id, "voice", "match", n] as const,
   matchAll: (id: string) => ["p", id, "voice", "match", "all"] as const,
+  delta: (id: string, n: number) => ["p", id, "voice", "delta", n] as const,
 };

@@ -13,7 +13,7 @@ from ..db import get_session
 from ..models import Chapter, Project, VoiceProfile, VoiceSample
 from ..models.base import now
 from ..voice import learn as learn_mod
-from ..voice.analyze import compute_traits, match
+from ..voice.analyze import burrows_delta, compute_traits, match
 from ..voice.ingest import clean, read_upload
 from ..voice.learn import get_or_create_profile
 
@@ -222,3 +222,17 @@ def match_all(project_id: str, session: Session = Depends(get_session)):
             out.append({"chapter": ch.number, "title": ch.title,
                         "score": match(you, compute_traits(text))["score"]})
     return out
+
+
+@router.get("/projects/{project_id}/voice/delta")
+def delta_chapter(project_id: str, chapter: int, session: Session = Depends(get_session)):
+    """Burrows' Delta of one chapter against the author's writing samples (lower is closer)."""
+    _project(session, project_id)
+    reference, _ = learn_mod.combined_text(session, project_id)
+    if not reference.strip():
+        raise HTTPException(400, "Add writing samples first.")
+    ch = _chapter(session, project_id, chapter)
+    text = clean(ch.text)
+    if not text.strip():
+        raise HTTPException(400, f"Chapter {chapter} has no draft yet")
+    return {"chapter": chapter, "title": ch.title, **burrows_delta(reference, text)}

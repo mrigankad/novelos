@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { SamplesModal } from "@/components/voice/samples-modal";
-import { LiftControl, ScoreCard } from "@/components/voice/score-card";
+import { DeltaReadout, LiftControl, ScoreCard } from "@/components/voice/score-card";
 import { SignatureMoves } from "@/components/voice/signature-moves";
 import { VoiceRules } from "@/components/voice/voice-rules";
 import { TraitBars } from "@/components/voice/trait-bars";
@@ -34,6 +34,11 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
   const chapter = picked ?? scores.data?.at(-1)?.chapter ?? null;
   const match = useQuery({
     queryKey: voiceKeys.match(id, chapter ?? 0), queryFn: () => voiceApi.match(id, chapter!),
+    enabled: hasSamples && chapter != null, retry: false,
+  });
+
+  const delta = useQuery({
+    queryKey: voiceKeys.delta(id, chapter ?? 0), queryFn: () => voiceApi.delta(id, chapter!),
     enabled: hasSamples && chapter != null, retry: false,
   });
 
@@ -124,6 +129,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
             </section>
             <section className="flex flex-col gap-8">
               <ScoreCard projectId={id} match={match.data} loading={match.isLoading && chapter != null} />
+              <DeltaReadout delta={delta.data} />
               <LiftControl value={p?.lift ?? "me_plus_lift"} disabled={setLift.isPending}
                 onChange={(l) => setLift.mutate(l)} />
             </section>

@@ -222,3 +222,69 @@ def match(you: dict, draft: dict, *, who: str = "the POV character") -> dict:
     gaps += [_gap_sentence(r["key"], r["label"], r["you_label"], r["draft_label"], r["draft"] > r["you"], who)
              for r in ranked]
     return {"score": max(0, min(100, score)), "traits": rows, "gaps": gaps[:3]}
+
+
+# ---- Burrows' Delta -----------------------------------------------------------------
+# Burrows (2002): authorship by the most frequent words. Take the N most frequent words of the
+# author's own writing, measure how often each one appears in chunks of that writing, and turn a
+# chapter's frequency of each word into a z-score against those chunks. Delta is the mean absolute
+# z-score: the lower, the more the chapter sounds like the author. Function words carry most of the
+# signal, so stop words are kept on purpose.
+
+DELTA_MFW = 150  # the 150 most frequent words, as in the Burrows setup
+DELTA_CHUNK = 500  # words per reference chunk
+DELTA_MIN_CHUNKS = 3
+DELTA_MIN_WORDS = 200  # a chapter shorter than this is too noisy to score
+
+# Heuristic bands for a single number. Delta is only comparable within one author and one
+# reference set, so these labels are a rough guide, not a verdict.
+_DELTA_BANDS = ((0.9, "Close to your voice"), (1.3, "Mostly your voice"), (1.8, "Drifting from your voice"))
+
+
+def _delta_label(value: float) -> str:
+    for ceiling, label in _DELTA_BANDS:
+        if value < ceiling:
+            return label
+    return "Far from your voice"
+
+
+def burrows_delta(reference: str, chapter: str, *, mfw: int = DELTA_MFW, chunk_words: int = DELTA_CHUNK) -> dict:
+    """Burrows' Delta of a chapter against the author's reference writing.
+
+    Returns {"delta", "label", "words", "reference_chunks", "mfw"}; delta is None (with a
+    "reason") when there is too little text on either side to score honestly.
+    """
+    ref = tokenize(reference)
+    chap = tokenize(chapter)
+    chunks = [ref[i:i + chunk_words] for i in range(0, len(ref), chunk_words)]
+    if len(chunks) > 1 and len(chunks[-1]) < chunk_words // 2:  # fold a short tail into the last chunk
+        tail = chunks.pop()
+        chunks[-1] = chunks[-1] + tail
+    base = {"delta": None, "label": "", "words": len(chap), "reference_chunks": len(chunks), "mfw": 0}
+    if len(chap) < DELTA_MIN_WORDS:
+        return {**base, "reason": f"Needs at least {DELTA_MIN_WORDS} words in the chapter."}
+    if len(chunks) < DELTA_MIN_CHUNKS:
+        return {**base, "reason": "Needs more of your writing (about 1,500 words) to measure against."}
+
+    top = [w for w, _ in Counter(ref).most_common(mfw)]
+    rel = []  # per chunk: word -> relative frequency
+    for c in chunks:
+        counts = Counter(c)
+        rel.append({w: counts[w] / len(c) for w in top})
+    chap_counts = Counter(chap)
+    total = 0.0
+    used = 0
+    for w in top:
+        freqs = [r[w] for r in rel]
+        m = mean(freqs)
+        sd = pstdev(freqs)
+        if sd <= 0:
+            continue  # a word the reference uses identically everywhere says nothing
+        z = (chap_counts[w] / len(chap) - m) / sd
+        total += abs(z)
+        used += 1
+    if not used:
+        return {**base, "reason": "The reference has no varied function words to compare."}
+    value = round(total / used, 3)
+    return {"delta": value, "label": _delta_label(value), "words": len(chap),
+            "reference_chunks": len(chunks), "mfw": used}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { clsx } from "clsx";
 import { ArrowRight } from "lucide-react";
-import type { Lift, VoiceMatch } from "@/lib/api/voice";
+import type { Lift, VoiceDelta, VoiceMatch } from "@/lib/api/voice";
 
 export function ScoreCard({ projectId, match, loading }: { projectId: string; match?: VoiceMatch; loading?: boolean }) {
   return (
@@ -27,6 +27,24 @@ export function ScoreCard({ projectId, match, loading }: { projectId: string; ma
       ) : (
         <p className="text-[14px] text-ink">
           {loading ? "Measuring the draft..." : "Draft a chapter, then pick it above to see how close it sounds to you."}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** One number and a short label: how far the chapter sits from the author's own writing. */
+export function DeltaReadout({ delta }: { delta?: VoiceDelta }) {
+  if (!delta) return null;
+  return (
+    <div className="flex items-start justify-between gap-6 border-t border-rule pt-4">
+      <div className="min-w-0">
+        <p className="label">Burrows&apos; Delta</p>
+        <p className="mt-1 text-[13px] text-body">{delta.delta != null ? delta.label : delta.reason}</p>
+      </div>
+      {delta.delta != null && (
+        <p className="font-display text-[28px] font-bold leading-none tabular-nums text-ink" aria-label={`Burrows Delta ${delta.delta.toFixed(2)}`}>
+          {delta.delta.toFixed(2)}
         </p>
       )}
     </div>
