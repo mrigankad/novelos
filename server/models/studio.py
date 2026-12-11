@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, SQLModel, UniqueConstraint
 
 from .base import created_field, fk, id_field, json_field, now
 
@@ -101,7 +101,9 @@ class CoverDesign(SQLModel, table=True):
 
 
 class Release(SQLModel, table=True):
-    """Per-store launch status."""
+    """Per-store launch status. One row per project and store."""
+
+    __table_args__ = (UniqueConstraint("project_id", "store", name="uq_release_project_store"),)
 
     id: str = id_field()
     project_id: str = fk("project")

@@ -11,6 +11,7 @@ so nested runs never fight over a write lock.
 from __future__ import annotations
 
 import re
+import threading
 import time
 from typing import Callable, Optional
 
@@ -50,16 +51,30 @@ TASK_WORDS = [("revise", "revise"), ("draft", "draft"), ("write", "draft"), ("ed
 
 # ---- cast -------------------------------------------------------------------------
 
+_CAST_LOCK = threading.Lock()  # serialises first-use seeding within the server process
+
+
+def _cast_rows(session: Session, project_id: str) -> list[Agent]:
+    return list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+
+
 def ensure_cast(session: Session, project_id: str) -> list[Agent]:
-    agents = list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+    """The book's agents, seeding the default cast on first use. Idempotent under concurrency:
+    two requests racing on a new book seed it once, because the seed runs under a lock and
+    re-checks for agents another request has just written."""
+    agents = _cast_rows(session, project_id)
     if agents:
         return agents
-    for role, name, brief in DEFAULT_CAST:
-        session.add(Agent(project_id=project_id, role=role, name=name, brief=brief,
-                          temperature=0.8 if role == "scribe" else 0.5,
-                          use_voice_dna=role in ("scribe", "editor", "curator")))
-    session.commit()
-    return list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+    with _CAST_LOCK:
+        agents = _cast_rows(session, project_id)  # re-check: another request may have seeded it
+        if agents:
+            return agents
+        for role, name, brief in DEFAULT_CAST:
+            session.add(Agent(project_id=project_id, role=role, name=name, brief=brief,
+                              temperature=0.8 if role == "scribe" else 0.5,
+                              use_voice_dna=role in ("scribe", "editor", "curator")))
+        session.commit()
+    return _cast_rows(session, project_id)
 
 
 def pick_agent(session: Session, project_id: str, task: str, chapter: Optional[int] = None) -> Optional[Agent]:

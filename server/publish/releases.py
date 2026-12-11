@@ -188,17 +188,23 @@ def get_metadata(session: Session, project_id: str) -> BookMetadata:
     return m
 
 
+def _release_rows(session: Session, project_id: str) -> dict[str, Release]:
+    return {r.store: r for r in session.exec(select(Release).where(Release.project_id == project_id)).all()}
+
+
 def ensure_seeded(session: Session, project_id: str) -> list[Release]:
-    rows = {r.store: r for r in session.exec(select(Release).where(Release.project_id == project_id)).all()}
-    added = False
-    for store in STORES:
-        if store not in rows:
-            r = Release(project_id=project_id, store=store, checklist={})
-            session.add(r)
-            rows[store] = r
-            added = True
-    if added:
-        session.commit()
+    rows = _release_rows(session, project_id)
+    missing = [store for store in STORES if store not in rows]
+    if missing:
+        for store in missing:
+            session.add(Release(project_id=project_id, store=store, checklist={}))
+        try:
+            session.commit()
+        except IntegrityError:  # a concurrent request seeded some or all of these stores first
+            session.rollback()
+            rows = _release_rows(session, project_id)
+        else:
+            rows = _release_rows(session, project_id)
     order = {s: i for i, s in enumerate(STORES)}
     return sorted(rows.values(), key=lambda r: order.get(r.store, 99))
 
