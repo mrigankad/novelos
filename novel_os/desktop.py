@@ -103,6 +103,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         data_dir.mkdir(parents=True, exist_ok=True)
         # Must be set before server.config is first imported: it reads the env once.
         os.environ["NOVEL_OS_DATA_DIR"] = str(data_dir)
+        # The engine is loopback-only. These decide what server.auth.check_bind() sees, so a
+        # value inherited from the environment cannot widen the bind address.
+        os.environ["NOVEL_OS_BIND_HOST"] = "127.0.0.1"
+        os.environ.pop("NOVEL_OS_PUBLISH_ADDRESS", None)
 
         from server.db import init_db  # noqa: E402  (after the env is set)
 

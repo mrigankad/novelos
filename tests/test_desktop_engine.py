@@ -173,14 +173,15 @@ def test_uiapp_serves_pages_and_passes_api_through(ui):
 
 # ---------------------------------------------------------------- subprocess engine
 
-def start_engine(tmp: Path, *extra: str, ui: Path | None = None, parent: int | None = None) -> subprocess.Popen:
+def start_engine(tmp: Path, *extra: str, ui: Path | None = None, parent: int | None = None,
+                 env_extra: dict | None = None) -> subprocess.Popen:
     ui_dir = ui or make_ui(tmp / "ui")
     args = [sys.executable, "-m", "novel_os.desktop", "--port", "0",
             "--data-dir", str(tmp / "data"), "--ui-dir", str(ui_dir), "--token", TOKEN]
     if parent is not None:
         args += ["--parent-pid", str(parent)]
     args += list(extra)
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", **(env_extra or {})}
     env.pop("NOVEL_OS_DATA_DIR", None)
     return subprocess.Popen(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             stdin=subprocess.DEVNULL, text=True, encoding="utf-8")
@@ -280,3 +281,21 @@ def test_missing_index_reports_an_error_line(tmp_path):
 def test_pid_alive_reports_the_current_process_only():
     assert desktop.pid_alive(os.getpid()) is True
     assert desktop.pid_alive(0) is False
+
+
+def test_engine_stays_on_loopback_whatever_the_environment_says(tmp_path):
+    """A non-loopback bind inherited from the environment must not reach the bind guard."""
+    proc = start_engine(tmp_path, parent=os.getpid(), env_extra={
+        "NOVEL_OS_BIND_HOST": "0.0.0.0", "NOVEL_OS_PUBLISH_ADDRESS": "0.0.0.0"})
+    lines = read_lines(proc)
+    try:
+        first = lines.get(timeout=120)
+        assert first.startswith("NOVEL_OS_READY http://127.0.0.1:"), first
+        base = first.split(" ", 1)[1]
+        status, _, _ = request(f"{base}/api/desktop/shutdown", method="POST",
+                               headers={"X-Novel-OS-Token": TOKEN})
+        assert status == 200
+        assert proc.wait(timeout=60) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()

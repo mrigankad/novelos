@@ -1,6 +1,7 @@
-# PyInstaller spec for the desktop engine (onedir). Built by scripts/build_engine.py:
-#   <platform>/novel-os-engine(.exe) plus _internal/ next to it, under dist/engine/<platform>/.
-# NOVEL_OS_ENGINE_PLATFORM names that folder (set by the build script).
+# PyInstaller spec for the desktop engine. Built by scripts/build_engine.py as a onefile
+# executable, because Tauri's externalBin takes one file per target:
+#   <out>/novel-os-engine-<target-triple>[.exe]
+# NOVEL_OS_ENGINE_NAME sets the file name (set by the build script).
 # -*- mode: python ; coding: utf-8 -*-
 
 import importlib.util
@@ -10,7 +11,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent  # noqa: F821  (SPECPATH is provided by PyInstaller)
-PLATFORM = os.environ.get("NOVEL_OS_ENGINE_PLATFORM", "engine")
+NAME = os.environ.get("NOVEL_OS_ENGINE_NAME", "novel-os-engine")
 
 # Code that the app imports by name at runtime (routers are found with importlib, and the
 # engine reaches core/ through sys.path), so PyInstaller's static scan would miss it.
@@ -92,22 +93,14 @@ pyz = PYZ(a.pure)  # noqa: F821
 exe = EXE(  # noqa: F821
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
-    name="novel-os-engine",
+    name=NAME,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
     console=True,  # the shell reads the READY line from stdout
     disable_windowed_traceback=False,
-)
-
-coll = COLLECT(  # noqa: F821
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    name=PLATFORM,
 )
