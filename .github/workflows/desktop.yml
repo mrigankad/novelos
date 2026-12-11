@@ -1,0 +1,249 @@
+name: Desktop
+
+# Native Novel OS builds (Tauri 2) for Windows, macOS and Linux.
+# Runs on desktop/ or web/ changes, manual dispatch, and desktop-v* tags.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "web/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+  push:
+    tags:
+      - "desktop-v*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DESKTOP_DIR: desktop
+  SIDECAR_DIR: desktop/src-tauri/binaries
+  BUNDLE_ID: com.novelos.desktop
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: "nsis,msi"
+          - name: macOS arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: "app,dmg"
+          - name: macOS x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: "app,dmg"
+          - name: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: "appimage,deb,rpm"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            web/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+          key: ${{ matrix.target }}
+
+      - name: Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libssl-dev libsoup-3.0-dev \
+            libsecret-1-dev libdbus-1-dev patchelf libfuse2 xvfb
+
+      - name: Check which signing secrets exist
+        id: secrets
+        shell: bash
+        env:
+          UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          WIN_CERT: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: |
+          [ -n "$UPDATER_KEY" ] && echo "updater=true" >> "$GITHUB_OUTPUT" || echo "updater=false" >> "$GITHUB_OUTPUT"
+          [ -n "$APPLE_CERT" ] && echo "apple=true" >> "$GITHUB_OUTPUT" || echo "apple=false" >> "$GITHUB_OUTPUT"
+          [ -n "$WIN_CERT" ] && echo "windows=true" >> "$GITHUB_OUTPUT" || echo "windows=false" >> "$GITHUB_OUTPUT"
+
+      - name: Build engine sidecar
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [ ! -f scripts/build_engine.py ]; then
+            echo "::error title=Engine sidecar missing::scripts/build_engine.py does not exist. The desktop app bundles the engine as ${SIDECAR_DIR}/novel-os-engine-${TARGET}; add the engine build script before running this job."
+            exit 1
+          fi
+          [ -f requirements.txt ] && python -m pip install -r requirements.txt
+          python scripts/build_engine.py --target "$TARGET" --out "$SIDECAR_DIR"
+          ls -la "$SIDECAR_DIR"
+
+      - name: Verify engine sidecar exists
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          EXT=""
+          case "$TARGET" in *windows*) EXT=".exe" ;; esac
+          SIDE="$SIDECAR_DIR/novel-os-engine-$TARGET$EXT"
+          if [ ! -f "$SIDE" ]; then
+            echo "::error title=Engine sidecar missing::$SIDE was not produced by scripts/build_engine.py."
+            exit 1
+          fi
+
+      - name: Build UI
+        shell: bash
+        run: |
+          if ! node -e "process.exit(require('./web/package.json').scripts?.['build:desktop'] ? 0 : 1)"; then
+            echo "::error title=UI build missing::web/package.json has no build:desktop script. Add a static export for the desktop UI (output: web/out)."
+            exit 1
+          fi
+          cd web
+          npm ci
+          npm run build:desktop
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Stage UI into the desktop bundle
+        working-directory: desktop
+        env:
+          NOVELOS_UI_DIR: web/out
+        run: npm run stage-ui
+
+      - name: Export macOS signing environment (optional)
+        if: runner.os == 'macOS' && steps.secrets.outputs.apple == 'true'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # tauri build signs and notarises when these are present (empty values would be read as set).
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            echo "APPLE_ID=$APPLE_ID"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Prepare Windows signing (optional)
+        if: runner.os == 'Windows' && steps.secrets.outputs.windows == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          # Tauri calls signCommand for every exe and installer it produces, so the
+          # app binary inside the NSIS/MSI packages is signed too.
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match "\\x64\\" } | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found on this runner" }
+          $cmd = "`"$($signtool.FullName)`" sign /f `"$pfx`" /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td sha256 /fd sha256 %1"
+          $config = Join-Path $env:RUNNER_TEMP "tauri-sign.json"
+          @{ bundle = @{ windows = @{ signCommand = $cmd } } } | ConvertTo-Json -Depth 5 | Set-Content -Path $config -Encoding utf8
+          "TAURI_SIGN_CONFIG=$config" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WIN_PFX_TO_REMOVE=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Tauri build
+        working-directory: desktop
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_ON: ${{ steps.secrets.outputs.updater }}
+        run: |
+          # Extra config only when the secrets exist: updater artifacts need the signing key,
+          # and Windows signing needs the certificate prepared above.
+          CONFIG=()
+          if [ "$UPDATER_ON" = "true" ]; then
+            CONFIG+=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          fi
+          if [ -n "$TAURI_SIGN_CONFIG" ]; then
+            CONFIG+=(--config "$TAURI_SIGN_CONFIG")
+          fi
+          npx tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" "${CONFIG[@]}"
+
+      - name: Remove Windows certificate
+        if: always() && runner.os == 'Windows' && steps.secrets.outputs.windows == 'true'
+        shell: pwsh
+        run: |
+          Remove-Item -Force -ErrorAction SilentlyContinue $env:WIN_PFX_TO_REMOVE, $env:TAURI_SIGN_CONFIG
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: novel-os-desktop-${{ matrix.target }}
+          path: |
+            desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**
+          if-no-files-found: error
+          retention-days: 14
+
+      # Smoke test: launch the AppImage under a virtual X server with the fake
+      # engine standing in for the sidecar, and require the shell to report ready.
+      - name: Smoke test AppImage (fake engine)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        env:
+          NOVELOS_ENGINE_DEV_SCRIPT: ${{ github.workspace }}/desktop/dev/fake-engine.py
+          NOVELOS_PYTHON: python3
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          APPIMAGE=$(ls desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage | head -n 1)
+          chmod +x "$APPIMAGE"
+          LOG_DIR="$HOME/.local/share/$BUNDLE_ID/logs"
+          rm -rf "$LOG_DIR"
+          xvfb-run -a timeout 90 "$APPIMAGE" > smoke-stdout.log 2>&1 &
+          for i in $(seq 1 60); do
+            if [ -f "$LOG_DIR/engine.log" ] && grep -q "engine ready at" "$LOG_DIR/engine.log"; then
+              echo "engine reported ready after ${i}s"
+              break
+            fi
+            if [ -f "$LOG_DIR/engine.log" ] && grep -q "engine failed" "$LOG_DIR/engine.log"; then
+              cat "$LOG_DIR/engine.log"; exit 1
+            fi
+            sleep 1
+          done
+          grep -q "engine ready at" "$LOG_DIR/engine.log" || { echo "::error::engine never became ready"; cat "$LOG_DIR/engine.log" || true; exit 1; }
+          pkill -f "novel-os" || true
