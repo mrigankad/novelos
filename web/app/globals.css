@@ -133,6 +133,6 @@
   .prose-book { font-family: var(--font-prose); font-size: 19px; line-height: 1.7; color: var(--color-prose); }
   .prose-book p { margin: 0 0 1em; }
   @media (max-width: 639px) {
-    .prose-book { font-size: 18px; }
+    .prose-book { font-size: 18px; line-height: 29px; }
   }
 }
