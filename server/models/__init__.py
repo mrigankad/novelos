@@ -35,5 +35,5 @@ from .suggest_extra import Suggestion  # noqa: E402,F401
 from .codex_extra import CodexProposal  # noqa: E402,F401
 from .beta_extra import BetaComment, BetaProgress, BetaReader, BetaRound  # noqa: E402,F401
 from .audio_extra import AudioCast, AudioTrack, Pronunciation  # noqa: E402,F401
-from .continuity_extra import EntityState, GuardianFinding  # noqa: E402,F401
+from .continuity_extra import ContinuityCodexSnapshot, ContinuityScan, EntityState, GuardianFinding  # noqa: E402,F401
 from .judge_extra import VersionDecision  # noqa: E402,F401

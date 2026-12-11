@@ -58,8 +58,10 @@ def test_classes_agree_with_restore_order():
     assert set(backup.TABLE_CLASSES.values()) <= {backup.PROJECT, backup.INSTANCE, backup.EPHEMERAL}
 
 
-def test_only_runs_are_ephemeral():
-    assert {t for t, c in backup.TABLE_CLASSES.items() if c == backup.EPHEMERAL} == {"run"}
+def test_only_derived_tables_are_ephemeral():
+    """Runs, rendered audio files and continuity scan caches are rebuilt, so they are never exported."""
+    assert {t for t, c in backup.TABLE_CLASSES.items() if c == backup.EPHEMERAL} == {
+        "run", "continuityscan", "continuitycodexsnapshot"}
 
 
 def test_restore_order_puts_parents_first():
