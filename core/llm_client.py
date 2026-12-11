@@ -117,7 +117,7 @@ OPENAI_COMPAT_ALIASES = {
     "moonshot":   ("https://api.moonshot.ai/v1",      "kimi-k2-0905-preview",        "MOONSHOT_API_KEY"),
     "groq":       ("https://api.groq.com/openai/v1",  "llama-3.3-70b-versatile",     "GROQ_API_KEY"),
     "together":   ("https://api.together.xyz/v1",     "meta-llama/Llama-3.3-70B-Instruct-Turbo", "TOGETHER_API_KEY"),
-    "openrouter": ("https://openrouter.ai/api/v1",    "anthropic/claude-3.5-sonnet", "OPENROUTER_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1",    "anthropic/claude-sonnet-4.5", "OPENROUTER_API_KEY"),
     "deepseek":   ("https://api.deepseek.com/v1",     "deepseek-chat",               "DEEPSEEK_API_KEY"),
     "mistral":    ("https://api.mistral.ai/v1",       "mistral-large-latest",        "MISTRAL_API_KEY"),
     "fireworks":  ("https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/llama-v3p3-70b-instruct", "FIREWORKS_API_KEY"),
@@ -129,6 +129,68 @@ OPENAI_COMPAT_ALIASES = {
     "nvidia":     ("https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY"),
     "xai":        ("https://api.x.ai/v1",             "grok-4",                      "XAI_API_KEY"),
     "perplexity": ("https://api.perplexity.ai",       "sonar-pro",                   "PERPLEXITY_API_KEY"),
+    # --- key-based hosted inference (step 5 of the provider work)
+    "cerebras":   ("https://api.cerebras.ai/v1",      "llama-3.3-70b",               "CEREBRAS_API_KEY"),
+    "sambanova":  ("https://api.sambanova.ai/v1",     "Meta-Llama-3.3-70B-Instruct", "SAMBANOVA_API_KEY"),
+    "huggingface": ("https://router.huggingface.co/v1", "meta-llama/Llama-3.3-70B-Instruct", "HUGGINGFACE_API_KEY"),
+    "github_models": ("https://models.github.ai/inference", "openai/gpt-4.1",        "GITHUB_MODELS_API_KEY"),
+    "cohere":     ("https://api.cohere.ai/compatibility/v1", "command-a-03-2025",     "COHERE_API_KEY"),
+    "qwen":       ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
+    "zhipu":      ("https://open.bigmodel.cn/api/paas/v4", "glm-4.6",              "ZHIPU_API_KEY"),
+    # --- hosted open-model and specialist inference
+    "deepinfra":  ("https://api.deepinfra.com/v1/openai", "meta-llama/Llama-3.3-70B-Instruct", "DEEPINFRA_API_KEY"),
+    "novita":     ("https://api.novita.ai/openai",    "meta-llama/llama-3.3-70b-instruct", "NOVITA_API_KEY"),
+    "hyperbolic": ("https://api.hyperbolic.xyz/v1",   "meta-llama/Llama-3.3-70B-Instruct", "HYPERBOLIC_API_KEY"),
+    "nebius":     ("https://api.studio.nebius.com/v1", "meta-llama/Llama-3.3-70B-Instruct", "NEBIUS_API_KEY"),
+    "baseten":    ("https://inference.baseten.co/v1", "openai/gpt-oss-120b",         "BASETEN_API_KEY"),
+    "featherless": ("https://api.featherless.ai/v1",  "meta-llama/Meta-Llama-3.1-8B-Instruct", "FEATHERLESS_API_KEY"),
+    "chutes":     ("https://llm.chutes.ai/v1",        "deepseek-ai/DeepSeek-V3-0324", "CHUTES_API_KEY"),
+    "inference_net": ("https://api.inference.net/v1", "meta-llama/llama-3.2-3b-instruct", "INFERENCE_NET_API_KEY"),
+    "lambda":     ("https://api.lambda.ai/v1",        "llama3.3-70b-instruct",       "LAMBDA_API_KEY"),
+    "scaleway":   ("https://api.scaleway.ai/v1",      "meta-llama/llama-3.3-70b-instruct", "SCALEWAY_API_KEY"),
+    "ovhcloud":   ("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "Meta-Llama-3_3-70B-Instruct", "OVHCLOUD_API_KEY"),
+    "digitalocean": ("https://inference.do-ai.run/v1", "llama3.3-70b-instruct",     "DIGITALOCEAN_API_KEY"),
+    # Cloudflare Workers AI: the account id is part of the URL, so the connection's base_url must be set.
+    "cloudflare": ("https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "CLOUDFLARE_API_TOKEN"),
+    "siliconflow": ("https://api.siliconflow.com/v1",  "Qwen/Qwen2.5-72B-Instruct",   "SILICONFLOW_API_KEY"),
+    "friendli":   ("https://api.friendli.ai/serverless/v1", "meta-llama-3.3-70b-instruct", "FRIENDLI_TOKEN"),
+    "venice":     ("https://api.venice.ai/api/v1",    "llama-3.3-70b",               "VENICE_API_KEY"),
+    "inception":  ("https://api.inceptionlabs.ai/v1", "mercury",                     "INCEPTION_API_KEY"),
+    "upstage":    ("https://api.upstage.ai/v1",       "solar-pro2",                  "UPSTAGE_API_KEY"),
+    "minimax":    ("https://api.minimax.io/v1",       "MiniMax-M2",                  "MINIMAX_API_KEY"),
+    "ai21":       ("https://api.ai21.com/studio/v1",  "jamba-large-1.7",             "AI21_API_KEY"),
+    "writer":     ("https://api.writer.com/v1",       "palmyra-x5",                  "WRITER_API_KEY"),
+    "reka":       ("https://api.reka.ai/v1",          "reka-flash",                  "REKA_API_KEY"),
+    "sarvam":     ("https://api.sarvam.ai/v1",        "sarvam-m",                    "SARVAM_API_KEY"),
+    "krutrim":    ("https://cloud.olakrutrim.com/v1", "Llama-3.3-70B-Instruct",      "KRUTRIM_API_KEY"),
+    "stepfun":    ("https://api.stepfun.com/v1",      "step-2-16k",                  "STEPFUN_API_KEY"),
+    "lingyi":     ("https://api.lingyiwanwu.com/v1",  "yi-large",                    "LINGYI_API_KEY"),
+    "qianfan":    ("https://qianfan.baidubce.com/v2", "ernie-4.5-turbo-128k",        "QIANFAN_API_KEY"),
+    # Volcengine Ark: the model field takes an endpoint id (ep-...) or a model name the account can use.
+    "volcengine": ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-1-6-250615", "ARK_API_KEY"),
+    "hunyuan":    ("https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-turbos-latest", "HUNYUAN_API_KEY"),
+    # --- gateways and routers (base URLs are presets; the key goes to the gateway)
+    "vercel_gateway": ("https://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-4.5", "AI_GATEWAY_API_KEY"),
+    "litellm":    ("http://localhost:4000/v1",        "gpt-4o",                      "LITELLM_API_KEY"),
+    "portkey":    ("https://api.portkey.ai/v1",       "gpt-4o",                      "PORTKEY_API_KEY"),
+    "requesty":   ("https://router.requesty.ai/v1",   "anthropic/claude-sonnet-4-5", "REQUESTY_API_KEY"),
+    "helicone":   ("https://ai-gateway.helicone.ai/v1", "gpt-4o-mini",               "HELICONE_API_KEY"),
+    # Cloudflare AI Gateway: {account}/{gateway} in the URL; the upstream provider key is sent by the gateway config.
+    "cloudflare_gateway": ("https://gateway.ai.cloudflare.com/v1/ACCOUNT_ID/GATEWAY_ID/openai", "gpt-4o-mini", "CLOUDFLARE_AI_GATEWAY_TOKEN"),
+    "opper":      ("https://api.opper.ai/v2",         "gpt-4o",                      "OPPER_API_KEY"),
+    "inworld":    ("https://api.inworld.ai/v1",       "openai/gpt-4o",               "INWORLD_API_KEY"),
+    # --- enterprise clouds with an OpenAI-compatible endpoint (set the workspace/account in base_url)
+    "databricks": ("https://YOUR-WORKSPACE.cloud.databricks.com/serving-endpoints", "databricks-meta-llama-3-3-70b-instruct", "DATABRICKS_TOKEN"),
+    "snowflake":  ("https://YOUR-ACCOUNT.snowflakecomputing.com/api/v2/cortex/v1", "claude-sonnet-4-5", "SNOWFLAKE_TOKEN"),
+    # --- local runtimes: no key needed; base URLs are the server defaults
+    "vllm":       ("http://localhost:8000/v1",        "local-model",                 "VLLM_API_KEY"),
+    "llamacpp":   ("http://localhost:8080/v1",        "local-model",                 "LLAMACPP_API_KEY"),
+    "localai":    ("http://localhost:8080/v1",        "local-model",                 "LOCALAI_API_KEY"),
+    "jan":        ("http://localhost:1337/v1",        "local-model",                 "JAN_API_KEY"),
+    "koboldcpp":  ("http://localhost:5001/v1",        "local-model",                 "KOBOLDCPP_API_KEY"),
+    "textgen_webui": ("http://localhost:5000/v1",     "local-model",                 "TEXTGEN_WEBUI_API_KEY"),
+    "gpt4all":    ("http://localhost:4891/v1",        "local-model",                 "GPT4ALL_API_KEY"),
+    "docker_model_runner": ("http://localhost:12434/engines/v1", "ai/llama3.2",      "DOCKER_MODEL_RUNNER_API_KEY"),
 }
 
 def ollama_local_base() -> str:
@@ -142,8 +204,8 @@ def ollama_local_base() -> str:
 
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
-DEFAULT_OPENAI_MODEL = "gpt-4o"
-DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
+DEFAULT_OPENAI_MODEL = "gpt-5"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
 DEFAULT_FOUNDRY_API_VERSION = "2024-05-01-preview"
 

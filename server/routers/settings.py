@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from core import model_catalog
-from core.llm_client import ollama_local_base
+from core.llm_client import OPENAI_COMPAT_ALIASES, ollama_local_base
 
 from .. import llm
 from ..db import get_session
@@ -140,6 +140,89 @@ PROVIDERS: list[dict[str, Any]] = [
      "fields": ["base_url", "api_key", "default_model"], "needs_key": False, "default_base_url": "",
      "default_model": "", "help_url": "https://platform.openai.com/docs/api-reference/chat"},
 ]
+# Groups for the Connections list (search + group headers). Every entry belongs to one.
+GROUP_OF = {
+    "claude_cli": "CLI logins", "codex_cli": "CLI logins", "cursor_cli": "CLI logins", "gemini_cli": "CLI logins",
+    "anthropic": "Model makers", "openai": "Model makers", "gemini": "Model makers", "xai": "Model makers",
+    "kimi": "Model makers", "deepseek": "Model makers", "mistral": "Model makers",
+    "azure": "Clouds", "azure_foundry": "Clouds", "bedrock": "Clouds", "vertex": "Clouds",
+    "ollama": "Local runtimes", "lmstudio": "Local runtimes", "openai_compatible": "Local runtimes",
+    "ollama_cloud": "Inference hosts", "openrouter": "Gateways", "perplexity": "Model makers",
+    "runway": "Image and audio", "google_flow": "Image and audio", "higgsfield": "Image and audio",
+    "elevenlabs": "Image and audio", "openai_tts": "Image and audio",
+}
+# Native-key OpenAI-compatible providers added in this round: (label, group, description, help_url).
+COMPAT_META = {
+    "cerebras": ("Cerebras", "Inference hosts", "Very fast open models on Cerebras hardware.", "https://cloud.cerebras.ai"),
+    "sambanova": ("SambaNova", "Inference hosts", "Open models on SambaNova Cloud.", "https://cloud.sambanova.ai"),
+    "huggingface": ("Hugging Face", "Inference hosts", "Models through the Hugging Face inference router.", "https://huggingface.co/settings/tokens"),
+    "github_models": ("GitHub Models", "Inference hosts", "Models in the GitHub Models catalogue, with a GitHub token.", "https://github.com/marketplace/models"),
+    "cohere": ("Cohere", "Model makers", "Command models through Cohere's OpenAI-compatible API.", "https://dashboard.cohere.com/api-keys"),
+    "qwen": ("Qwen (Alibaba DashScope)", "Model makers", "Qwen models on DashScope, international region.", "https://www.alibabacloud.com/help/en/model-studio/get-api-key"),
+    "zhipu": ("Zhipu GLM", "Model makers", "GLM models from Zhipu AI (bigmodel.cn).", "https://open.bigmodel.cn/usercenter/apikeys"),
+    "deepinfra": ("DeepInfra", "Inference hosts", "Open models at low cost.", "https://deepinfra.com/dash/api_keys"),
+    "novita": ("Novita AI", "Inference hosts", "Open models over an OpenAI-compatible API.", "https://novita.ai/settings/key-management"),
+    "hyperbolic": ("Hyperbolic", "Inference hosts", "Open models on Hyperbolic.", "https://app.hyperbolic.xyz/settings"),
+    "nebius": ("Nebius Token Factory", "Inference hosts", "Open models on Nebius AI Studio.", "https://studio.nebius.com"),
+    "baseten": ("Baseten", "Inference hosts", "Model APIs on Baseten.", "https://app.baseten.co/settings/api_keys"),
+    "featherless": ("Featherless", "Inference hosts", "A large catalogue of open-weight models.", "https://featherless.ai/account/api-keys"),
+    "chutes": ("Chutes", "Inference hosts", "Open models served on Chutes.", "https://chutes.ai"),
+    "inference_net": ("Inference.net", "Inference hosts", "Open models over an OpenAI-compatible API.", "https://inference.net"),
+    "lambda": ("Lambda", "Inference hosts", "Inference API from Lambda.", "https://cloud.lambda.ai/api-keys"),
+    "scaleway": ("Scaleway Generative APIs", "Inference hosts", "Open models hosted in Europe by Scaleway.", "https://console.scaleway.com/generative-api"),
+    "ovhcloud": ("OVHcloud AI Endpoints", "Inference hosts", "Open models hosted by OVHcloud.", "https://endpoints.ai.cloud.ovh.net"),
+    "digitalocean": ("DigitalOcean Serverless Inference", "Inference hosts", "Serverless inference on DigitalOcean.", "https://cloud.digitalocean.com/gen-ai"),
+    "cloudflare": ("Cloudflare Workers AI", "Inference hosts", "Workers AI models. Needs your account id in the endpoint.", "https://dash.cloudflare.com/profile/api-tokens"),
+    "siliconflow": ("SiliconFlow", "Inference hosts", "Open models hosted in China.", "https://cloud.siliconflow.cn/account/ak"),
+    "friendli": ("FriendliAI", "Inference hosts", "Serverless open models on Friendli.", "https://friendli.ai/docs"),
+    "venice": ("Venice AI", "Inference hosts", "Private open-model inference.", "https://venice.ai/settings/api"),
+    "inception": ("Inception (Mercury)", "Model makers", "Mercury diffusion language models.", "https://platform.inceptionlabs.ai"),
+    "upstage": ("Upstage Solar", "Model makers", "Solar models from Upstage.", "https://console.upstage.ai/api-keys"),
+    "minimax": ("MiniMax", "Model makers", "MiniMax text models (international endpoint).", "https://platform.minimax.io"),
+    "ai21": ("AI21 Labs", "Model makers", "Jamba models from AI21.", "https://studio.ai21.com/account/api-key"),
+    "writer": ("Writer (Palmyra)", "Model makers", "Palmyra enterprise models from Writer.", "https://app.writer.com"),
+    "reka": ("Reka", "Model makers", "Reka multimodal models.", "https://platform.reka.ai"),
+    "sarvam": ("Sarvam AI", "Model makers", "Indian-language models from Sarvam.", "https://dashboard.sarvam.ai"),
+    "krutrim": ("Krutrim (Ola)", "Model makers", "Krutrim Cloud models.", "https://cloud.olakrutrim.com"),
+    "stepfun": ("StepFun", "Model makers", "Step models from StepFun.", "https://platform.stepfun.com"),
+    "lingyi": ("01.AI (Lingyiwanwu)", "Model makers", "Yi models from 01.AI.", "https://platform.lingyiwanwu.com"),
+    "qianfan": ("Baidu Qianfan", "Clouds", "ERNIE models on Baidu Qianfan (v2 API).", "https://console.bce.baidu.com/qianfan"),
+    "volcengine": ("Volcengine Ark (Doubao)", "Clouds", "Doubao models on Volcengine Ark. Use your endpoint id as the model.", "https://console.volcengine.com/ark"),
+    "hunyuan": ("Tencent Hunyuan", "Clouds", "Hunyuan models on Tencent Cloud.", "https://console.cloud.tencent.com/hunyuan"),
+    "vercel_gateway": ("Vercel AI Gateway", "Gateways", "One key for many providers through Vercel's gateway.", "https://vercel.com/docs/ai-gateway"),
+    "litellm": ("LiteLLM proxy", "Gateways", "Your own LiteLLM proxy. Set its URL (default localhost:4000).", "https://docs.litellm.ai/docs/proxy/quick_start"),
+    "portkey": ("Portkey", "Gateways", "Portkey gateway with routing and logging.", "https://app.portkey.ai"),
+    "requesty": ("Requesty", "Gateways", "Model router with one key.", "https://app.requesty.ai"),
+    "helicone": ("Helicone AI Gateway", "Gateways", "Gateway with request logging and cost tracking.", "https://docs.helicone.ai"),
+    "cloudflare_gateway": ("Cloudflare AI Gateway", "Gateways", "Cloudflare AI Gateway in front of your provider. Set the gateway URL with your account and gateway ids.", "https://developers.cloudflare.com/ai-gateway"),
+    "opper": ("Opper", "Gateways", "Opper model gateway.", "https://platform.opper.ai"),
+    "inworld": ("Inworld", "Gateways", "Inworld model gateway.", "https://platform.inworld.ai"),
+    "databricks": ("Databricks Model Serving", "Enterprise clouds", "Serving endpoints in your Databricks workspace. Set the workspace URL.", "https://docs.databricks.com/en/machine-learning/model-serving"),
+    "snowflake": ("Snowflake Cortex", "Enterprise clouds", "Cortex LLM REST API in your Snowflake account. Set the account URL.", "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api"),
+    "vllm": ("vLLM server", "Local runtimes", "Your own vLLM OpenAI server. No key needed.", "https://docs.vllm.ai"),
+    "llamacpp": ("llama.cpp server", "Local runtimes", "llama-server from llama.cpp. No key needed.", "https://github.com/ggml-org/llama.cpp"),
+    "localai": ("LocalAI", "Local runtimes", "LocalAI server. No key needed.", "https://localai.io"),
+    "jan": ("Jan", "Local runtimes", "Jan's local API server. No key needed.", "https://jan.ai"),
+    "koboldcpp": ("KoboldCpp", "Local runtimes", "KoboldCpp OpenAI-compatible server. No key needed.", "https://github.com/LostRuins/koboldcpp"),
+    "textgen_webui": ("text-generation-webui", "Local runtimes", "oobabooga's server with the OpenAI extension. No key needed.", "https://github.com/oobabooga/text-generation-webui"),
+    "gpt4all": ("GPT4All", "Local runtimes", "GPT4All local API server. No key needed.", "https://www.nomic.ai/gpt4all"),
+    "docker_model_runner": ("Docker Model Runner", "Local runtimes", "Models run by Docker Desktop. No key needed.", "https://docs.docker.com/ai/model-runner"),
+}
+_LOCAL_COMPAT = {"vllm", "llamacpp", "localai", "jan", "koboldcpp", "textgen_webui", "gpt4all", "docker_model_runner"}
+_NEEDS_BASE = {"cloudflare", "cloudflare_gateway", "litellm", "databricks", "snowflake"}
+for _pid, (_label, _group, _desc, _help) in COMPAT_META.items():
+    _base, _model, _key_env = OPENAI_COMPAT_ALIASES[_pid]
+    PROVIDERS.append({
+        "id": _pid, "label": _label, "description": _desc,
+        "fields": (["base_url", "default_model"] if _pid in _LOCAL_COMPAT
+                   else ["base_url", "api_key", "default_model"] if _pid in _NEEDS_BASE
+                   else ["api_key", "default_model"]),
+        "needs_key": _pid not in _LOCAL_COMPAT,
+        "default_base_url": _base, "default_model": _model, "help_url": _help,
+    })
+    GROUP_OF[_pid] = _group
+for _p in PROVIDERS:
+    _p.setdefault("group", GROUP_OF.get(_p["id"], "Model makers"))
 PROVIDER_IDS = {p["id"] for p in PROVIDERS}
 # Image-only and audio-only services (Runway, ElevenLabs...) can never be the default *writing* model.
 IMAGE_ONLY = {p["id"] for p in PROVIDERS if p.get("capability") in ("images", "audio")}
