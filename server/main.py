@@ -20,6 +20,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from . import auth, events, routers
 from .config import settings
 from .db import init_db
+from .uploads import UploadLimitMiddleware
 from .recovery import recover_interrupted
 
 VERSION = "2.0.0"
@@ -55,6 +56,21 @@ def _static_routes_first(app: FastAPI) -> None:
     app.router.routes.sort(key=key)
 
 
+def _upload_limits() -> list[tuple[str, int]]:
+    """Request-size caps per upload route, from the same constants the handlers enforce."""
+    from .importer.parse import MAX_BYTES as IMPORT_BYTES
+    from .publish.media import MAX_BYTES as MEDIA_BYTES
+    from .routers.transfer import MAX_BACKUP_BYTES
+    from .voice.ingest import MAX_UPLOAD_BYTES as VOICE_BYTES
+
+    return [
+        (r"/api/projects/import(/preview|/start)?", IMPORT_BYTES),
+        (r"/api/projects/restore", MAX_BACKUP_BYTES),
+        (r"/api/projects/[^/]+/media", MEDIA_BYTES),
+        (r"/api/projects/[^/]+/voice/samples", VOICE_BYTES),
+    ]
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Novel OS", version=VERSION, lifespan=lifespan)
     @app.middleware("http")
@@ -66,6 +82,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"detail": message}, status_code=code)
         return await call_next(request)
 
+    app.add_middleware(UploadLimitMiddleware, limits=_upload_limits())
     app.add_middleware(_GZipExceptStreams, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
