@@ -11,6 +11,8 @@ export interface ProviderInfo {
   help_url: string;
   /** Per-provider field names, e.g. Azure "Endpoint", Bedrock "AWS region". */
   labels?: Partial<Record<"base_url" | "api_key" | "default_model", string>>;
+  /** Group header in the Connections list, e.g. "Gateways". */
+  group?: string;
 }
 
 export interface Connection {

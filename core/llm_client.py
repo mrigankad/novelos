@@ -1,20 +1,33 @@
 """
 Novel OS - Pluggable LLM Client
 
-Supports any LLM provider via these backend types:
+Supports every major provider through these backend types:
 
-  - claude_cli   Claude Code CLI (no API key uses your `claude` login / subscription)
-  - anthropic    Claude (anthropic SDK)
-  - openai       Native OpenAI (openai SDK)
-  - azure        Azure OpenAI (openai SDK, AzureOpenAI client)
-  - gemini       Google Gemini (google-genai SDK)
-  - openai_compatible  ANY endpoint that speaks OpenAI's /v1/chat/completions:
-                       Kimi/Moonshot, Together, Groq, OpenRouter, DeepSeek,
-                       Mistral, Fireworks, Ollama, vLLM, LM Studio, etc.
+  CLI logins (no API key; the CLI's own sign-in; subprocess, prompt on stdin):
+  - claude_cli     Claude Code `claude -p`, streams
+  - codex_cli      OpenAI Codex `codex exec` (read-only sandbox), streams
+  - cursor_cli     Cursor `cursor-agent -p`, streams
+  - gemini_cli     Gemini CLI `gemini -p`, streams
+  - copilot_cli, opencode_cli, qwen_cli, kimi_cli, amp_cli   print/run modes, one answer each
 
-Convenience aliases (provider names that just preset openai_compatible's base_url):
-  kimi, moonshot, groq, together, openrouter, deepseek, mistral, fireworks,
-  ollama, lmstudio.
+  SDK and cloud backends:
+  - anthropic      Claude (anthropic SDK), streams
+  - openai         OpenAI (openai SDK), streams
+  - azure          Azure OpenAI deployments (AzureOpenAI client)
+  - azure_foundry  Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok):
+                   api-key header, or Entra ID via azure-identity
+  - bedrock        AWS Bedrock Converse / ConverseStream via boto3, any model
+  - vertex         Gemini on Google Cloud Vertex AI (google-genai, vertexai=True, ADC)
+  - gemini         Google Gemini (google-genai SDK)
+
+  openai_compatible  ANY endpoint that speaks OpenAI's /v1/chat/completions. Every
+                     alias in OPENAI_COMPAT_ALIASES is a preset of this (hosted
+                     inference, gateways, enterprise endpoints, local runtimes such
+                     as vLLM, llama.cpp, Ollama and LM Studio).
+
+Convenience aliases are listed in OPENAI_COMPAT_ALIASES (e.g. groq, openrouter,
+deepseek, cerebras, cloudflare, vllm). Provider ids match the catalogue in
+server/routers/settings.py.
 
 Configure via environment (or .env in project root):
 
@@ -37,6 +50,8 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Callable, Iterator, Optional, Tuple, TypeVar
@@ -67,7 +82,16 @@ def llm_timeout() -> float:
     return value if value > 0 else DEFAULT_LLM_TIMEOUT
 
 
+_RETRYABLE_AWS_CODES = {"ThrottlingException", "Throttling", "ServiceUnavailableException",
+                        "ModelTimeoutException", "ModelNotReadyException", "InternalServerException"}
+
+
 def _status_of(exc: BaseException) -> Optional[int]:
+    resp = getattr(exc, "response", None)
+    if isinstance(resp, dict):  # botocore ClientError
+        meta = resp.get("ResponseMetadata") or {}
+        if isinstance(meta.get("HTTPStatusCode"), int):
+            return meta["HTTPStatusCode"]
     for obj in (exc, getattr(exc, "response", None)):
         for attr in ("status_code", "status", "code"):
             v = getattr(obj, attr, None) if obj is not None else None
@@ -82,6 +106,9 @@ def is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
     if any(c.__name__ in _RETRYABLE_NAMES for c in type(exc).__mro__):
+        return True
+    resp = getattr(exc, "response", None)
+    if isinstance(resp, dict) and (resp.get("Error") or {}).get("Code") in _RETRYABLE_AWS_CODES:
         return True
     status = _status_of(exc)
     return status == 429 or (status is not None and 500 <= status < 600)
@@ -104,9 +131,9 @@ OPENAI_COMPAT_ALIASES = {
     "kimi":       ("https://api.moonshot.ai/v1",      "kimi-k2-0905-preview",        "KIMI_API_KEY"),
     "moonshot":   ("https://api.moonshot.ai/v1",      "kimi-k2-0905-preview",        "MOONSHOT_API_KEY"),
     "groq":       ("https://api.groq.com/openai/v1",  "llama-3.3-70b-versatile",     "GROQ_API_KEY"),
-    "together":   ("https://api.together.xyz/v1",     "meta-llama/Llama-3.3-70B-Instruct-Turbo", "TOGETHER_API_KEY"),
-    "openrouter": ("https://openrouter.ai/api/v1",    "anthropic/claude-3.5-sonnet", "OPENROUTER_API_KEY"),
-    "deepseek":   ("https://api.deepseek.com/v1",     "deepseek-chat",               "DEEPSEEK_API_KEY"),
+    "together":   ("https://api.together.ai/v1",      "MiniMaxAI/MiniMax-M3.1-Flash", "TOGETHER_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1",    "~anthropic/claude-sonnet-latest", "OPENROUTER_API_KEY"),
+    "deepseek":   ("https://api.deepseek.com",          "deepseek-flash",              "DEEPSEEK_API_KEY"),
     "mistral":    ("https://api.mistral.ai/v1",       "mistral-large-latest",        "MISTRAL_API_KEY"),
     "fireworks":  ("https://api.fireworks.ai/inference/v1", "accounts/fireworks/models/llama-v3p3-70b-instruct", "FIREWORKS_API_KEY"),
     # Local Ollama needs no key; OLLAMA_HOST overrides the server (see _ollama_local_base).
@@ -115,8 +142,69 @@ OPENAI_COMPAT_ALIASES = {
     "ollama_cloud": ("https://ollama.com/v1",         "gpt-oss:120b",                "OLLAMA_API_KEY"),
     "lmstudio":   ("http://localhost:1234/v1",        "local-model",                 "LMSTUDIO_API_KEY"),
     "nvidia":     ("https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY"),
-    "xai":        ("https://api.x.ai/v1",             "grok-4",                      "XAI_API_KEY"),
+    "xai":        ("https://api.x.ai/v1",             "grok-4.7",                      "XAI_API_KEY"),
     "perplexity": ("https://api.perplexity.ai",       "sonar-pro",                   "PERPLEXITY_API_KEY"),
+    # --- key-based hosted inference (step 5 of the provider work)
+    "cerebras":   ("https://api.cerebras.ai/v1",      "qwen-3.8-27b",                "CEREBRAS_API_KEY"),
+    "sambanova":  ("https://api.sambanova.ai/v1",     "MiniMax-M3.1-Flash",          "SAMBANOVA_API_KEY"),
+    "huggingface": ("https://router.huggingface.co/v1", "deepseek-ai/DeepSeek-V4.1-Flash", "HUGGINGFACE_API_KEY"),
+    "cohere":     ("https://api.cohere.ai/compatibility/v1", "command-a-plus-05-2026", "COHERE_API_KEY"),
+    "qwen":       ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus", "DASHSCOPE_API_KEY"),
+    "zhipu":      ("https://open.bigmodel.cn/api/paas/v4", "glm-4.6",              "ZHIPU_API_KEY"),
+    # --- hosted open-model and specialist inference
+    "deepinfra":  ("https://api.deepinfra.com/v1/openai", "deepseek-ai/DeepSeek-V4-Flash-0731", "DEEPINFRA_API_KEY"),
+    "novita":     ("https://api.novita.ai/openai",    "meta-llama/llama-3.3-70b-instruct", "NOVITA_API_KEY"),
+    "hyperbolic": ("https://api.hyperbolic.xyz/v1",   "meta-llama/Llama-3.3-70B-Instruct", "HYPERBOLIC_API_KEY"),
+    "nebius":     ("https://api.studio.nebius.com/v1", "meta-llama/Llama-3.3-70B-Instruct", "NEBIUS_API_KEY"),
+    "baseten":    ("https://inference.baseten.co/v1", "openai/gpt-oss-120b",         "BASETEN_API_KEY"),
+    "featherless": ("https://api.featherless.ai/v1",  "meta-llama/Meta-Llama-3.1-8B-Instruct", "FEATHERLESS_API_KEY"),
+    "chutes":     ("https://llm.chutes.ai/v1",        "deepseek-ai/DeepSeek-V3-0324", "CHUTES_API_KEY"),
+    "inference_net": ("https://api.inference.net/v1", "meta-llama/llama-3.2-3b-instruct", "INFERENCE_NET_API_KEY"),
+    "lambda":     ("https://api.lambda.ai/v1",        "llama3.3-70b-instruct",       "LAMBDA_API_KEY"),
+    "scaleway":   ("https://api.scaleway.ai/v1",      "meta-llama/llama-3.3-70b-instruct", "SCALEWAY_API_KEY"),
+    "ovhcloud":   ("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "Meta-Llama-3_3-70B-Instruct", "OVHCLOUD_API_KEY"),
+    "digitalocean": ("https://inference.do-ai.run/v1", "llama3.3-70b-instruct",     "DIGITALOCEAN_API_KEY"),
+    # Cloudflare Workers AI: the account id is part of the URL, so the connection's base_url must be set.
+    "cloudflare": ("https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "CLOUDFLARE_API_TOKEN"),
+    "siliconflow": ("https://api.siliconflow.com/v1",  "Qwen/Qwen2.5-72B-Instruct",   "SILICONFLOW_API_KEY"),
+    "friendli":   ("https://api.friendli.ai/serverless/v1", "meta-llama-3.3-70b-instruct", "FRIENDLI_TOKEN"),
+    "venice":     ("https://api.venice.ai/api/v1",    "llama-3.3-70b",               "VENICE_API_KEY"),
+    "inception":  ("https://api.inceptionlabs.ai/v1", "mercury",                     "INCEPTION_API_KEY"),
+    "upstage":    ("https://api.upstage.ai/v1",       "solar-pro2",                  "UPSTAGE_API_KEY"),
+    "minimax":    ("https://api.minimax.io/v1",       "MiniMax-M2",                  "MINIMAX_API_KEY"),
+    "ai21":       ("https://api.ai21.com/studio/v1",  "jamba-large-1.7",             "AI21_API_KEY"),
+    "writer":     ("https://api.writer.com/v1",       "palmyra-x5",                  "WRITER_API_KEY"),
+    "reka":       ("https://api.reka.ai/v1",          "reka-flash",                  "REKA_API_KEY"),
+    "sarvam":     ("https://api.sarvam.ai/v1",        "sarvam-m",                    "SARVAM_API_KEY"),
+    "krutrim":    ("https://cloud.olakrutrim.com/v1", "Llama-3.3-70B-Instruct",      "KRUTRIM_API_KEY"),
+    "stepfun":    ("https://api.stepfun.com/v1",      "step-2-16k",                  "STEPFUN_API_KEY"),
+    "lingyi":     ("https://api.lingyiwanwu.com/v1",  "yi-large",                    "LINGYI_API_KEY"),
+    "qianfan":    ("https://qianfan.baidubce.com/v2", "ernie-4.5-turbo-128k",        "QIANFAN_API_KEY"),
+    # Volcengine Ark: the model field takes an endpoint id (ep-...) or a model name the account can use.
+    "volcengine": ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-1-6-250615", "ARK_API_KEY"),
+    "hunyuan":    ("https://api.hunyuan.cloud.tencent.com/v1", "hunyuan-turbos-latest", "HUNYUAN_API_KEY"),
+    # --- gateways and routers (base URLs are presets; the key goes to the gateway)
+    "vercel_gateway": ("https://ai-gateway.vercel.sh/v1", "anthropic/claude-opus-5", "AI_GATEWAY_API_KEY"),
+    "litellm":    ("http://localhost:4000/v1",        "gpt-4o",                      "LITELLM_API_KEY"),
+    "portkey":    ("https://api.portkey.ai/v1",       "gpt-4o",                      "PORTKEY_API_KEY"),
+    "requesty":   ("https://router.requesty.ai/v1",   "anthropic/claude-sonnet-4-5", "REQUESTY_API_KEY"),
+    "helicone":   ("https://ai-gateway.helicone.ai/v1", "gpt-4o-mini",               "HELICONE_API_KEY"),
+    # Cloudflare AI Gateway: {account}/{gateway} in the URL; the upstream provider key is sent by the gateway config.
+    "cloudflare_gateway": ("https://gateway.ai.cloudflare.com/v1/ACCOUNT_ID/GATEWAY_ID/openai", "gpt-4o-mini", "CLOUDFLARE_AI_GATEWAY_TOKEN"),
+    "opper":      ("https://api.opper.ai/v2",         "gpt-4o",                      "OPPER_API_KEY"),
+    "inworld":    ("https://api.inworld.ai/v1",       "openai/gpt-4o",               "INWORLD_API_KEY"),
+    # --- enterprise clouds with an OpenAI-compatible endpoint (set the workspace/account in base_url)
+    "databricks": ("https://YOUR-WORKSPACE.cloud.databricks.com/serving-endpoints", "databricks-meta-llama-3-3-70b-instruct", "DATABRICKS_TOKEN"),
+    "snowflake":  ("https://YOUR-ACCOUNT.snowflakecomputing.com/api/v2/cortex/v1", "claude-sonnet-4-5", "SNOWFLAKE_TOKEN"),
+    # --- local runtimes: no key needed; base URLs are the server defaults
+    "vllm":       ("http://localhost:8000/v1",        "local-model",                 "VLLM_API_KEY"),
+    "llamacpp":   ("http://localhost:8080/v1",        "local-model",                 "LLAMACPP_API_KEY"),
+    "localai":    ("http://localhost:8080/v1",        "local-model",                 "LOCALAI_API_KEY"),
+    "jan":        ("http://localhost:1337/v1",        "local-model",                 "JAN_API_KEY"),
+    "koboldcpp":  ("http://localhost:5001/v1",        "local-model",                 "KOBOLDCPP_API_KEY"),
+    "textgen_webui": ("http://localhost:5000/v1",     "local-model",                 "TEXTGEN_WEBUI_API_KEY"),
+    "gpt4all":    ("http://localhost:4891/v1",        "local-model",                 "GPT4ALL_API_KEY"),
+    "docker_model_runner": ("http://localhost:12434/engines/v1", "ai/llama3.2",      "DOCKER_MODEL_RUNNER_API_KEY"),
 }
 
 def ollama_local_base() -> str:
@@ -129,10 +217,52 @@ def ollama_local_base() -> str:
     return host
 
 
-DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
-DEFAULT_OPENAI_MODEL = "gpt-4o"
-DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+DEFAULT_OPENAI_MODEL = "gpt-6.1-sol"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
+DEFAULT_FOUNDRY_API_VERSION = "2024-05-01-preview"
+
+
+# CLI-login providers: the user's existing CLI sign-in is the credential, no API key.
+# provider -> (binary on PATH, label used in errors, hint shown when the CLI fails)
+CLI_BINARIES = {
+    "codex_cli": ("codex", "Codex CLI", "Install the OpenAI Codex CLI (npm i -g @openai/codex), then run `codex login`."),
+    "cursor_cli": ("cursor-agent", "Cursor agent", "Install Cursor's CLI (cursor.com/cli), then run `cursor-agent login`."),
+    "gemini_cli": ("gemini", "Gemini CLI", "Install the Gemini CLI (npm i -g @google/gemini-cli), then start `gemini` once to sign in."),
+    "copilot_cli": ("copilot", "GitHub Copilot CLI", "Install the GitHub Copilot CLI, then run `copilot` and sign in with /login."),
+    "opencode_cli": ("opencode", "opencode CLI", "Install opencode (opencode.ai), then run `opencode auth login`."),
+    "qwen_cli": ("qwen", "Qwen Code CLI", "Install Qwen Code (npm i -g @qwen-code/qwen-code), then run `qwen` once to sign in."),
+    "kimi_cli": ("kimi", "Kimi CLI", "Install Kimi CLI (Moonshot), then run `kimi` once to log in."),
+    "amp_cli": ("amp", "Amp CLI", "Install the Amp CLI (ampcode.com), then run `amp login`."),
+}
+# CLIs whose non-interactive mode streams JSON events; the others return one text answer.
+STREAMING_CLIS = {"codex_cli", "cursor_cli", "gemini_cli"}
+
+_NON_INTERACTIVE_PREAMBLE = (
+    "You are operating as a non-interactive text-generation engine, not a "
+    "conversational assistant. Follow the ROLE and TASK below exactly and "
+    "output ONLY the requested artifact (e.g. the prose, the outline, the "
+    "JSON). Do not ask questions, do not add preamble, commentary, or "
+    "meta-discussion. If information is missing, make reasonable creative "
+    "choices and proceed.\n\n"
+)
+
+
+def _cli_prompt(system: str, user: str) -> str:
+    """Fold system + user into one message turn for a CLI agent. Passing the system
+    prompt as a separate flag makes interactive CLIs ask for confirmation instead of
+    producing the artifact, so the directive is inlined and kept imperative."""
+    return f"{_NON_INTERACTIVE_PREAMBLE}# ROLE\n{system}\n\n# TASK / CONTEXT\n{user}" if system else user
+
+
+def _gemini_usage(stats) -> dict:
+    total = {"input": 0, "output": 0}
+    for m in ((stats or {}).get("models") or {}).values():
+        tokens = (m or {}).get("tokens") or {}
+        total["input"] += int(tokens.get("prompt", 0) or 0)
+        total["output"] += int(tokens.get("candidates", 0) or 0)
+    return total
 
 
 # --------------------------------------------------------------------------- .env
@@ -157,6 +287,24 @@ def _load_dotenv_if_present() -> None:
 
 
 _load_dotenv_if_present()
+
+
+def _last_json_object(out: str) -> dict:
+    """Parse a CLI's JSON output, tolerating warning lines printed before it."""
+    try:
+        data = json.loads(out)
+    except json.JSONDecodeError:
+        data = None
+        for line in reversed(out.strip().splitlines()):
+            if line.strip().startswith("{"):
+                try:
+                    data = json.loads(line)
+                    break
+                except json.JSONDecodeError:
+                    continue
+    if not isinstance(data, dict):
+        raise LLMError(f"Could not parse CLI output as JSON: {out[:200]}")
+    return data
 
 
 class LLMError(RuntimeError):
@@ -243,6 +391,9 @@ class LLMClient:
             # No SDK/client to build; the backend is the `claude` CLI itself.
             # A model is optional if unset, the CLI uses its configured default.
             return self._build_claude_cli(), model or env_model or ""
+        if name in CLI_BINARIES:
+            # Same shape as claude_cli: the backend is the binary; the model is optional.
+            return self._build_cli_binary(name), model or env_model or ""
         if name == "anthropic":
             return self._build_anthropic(), model or env_model or DEFAULT_ANTHROPIC_MODEL
         if name == "openai":
@@ -250,8 +401,12 @@ class LLMClient:
         if name == "azure":
             backend, deployment = self._build_azure(model or env_model)
             return backend, deployment
+        if name == "azure_foundry":
+            return self._build_azure_foundry(), self._require_model(model or env_model, "Azure AI Foundry")
         if name == "gemini":
             return self._build_gemini(), model or env_model or DEFAULT_GEMINI_MODEL
+        if name == "vertex":
+            return self._build_vertex(), model or env_model or DEFAULT_GEMINI_MODEL
         if name == "bedrock":
             if not (model or env_model):
                 raise LLMError("Bedrock needs a model id, e.g. us.anthropic.claude-sonnet-4-5-20250929-v1:0.")
@@ -283,6 +438,13 @@ class LLMClient:
                 "The Claude Code CLI ('claude') was not found on PATH. Install it from "
                 "https://docs.claude.com/claude-code, then run `claude login`."
             )
+        return cli
+
+    def _build_cli_binary(self, name: str) -> str:
+        binary, label, install = CLI_BINARIES[name]
+        cli = shutil.which(binary)
+        if not cli:
+            raise LLMError(f"The {label} ('{binary}') was not found on PATH. {install}")
         return cli
 
     def _build_anthropic(self):
@@ -335,19 +497,104 @@ class LLMClient:
                              timeout=self.timeout, max_retries=0)
         return client, deployment
 
-    def _build_bedrock(self):
-        """Claude on AWS Bedrock. Credentials come from the normal AWS chain
-        (env vars, ~/.aws profile, SSO); the region from base_url or AWS_REGION."""
+    def _require_model(self, model: Optional[str], label: str) -> str:
+        if not model:
+            raise LLMError(f"{label} needs a model (deployment or model id) in the connection's default model.")
+        return model
+
+    def _build_azure_foundry(self):
+        """Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok, ...).
+
+        The endpoint speaks OpenAI chat completions at {endpoint}/chat/completions with an
+        api-version query. Auth is the `api-key` header; when no key is given and
+        azure-identity is installed, an Entra ID bearer token from DefaultAzureCredential is used."""
         try:
-            from anthropic import AnthropicBedrock  # type: ignore
+            from openai import OpenAI  # type: ignore
         except ImportError as e:
-            raise LLMError('Install: pip install "anthropic[bedrock]"') from e
+            raise LLMError("Install: pip install openai") from e
+        endpoint = (self._explicit_base_url or os.environ.get("AZURE_AI_FOUNDRY_ENDPOINT") or "").strip().rstrip("/")
+        if not endpoint:
+            raise LLMError("Azure AI Foundry needs an endpoint, e.g. https://RESOURCE.services.ai.azure.com/models.")
+        version = os.environ.get("AZURE_AI_FOUNDRY_API_VERSION", DEFAULT_FOUNDRY_API_VERSION)
+        key = self._explicit_api_key or os.environ.get("AZURE_AI_FOUNDRY_API_KEY") or os.environ.get("AZURE_OPENAI_API_KEY")
+        headers: dict = {}
+        if key:
+            headers["api-key"] = key
+            bearer = key
+        else:
+            bearer = self._entra_token()
+        return OpenAI(api_key=bearer, base_url=endpoint, default_query={"api-version": version},
+                      default_headers=headers, timeout=self.timeout, max_retries=0)
+
+    @staticmethod
+    def _entra_token() -> str:
+        try:
+            from azure.identity import DefaultAzureCredential  # type: ignore
+        except ImportError as e:
+            raise LLMError("No Azure key set. Add AZURE_AI_FOUNDRY_API_KEY, or install Entra sign-in: "
+                           "pip install azure-identity") from e
+        try:
+            token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/.default")
+        except Exception as e:  # noqa: BLE001 - credential chain failures vary by environment
+            raise LLMError(f"Azure sign-in failed: {e}") from e
+        return token.token
+
+    def _build_bedrock(self):
+        """AWS Bedrock through the Converse API (boto3 bedrock-runtime), so any model
+        works: Claude, Llama, Nova, Mistral, DeepSeek. Credentials come from the normal
+        AWS chain (env vars, ~/.aws profile, SSO). Region: base_url, else AWS_REGION /
+        AWS_DEFAULT_REGION. Profile: NOVEL_OS_AWS_PROFILE, else AWS_PROFILE."""
+        try:
+            import boto3  # type: ignore
+            from botocore.config import Config  # type: ignore
+        except ImportError as e:
+            raise LLMError("Install: pip install boto3") from e
         region = (self._explicit_base_url or os.environ.get("AWS_REGION")
                   or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1")
+        profile = os.environ.get("NOVEL_OS_AWS_PROFILE") or os.environ.get("AWS_PROFILE") or None
         try:
-            return AnthropicBedrock(aws_region=region, timeout=self.timeout, max_retries=0)
-        except Exception as e:  # botocore missing or bad config
+            session = boto3.Session(profile_name=profile, region_name=region)
+            return session.client("bedrock-runtime", config=Config(
+                read_timeout=max(self.timeout, 1.0), connect_timeout=min(self.timeout, 10.0),
+                retries={"max_attempts": 1, "mode": "standard"}))
+        except Exception as e:  # missing profile, bad region, no credentials library
             raise LLMError(f"AWS Bedrock isn't configured: {e}") from e
+
+    def _converse_kwargs(self, system: str, user: str, limit: int) -> dict:
+        inference: dict = {"maxTokens": limit}
+        if self.temperature is not None:
+            inference["temperature"] = float(self.temperature)
+        kw: dict = {"modelId": self.model,
+                    "messages": [{"role": "user", "content": [{"text": user}]}],
+                    "inferenceConfig": inference}
+        if system:
+            kw["system"] = [{"text": system}]
+        return kw
+
+    def _complete_bedrock(self, system: str, user: str) -> str:
+        resp = self._backend.converse(**self._converse_kwargs(system, user, self.max_tokens))
+        content = (((resp.get("output") or {}).get("message") or {}).get("content")) or []
+        text = "".join(block.get("text", "") for block in content if isinstance(block, dict))
+        usage = resp.get("usage") or {}
+        self.last_usage = {"input": int(usage.get("inputTokens", 0) or 0),
+                           "output": int(usage.get("outputTokens", 0) or 0)}
+        return text
+
+    def _stream_bedrock(self, system: str, user: str, limit: int) -> Iterator[str]:
+        resp = self._backend.converse_stream(**self._converse_kwargs(system, user, limit))
+        for event in resp.get("stream", []):
+            if "contentBlockDelta" in event:
+                text = ((event["contentBlockDelta"] or {}).get("delta") or {}).get("text")
+                if text:
+                    yield text
+            elif "metadata" in event:
+                usage = (event["metadata"] or {}).get("usage") or {}
+                self.last_usage = {"input": int(usage.get("inputTokens", 0) or 0),
+                                   "output": int(usage.get("outputTokens", 0) or 0)}
+            else:
+                for key, value in event.items():  # error members such as throttlingException
+                    if key.endswith("Exception"):
+                        raise LLMError(f"AWS Bedrock error ({key}): {(value or {}).get('message', '')}")
 
     def _build_gemini(self):
         try:
@@ -362,6 +609,210 @@ class LLMClient:
         if self._explicit_base_url:
             opts["base_url"] = self._explicit_base_url
         return genai.Client(api_key=key, http_options=types.HttpOptions(**opts))
+
+    # ----- CLI-login backends: codex_cli, cursor_cli, gemini_cli
+
+    def _cli_invocation(self, name: str, system: str, user: str, *, stream: bool,
+                        out_file: Optional[str] = None) -> tuple[list, str]:
+        """Command line and stdin text. Cursor takes the prompt as an argument; the others read stdin."""
+        binary, prompt = self._backend, _cli_prompt(system, user)
+        if name == "codex_cli":
+            # Read-only sandbox: text generation never edits files. JSONL events when streaming,
+            # otherwise the final message is written to a file we read back.
+            cmd = [binary, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
+                   "--color", "never"]
+            cmd += ["--json"] if stream else ["--output-last-message", out_file or ""]
+            if self.model:
+                cmd += ["--model", self.model]
+            return cmd + ["-"], prompt
+        if name == "cursor_cli":
+            cmd = [binary, "-p", "--trust", "--output-format", "stream-json" if stream else "text"]
+            if self.model:
+                cmd += ["--model", self.model]
+            return cmd + [prompt], ""
+        if name == "gemini_cli":
+            cmd = [binary, "-p", "Complete the task given on stdin.", "--approval-mode", "plan", "--skip-trust",
+                   "--output-format", "stream-json" if stream else "json"]
+            if self.model:
+                cmd += ["--model", self.model]
+            return cmd, prompt
+        # Text-only CLIs: the prompt is the argument of their print/run flag.
+        text_cmds = {
+            "copilot_cli": [binary, "--prompt"],
+            "opencode_cli": [binary, "run"],
+            "qwen_cli": [binary, "-p"],
+            "kimi_cli": [binary, "--print", "-p"],
+            "amp_cli": [binary, "-x"],
+        }
+        if name in text_cmds:
+            cmd = list(text_cmds[name])
+            if self.model and name in ("opencode_cli", "qwen_cli", "copilot_cli"):
+                cmd += ["--model", self.model]
+            return cmd + [prompt], ""
+        raise LLMError(f"Unknown CLI provider '{name}'.")
+
+    def _cli_error(self, name: str, detail: str) -> LLMError:
+        label, hint = CLI_BINARIES[name][1], CLI_BINARIES[name][2]
+        return LLMError(f"{label} failed: {detail or 'no details'}. {hint}")
+
+    def _complete_cli(self, name: str, system: str, user: str) -> str:
+        """One completion through a CLI's non-interactive mode. Uses the CLI's own login."""
+        label = CLI_BINARIES[name][1]
+        out_path = None
+        if name == "codex_cli":
+            fd, out_path = tempfile.mkstemp(prefix="novelos-codex-", suffix=".txt")
+            os.close(fd)
+        try:
+            cmd, stdin_text = self._cli_invocation(name, system, user, stream=False, out_file=out_path)
+            try:
+                proc = subprocess.run(cmd, input=stdin_text, capture_output=True, text=True,
+                                      encoding="utf-8", timeout=self.timeout)
+            except subprocess.TimeoutExpired as e:
+                raise TimeoutError(f"The {label} did not answer within {self.timeout:.0f}s") from e
+            except OSError as e:
+                raise LLMError(f"Failed to invoke the {label}: {e}") from e
+            stderr = (proc.stderr or "").strip()
+            if proc.returncode != 0:
+                raise self._cli_error(name, f"exit {proc.returncode}: {stderr[-400:]}")
+            if name == "codex_cli":
+                text = Path(out_path).read_text(encoding="utf-8").strip() if out_path else ""
+            elif name not in ("gemini_cli",):
+                text = (proc.stdout or "").strip()
+            else:
+                data = _last_json_object(proc.stdout or "")
+                if data.get("error"):
+                    raise self._cli_error(name, str(data["error"]))
+                text = str(data.get("response") or "").strip()
+                self.last_usage = _gemini_usage(data.get("stats"))
+            if not text:
+                raise LLMError(f"The {label} returned no output.")
+            return text
+        finally:
+            if out_path and os.path.exists(out_path):
+                os.unlink(out_path)
+
+    def _stream_cli(self, name: str, system: str, user: str) -> Iterator[str]:
+        """Stream text from a CLI's JSON event stream. Each event is turned into zero or
+        more text chunks by a small per-CLI handler. The timeout kills the process."""
+        label = CLI_BINARIES[name][1]
+        cmd, stdin_text = self._cli_invocation(name, system, user, stream=True)
+        handler = {"codex_cli": self._codex_events, "cursor_cli": self._cursor_events,
+                   "gemini_cli": self._gemini_events}[name]
+        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file,
+                                    text=True, encoding="utf-8")
+        except OSError as e:
+            err_file.close()
+            raise LLMError(f"Failed to invoke the {label}: {e}") from e
+        timed_out = threading.Event()
+
+        def expire() -> None:
+            timed_out.set()
+            proc.kill()
+
+        timer = threading.Timer(self.timeout, expire)
+        timer.daemon = True
+        timer.start()
+        streamed = False
+        try:
+            assert proc.stdin and proc.stdout
+            try:
+                proc.stdin.write(stdin_text)
+            except OSError:  # the CLI exited before reading; its exit status says why
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    evt = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                for text in handler(evt, streamed):
+                    if text:
+                        streamed = True
+                        yield text
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            err_file.seek(0)
+            stderr = err_file.read().strip()
+            err_file.close()
+        if timed_out.is_set():
+            raise TimeoutError(f"The {label} did not answer within {self.timeout:.0f}s")
+        if rc != 0:
+            raise self._cli_error(name, f"exit {rc}: {stderr[-400:]}")
+        if not streamed:
+            raise LLMError(f"The {label} returned no output.")
+
+    def _codex_events(self, evt: dict, streamed: bool) -> list:
+        kind = evt.get("type")
+        if kind == "item.completed":
+            item = evt.get("item") or {}
+            if item.get("type") == "agent_message" and item.get("text"):
+                return [item["text"]]
+        elif kind == "turn.completed":
+            usage = evt.get("usage") or {}
+            self.last_usage = {"input": int(usage.get("input_tokens", 0) or 0),
+                               "output": int(usage.get("output_tokens", 0) or 0)}
+        elif kind == "turn.failed":
+            err = evt.get("error") or {}
+            raise self._cli_error("codex_cli", str(err.get("message") if isinstance(err, dict) else err))
+        return []
+
+    def _gemini_events(self, evt: dict, streamed: bool) -> list:
+        kind = evt.get("type")
+        if kind == "message" and evt.get("role") == "assistant":
+            content = evt.get("content")
+            return [content] if isinstance(content, str) and content else []
+        if kind == "result":
+            if evt.get("status") not in (None, "success"):
+                raise self._cli_error("gemini_cli", str(evt.get("error") or evt.get("status")))
+            self.last_usage = _gemini_usage(evt.get("stats"))
+        return []
+
+    def _cursor_events(self, evt: dict, streamed: bool) -> list:
+        kind = evt.get("type")
+        if kind == "assistant":
+            parts = (evt.get("message") or {}).get("content") or []
+            return [p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text"]
+        if kind == "result":
+            if evt.get("is_error"):
+                raise self._cli_error("cursor_cli", str(evt.get("result") or "unknown error"))
+            usage = evt.get("usage") or {}
+            self.last_usage = {"input": int(usage.get("input_tokens", usage.get("inputTokens", 0)) or 0),
+                               "output": int(usage.get("output_tokens", usage.get("outputTokens", 0)) or 0)}
+            if not streamed and evt.get("result"):
+                return [evt["result"]]
+        return []
+
+    def _build_vertex(self):
+        """Gemini on Google Cloud Vertex AI through google-genai (vertexai=True).
+
+        Auth is Application Default Credentials (gcloud auth application-default login,
+        a service account, or workload identity). Project: the connection's base_url field,
+        else GOOGLE_CLOUD_PROJECT or VERTEX_PROJECT. Location: GOOGLE_CLOUD_LOCATION or VERTEX_LOCATION (default us-central1)."""
+        try:
+            from google import genai  # type: ignore
+            from google.genai import types  # type: ignore
+        except ImportError as e:
+            raise LLMError("Install: pip install google-genai") from e
+        project = (self._explicit_base_url or os.environ.get("GOOGLE_CLOUD_PROJECT")
+                   or os.environ.get("VERTEX_PROJECT"))
+        if not project:
+            raise LLMError("Vertex AI needs GOOGLE_CLOUD_PROJECT (or VERTEX_PROJECT) set to your project id.")
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION") or os.environ.get("VERTEX_LOCATION") or "us-central1"
+        return genai.Client(vertexai=True, project=project, location=location,
+                            http_options=types.HttpOptions(timeout=int(self.timeout * 1000)))
 
     # ----- public API
 
@@ -384,9 +835,13 @@ class LLMClient:
             return llm_fake.reply(system, user)
         if self.provider_name == "claude_cli":
             return self._complete_claude_cli(system, user)
-        if self.provider_name in ("anthropic", "bedrock"):
+        if self.provider_name in CLI_BINARIES:
+            return self._complete_cli(self.provider_name, system, user)
+        if self.provider_name == "bedrock":
+            return self._complete_bedrock(system, user)
+        if self.provider_name == "anthropic":
             return self._complete_anthropic(system, user)
-        if self.provider_name == "gemini":
+        if self.provider_name in ("gemini", "vertex"):
             return self._complete_gemini(system, user)
         # openai, azure, openai_compatible, and all aliases share the chat-completions shape
         return self._complete_openai_shape(system, user)
@@ -398,7 +853,10 @@ class LLMClient:
         if self.provider_name == "fake":
             yield from llm_fake.chunks(llm_fake.reply(system, user))
             return
-        if self.provider_name in ("anthropic", "bedrock"):
+        if self.provider_name == "bedrock":
+            yield from self._stream_bedrock(system, user, limit)
+            return
+        if self.provider_name == "anthropic":
             with self._backend.messages.stream(
                 model=self.model, max_tokens=limit, system=system,
                 messages=[{"role": "user", "content": user}], **self._temperature_kw(),
@@ -410,7 +868,13 @@ class LLMClient:
         if self.provider_name == "claude_cli":
             yield from self._stream_claude_cli(system, user)
             return
-        if self.provider_name == "gemini":
+        if self.provider_name in CLI_BINARIES:
+            if self.provider_name in STREAMING_CLIS:
+                yield from self._stream_cli(self.provider_name, system, user)
+            else:
+                yield self._complete_cli(self.provider_name, system, user)
+            return
+        if self.provider_name in ("gemini", "vertex"):
             yield self.complete(system, user, max_tokens=limit)
             return
         stream = self._backend.chat.completions.create(
@@ -457,15 +921,7 @@ class LLMClient:
         # providers treat the system prompt as a standing order and just produce
         # the artifact; the `claude` CLI is interactive by default and will ask
         # clarifying questions unless told to act. This keeps behavior consistent.
-        preamble = (
-            "You are operating as a non-interactive text-generation engine, not a "
-            "conversational assistant. Follow the ROLE and TASK below exactly and "
-            "output ONLY the requested artifact (e.g. the prose, the outline, the "
-            "JSON). Do not ask questions, do not add preamble, commentary, or "
-            "meta-discussion. If information is missing, make reasonable creative "
-            "choices and proceed.\n\n"
-        )
-        prompt = f"{preamble}# ROLE\n{system}\n\n# TASK / CONTEXT\n{user}" if system else user
+        prompt = _cli_prompt(system, user)
         return cmd, prompt
 
     def _stream_claude_cli(self, system: str, user: str) -> Iterator[str]:
