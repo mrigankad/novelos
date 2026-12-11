@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from sqlmodel import Session
 
 from .. import events
+from ..agents import onboard
 from ..db import get_session
 from ..importer.backup import RestoreError, build_backup, restore_backup
 from ..importer.parse import MAX_BYTES, ImportError_, ParsedBook, parse_manuscript
@@ -62,6 +63,22 @@ async def import_manuscript(file: UploadFile = File(...), title: Optional[str] =
     session.refresh(p)
     events.publish(p.id, "chapter.updated", {"imported": len(book.chapters)})
     return {"project": _out(session, p), "report": book.report()}
+
+
+@router.post("/projects/import/start", status_code=202)
+async def start_import(file: UploadFile = File(...), title: Optional[str] = Form(None),
+                       author: Optional[str] = Form(None), genre: Optional[str] = Form(None),
+                       session: Session = Depends(get_session)):
+    """First-run import: creates the book and starts one tracked job that writes the chapters,
+    runs Codex extraction and records memory facts. Poll the run for progress."""
+    book = await _parse(file)
+    p = Project(title=(title or "").strip() or book.title, author=(author or "").strip(),
+                genre=(genre or "").strip(), status="importing")
+    session.add(p)
+    session.commit()
+    session.refresh(p)
+    run = onboard.start(p.id, book, file.filename or "")
+    return {"project": _out(session, p), "run_id": run.id}
 
 
 @router.get("/projects/{project_id}/backup")

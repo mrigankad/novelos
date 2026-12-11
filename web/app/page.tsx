@@ -8,9 +8,10 @@ import { Suspense, useState } from "react";
 import { fmt, ProgressBar } from "@/components/manuscript/bits";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { Badge, EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
+import { Badge, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { GettingStarted } from "@/components/getting-started";
 import { ImportSheet } from "@/components/transfer/import-sheet";
+import { FirstRunImport } from "@/components/onboarding/first-run-import";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk, type Project } from "@/lib/api";
 import { bookApi } from "@/lib/api/book";
@@ -86,13 +87,7 @@ function Library() {
         {error && <p className="text-[14px] text-fail">Couldn&apos;t reach the Novel OS server.</p>}
         {data?.map((p) => <BookCard key={p.id} p={p} />)}
       </div>
-      {data && data.length === 0 && (
-        <EmptyState
-          title="No books yet"
-          body="Start one with a working title, or open the sample book to see how the studio works."
-          action={<Button onClick={() => sample.mutate()} disabled={sample.isPending}><Sparkles className="h-4 w-4" strokeWidth={1.75} /> Open The Glass Orchard</Button>}
-        />
-      )}
+      {data && data.length === 0 && <FirstRunImport onSample={() => sample.mutate()} sampling={sample.isPending} />}
     </Page>
   );
 }
