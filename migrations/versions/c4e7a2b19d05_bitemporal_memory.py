@@ -1,7 +1,7 @@
 """bi-temporal memory: validity window and supersession
 
 Revision ID: c4e7a2b19d05
-Revises: 8f85054ff0fa
+Revises: a7c3e1d94b20
 Create Date: 2026-12-11 10:00:00.000000
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlmodel
 
 
 revision = 'c4e7a2b19d05'
-down_revision = '8f85054ff0fa'
+down_revision = 'a7c3e1d94b20'
 branch_labels = None
 depends_on = None
 
