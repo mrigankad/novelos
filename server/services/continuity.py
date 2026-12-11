@@ -13,14 +13,19 @@ state, with no return or recovery before that chapter, is flagged.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import threading
 from collections import OrderedDict
 from typing import Optional
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select
 
-from ..models import Chapter, CodexEntry, ContinuityExemption, EntityState, GuardianFinding, PlotThread
+from ..models import (
+    Chapter, CodexEntry, ContinuityCodexSnapshot, ContinuityExemption, ContinuityScan, EntityState,
+    GuardianFinding, PlotThread,
+)
 
 DORMANT_THREAD_GAP_CHAPTERS = 3
 ABSENT_CHARACTER_GAP_CHAPTERS = 5
@@ -152,61 +157,183 @@ def state_cue(sentence: str, kind: str) -> Optional[str]:
 # The scan of one chapter (which entries it names, and the state cues in it) depends only on
 # the chapter's text and number and on the Codex names. It is memoised under a content hash of
 # those inputs, so an edit to one chapter rescans that chapter alone and a hit can never be
-# stale. Bounded and process-local.
+# stale. The memo is process-local and bounded. Behind it, when a session is given, scans and
+# the Codex inputs they were made under are persisted (ContinuityScan, ContinuityCodexSnapshot),
+# so the first check after a restart, or after a Codex rename, rescans only the changed chapters.
 _SCAN_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
 _SCAN_CACHE_MAX = 4096
 _SCAN_LOCK = threading.Lock()
+_log = logging.getLogger(__name__)
+Store = tuple  # (Session, project_id): where persisted scans live
 
 
 def _digest(raw: bytes) -> bytes:
     return hashlib.blake2b(raw, digest_size=16).digest()
 
 
-def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter]) -> list[tuple[int, tuple, tuple]]:
+def _scan_one(text: str, number: int, mentions_named: _Mentions, mentions_stateful: _Mentions) -> tuple:
+    """(matched entity ids, state events) for one chapter. Events are (entity id, event dict)."""
+    matched = tuple(e.id for e in mentions_named.matches(text))
+    events = []
+    for sent in _sentences(text):
+        cues: dict[str, Optional[str]] = {}  # state_cue depends only on the sentence and the kind
+        for e in mentions_stateful.matches(sent):
+            if e.kind not in cues:
+                cues[e.kind] = state_cue(sent, e.kind)
+            st = cues[e.kind]
+            if st:
+                events.append((e.id, {"state": st, "chapter": number, "source": "inferred", "quote": sent}))
+    return matched, tuple(events)
+
+
+def _from_row(row) -> tuple:
+    """A persisted scan as the (matched, events) pair the memo holds."""
+    return (tuple(row.matched or []), tuple((eid, dict(ev)) for eid, ev in (row.events or [])))
+
+
+def _row_values(project_id: str, chapter, content_hash: str, sig: str, pair: tuple) -> dict:
+    return {"project_id": project_id, "chapter_id": chapter.id, "chapter_number": chapter.number,
+            "content_hash": content_hash, "codex_sig": sig, "matched": list(pair[0]),
+            "events": [[eid, dict(ev)] for eid, ev in pair[1]]}
+
+
+def _reusable_under(old: dict, new: dict, text: str, matched_ids: tuple, new_pats: dict) -> bool:
+    """True when a scan made under the Codex `old` is still right under `new` for this text.
+
+    `old` and `new` map entry id -> (kind, names). Only entries whose (kind, names) differ can
+    change a scan. Such an entry matters only if it matched the text before (its id is in
+    `matched_ids`), or one of its old or new names occurs in the text, or its current pattern
+    matches the text. When none holds, the entry never contributed, so the stored scan stands."""
+    changed = {eid for eid in old.keys() | new.keys() if old.get(eid) != new.get(eid)}
+    if not changed:
+        return True
+    if changed & set(matched_ids):
+        return False
+    folded = text.casefold()
+    for eid in changed:
+        for _kind, names in (old.get(eid), new.get(eid)):
+            if names and any(n.casefold() in folded for n in names):
+                return False
+        pat = new_pats.get(eid)
+        if pat is not None and pat.search(text):
+            return False
+    return True
+
+
+def _load_store(session: Session, project_id: str) -> tuple[dict, dict]:
+    """Persisted scans by chapter id, and Codex inputs by signature, for one project."""
+    by_chapter: dict[str, list] = {}
+    for r in session.exec(select(ContinuityScan).where(ContinuityScan.project_id == project_id)).all():
+        by_chapter.setdefault(r.chapter_id, []).append(r)
+    snaps: dict[str, dict] = {}
+    for s in session.exec(select(ContinuityCodexSnapshot)
+                          .where(ContinuityCodexSnapshot.project_id == project_id)).all():
+        snaps[s.codex_sig] = {eid: (kind, tuple(names)) for eid, kind, names in (s.entries or [])}
+    return by_chapter, snaps
+
+
+def _persist(store: Store, sig: str, snapshot: Optional[list], writes: list[dict], rewritten: dict) -> None:
+    """Save new scans and the Codex snapshot, then drop what is stale: older rows of a rewritten
+    chapter, and rows and snapshots made under any other signature. Best effort, because a
+    failed save only costs a rescan on the next check."""
+    from ..db import session_scope  # local import keeps this module importable without a database
+    project_id = store[1]
+    try:
+        with session_scope() as s:
+            if snapshot is not None:
+                s.add(ContinuityCodexSnapshot(project_id=project_id, codex_sig=sig, entries=snapshot))
+            for chapter_id, content_hash in rewritten.items():
+                for old in s.exec(select(ContinuityScan).where(ContinuityScan.chapter_id == chapter_id)).all():
+                    if old.content_hash != content_hash or old.codex_sig != sig:
+                        s.delete(old)
+            for w in writes:
+                s.add(ContinuityScan(**w))
+            s.flush()
+            for old in s.exec(select(ContinuityScan).where(ContinuityScan.project_id == project_id,
+                                                           ContinuityScan.codex_sig != sig)).all():
+                s.delete(old)
+            for old in s.exec(select(ContinuityCodexSnapshot).where(
+                    ContinuityCodexSnapshot.project_id == project_id,
+                    ContinuityCodexSnapshot.codex_sig != sig)).all():
+                s.delete(old)
+    except SQLAlchemyError as exc:
+        _log.warning("continuity scan cache not saved: %s", exc)
+
+
+def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
+                   store: Optional[Store] = None) -> list[tuple[int, tuple, tuple]]:
     """Per chapter, in order: (number, named entity ids it mentions, state events it implies).
-    A state event is (entity id, {"state", "chapter", "source": "inferred", "quote"})."""
+    A state event is (entity id, {"state", "chapter", "source": "inferred", "quote"}).
+
+    With `store`, a memo miss is looked up in the persisted scans first, and every new or reused
+    scan is written back. A persisted scan is reused when it was made for the same text and
+    number under a Codex that differs only in entries whose names do not occur in the chapter."""
     named = [e for e in entries if _names(e)]
-    sig = _digest(repr([(e.id, e.kind, _names(e)) for e in named]).encode("utf-8", "surrogatepass"))
+    inputs = [(e.id, e.kind, _names(e)) for e in named]
+    sig_bytes = _digest(repr(inputs).encode("utf-8", "surrogatepass"))
+    sig = sig_bytes.hex()
+    new_map = {eid: (kind, tuple(names)) for eid, kind, names in inputs}
+    new_pats = {e.id: _pattern(e) for e in named}
     stateful = [e for e in named if e.kind in STATE_KINDS]
     mentions_named: Optional[_Mentions] = None
     mentions_stateful: Optional[_Mentions] = None
+    stored: Optional[tuple[dict, dict]] = None
+    writes: list[dict] = []
+    rewritten: dict[str, str] = {}
     records: list[tuple[int, tuple, tuple]] = []
     for c in chapters:
         text = c.text or ""
-        key = (_digest(text.encode("utf-8", "surrogatepass")), c.number, sig)
+        raw_hash = _digest(text.encode("utf-8", "surrogatepass"))
+        content_hash = raw_hash.hex()
+        key = (raw_hash, c.number, sig_bytes)
         with _SCAN_LOCK:
             hit = _SCAN_CACHE.get(key)
             if hit is not None:
                 _SCAN_CACHE.move_to_end(key)
+        if hit is None and store is not None:
+            if stored is None:
+                stored = _load_store(store[0], store[1])
+            by_chapter, snaps = stored
+            same = [r for r in by_chapter.get(c.id, [])
+                    if r.content_hash == content_hash and r.chapter_number == c.number]
+            exact = next((r for r in same if r.codex_sig == sig), None)
+            if exact is not None:
+                hit = _from_row(exact)
+            else:
+                for r in same:
+                    old = snaps.get(r.codex_sig)
+                    if old is not None and _reusable_under(old, new_map, text, tuple(r.matched or []), new_pats):
+                        hit = _from_row(r)
+                        writes.append(_row_values(store[1], c, content_hash, sig, hit))
+                        rewritten[c.id] = content_hash
+                        break
         if hit is None:
             if mentions_named is None:
                 mentions_named = _Mentions(named)
                 mentions_stateful = _Mentions(stateful)
-            matched = tuple(e.id for e in mentions_named.matches(text))
-            events = []
-            for sent in _sentences(text):
-                cues: dict[str, Optional[str]] = {}  # state_cue depends only on the sentence and the kind
-                for e in mentions_stateful.matches(sent):
-                    if e.kind not in cues:
-                        cues[e.kind] = state_cue(sent, e.kind)
-                    st = cues[e.kind]
-                    if st:
-                        events.append((e.id, {"state": st, "chapter": c.number, "source": "inferred",
-                                              "quote": sent}))
-            hit = (matched, tuple(events))
-            with _SCAN_LOCK:
-                _SCAN_CACHE[key] = hit
-                while len(_SCAN_CACHE) > _SCAN_CACHE_MAX:
-                    _SCAN_CACHE.popitem(last=False)
+            hit = _scan_one(text, c.number, mentions_named, mentions_stateful)
+            if store is not None:
+                writes.append(_row_values(store[1], c, content_hash, sig, hit))
+                rewritten[c.id] = content_hash
+        with _SCAN_LOCK:
+            _SCAN_CACHE[key] = hit
+            while len(_SCAN_CACHE) > _SCAN_CACHE_MAX:
+                _SCAN_CACHE.popitem(last=False)
         records.append((c.number, hit[0], hit[1]))
+    if store is not None and writes:
+        snapshot = None
+        if stored is None or sig not in stored[1]:
+            snapshot = [[eid, kind, list(names)] for eid, kind, names in inputs]
+        _persist(store, sig, snapshot, writes, rewritten)
     return records
 
 
-def infer_states(entries: list[CodexEntry], chapters: list[Chapter]) -> dict[str, list[dict]]:
+def infer_states(entries: list[CodexEntry], chapters: list[Chapter],
+                 store: Optional[Store] = None) -> dict[str, list[dict]]:
     """Deterministic state events per entity id, from sentences that name the entity and
     state the change plainly. Each event: state, chapter, source="inferred", quote (verbatim)."""
     found: dict[str, list[dict]] = {}
-    for _number, _matched, events in _scan_chapters(entries, chapters):
+    for _number, _matched, events in _scan_chapters(entries, chapters, store):
         for eid, ev in events:
             found.setdefault(eid, []).append(dict(ev))
     # Keyed in entry order, so callers see the same ordering as a per-entry scan would give.
@@ -222,7 +349,7 @@ def _timeline(events: list[dict]) -> list[dict]:
 def entity_timelines(session: Session, project_id: str, entries: list[CodexEntry],
                      chapters: list[Chapter]) -> dict[str, list[dict]]:
     """Inferred and author state events per entity id, in timeline order."""
-    timelines = infer_states(entries, chapters)
+    timelines = infer_states(entries, chapters, store=(session, project_id))
     for row in session.exec(select(EntityState).where(EntityState.project_id == project_id)).all():
         timelines.setdefault(row.codex_entry_id, []).append({
             "state": row.state, "chapter": row.chapter, "source": "author", "quote": "", "id": row.id,
@@ -276,7 +403,7 @@ def all_findings(session: Session, project_id: str, as_of: Optional[int] = None)
     # Which entries are named in which written chapters.
     appearances: dict[str, list[int]] = {e.id: [] for e in entries if _names(e)}
     in_scope_numbers = {c.number for c in in_scope}
-    for number, matched, _events in _scan_chapters(entries, chapters):
+    for number, matched, _events in _scan_chapters(entries, chapters, store=(session, project_id)):
         if number in in_scope_numbers:
             for eid in matched:
                 appearances[eid].append(number)

@@ -48,6 +48,16 @@ Optional:
 
 Data lives in `./data` (SQLite, WAL). Set `NOVEL_OS_DATABASE_URL=postgresql+psycopg://…` for Postgres.
 
+## Network access
+
+By default the studio only answers this computer. To use it from another device, set
+`NOVEL_OS_PASSWORD` and bind to all interfaces (`NOVEL_OS_BIND=0.0.0.0` with Docker Compose).
+Three variables decide what is reachable (see `docs/DOCKER.md`):
+
+- `NOVEL_OS_PUBLISH_ADDRESS`: the host address the port is published on. The API refuses a non-loopback address without a password.
+- `NOVEL_OS_BIND_HOST`: the address the server was started on, when no publish address is set.
+- `NOVEL_OS_ALLOWED_HOSTS`: extra host names or addresses the MCP HTTP server accepts in `Host` and `Origin` (comma list). A wildcard bind already accepts the machine's own names and addresses.
+
 ## Providers
 
 Every model is chosen in Settings > Connections. Provider ids below are what `NOVEL_OS_LLM_PROVIDER` and the catalogue use. "Test" on a connection sends one tiny completion and reports ok or the error text.

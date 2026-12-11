@@ -6,8 +6,8 @@ Every table is classified in TABLE_CLASSES:
   project    belongs to one book: exported and restored, ids remapped.
   instance   machine-level settings (provider connections, role routing): exported without
              secrets, and on restore only added when the local instance lacks that key.
-  ephemeral  runs and rendered audio: never exported. A test fails when a new table is
-             added without a class.
+  ephemeral  runs, rendered audio and continuity scan caches (derived, rebuilt on
+             demand): never exported. A test fails when a new table is added without a class.
 
 Restore gives every row a fresh id and remaps every reference through one old->new map:
 foreign keys, the string-encoded ids in `source`, `produced_by`, `sender`, action payloads
@@ -95,6 +95,8 @@ TABLE_CLASSES: dict[str, str] = {
     "connection": INSTANCE,
     "roledefault": INSTANCE,
     "run": EPHEMERAL,
+    "continuityscan": EPHEMERAL,
+    "continuitycodexsnapshot": EPHEMERAL,
     "audiotrack": PROJECT,
 }
 

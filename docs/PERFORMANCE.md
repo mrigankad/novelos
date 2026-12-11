@@ -53,11 +53,24 @@ running), so read the sub-100 ms rows as "within budget", not as a measured spee
 | Chapter versions, ch 30 | 6.1 | 8.5 | 100 | ok |
 | Codex list | 24.8 | 32.8 | 100 | ok |
 | Continuity findings (warm) | **23,555.7** | **48.7** | 100 | ok |
-| Continuity findings (cold scan) | 23,555.7 | 872.3 | 100 | over on a cold cache, see below |
+| Continuity findings (no saved scans) | 23,555.7 | 869.0 | 100 | see below: first check of a book ever scanned |
 | Context pack, draft ch 30 | 78.0 | 78.7 | 500 | ok |
 | Project open / overview | 4.4 | 3.6 | 150 | ok |
 
 Before the change, continuity had no cache, so its cold and warm numbers were the same.
+
+Continuity cold start, after the scan results were persisted (`ContinuityScan` and
+`ContinuityCodexSnapshot`, migration `b7d3e91a5c20`). Same seed, full scale, quiet machine:
+
+| Continuity check | Median ms | Notes |
+|---|---:|---|
+| Warm (memo holds every chapter) | 58.3 | the same path as before |
+| After a restart, nothing changed | 54.9 | memo empty, saved scans read from the database; target under 200 ms |
+| No saved scans (never checked) | 869.0 | full scan, then saves every chapter; the same cost as the old cold scan |
+
+The benchmark's "after restart" row clears the in-process memo and reads the saved scans. Its
+"no saved scans" row also deletes them first. Earlier in the same session, with a concurrent test
+run on the laptop, the warm row read 115 ms. That run is not used here.
 
 SQL statements per list endpoint (after; identical at 6 and 30 chapters):
 
@@ -85,8 +98,14 @@ check repeated the same scan. The fixes, in `server/services/continuity.py`:
 - The state cue for a sentence is computed once per kind, not once per entry.
 - The chapter scan (which entries a chapter names, and the state cues it implies) is memoised by
   a content hash of the chapter text, its number and the Codex names. Editing a chapter rescans
-  that chapter only. Changing any Codex name or kind rescans the whole book. The cache is bounded
-  (4,096 chapter scans) and process-local. A hit cannot be stale, because the key includes the text.
+  that chapter only. The cache is bounded (4,096 chapter scans) and process-local. A hit cannot be
+  stale, because the key includes the text.
+- The same scans are persisted (`ContinuityScan`, one row per chapter, text hash and Codex
+  signature; `ContinuityCodexSnapshot`, the Codex inputs behind each signature). After a restart,
+  a missing memo entry is read from the database. A Codex change rescans only the chapters that
+  contain an old or new name of an entry that changed (checked against the snapshot the scan was
+  made under). Chapters that name nothing changed are reused. Both tables are ephemeral in
+  backups: they are derived, so they are never exported.
 
 Output was checked against the original module at three book sizes and several chapter cuts:
 findings, state reports and raw state timelines were identical.
@@ -115,9 +134,7 @@ recall plus a few small lookups and is well inside its budget.
 
 ## Still open
 
-- **Continuity on a cold cache is 872 ms** (measured on the seed above). It is well over its
-  100 ms budget the first time a book is checked after a restart, or after a Codex name change.
-  After one chapter is edited the check took 41 to 86 ms in a separate run, so it is near the
-  budget but under it. The next step, if it matters, is persisting the per-chapter scan rather
-  than holding it in memory.
+- **A book that has never been checked** still costs about 870 ms on the first check, because
+  every chapter is scanned once and saved. After that, restarts and Codex renames only rescan the
+  chapters that changed or that name a renamed entry (see below).
 - Timings are single-machine numbers. The budget tests use a 2x slack for that reason.

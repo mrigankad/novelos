@@ -369,7 +369,7 @@ def bench(scale: float = 1.0, runs: int = 5, data_dir: str | None = None) -> dic
 
     Returns {"rows": [{"key", "label", "ms", "budget_ms", "ok"}], "seed": {...}, "setup_s": float}.
     """
-    from sqlmodel import Session
+    from sqlmodel import Session, select
 
     from server import db
     from server.agents import context as ctx
@@ -410,17 +410,34 @@ def bench(scale: float = 1.0, runs: int = 5, data_dir: str | None = None) -> dic
                 ms = median_ms(calls[key], runs=runs)
                 rows.append({"key": key, "label": LABELS[key], "ms": round(ms, 2),
                              "budget_ms": BUDGETS_MS[key], "ok": ms <= BUDGETS_MS[key]})
-            # Continuity with the per-chapter scan cache empty: what the first call after a restart,
-            # or after every chapter changed, costs. Informational, not budgeted.
+            # Continuity, cold, two ways. Informational, not budgeted.
+            #   restart: the process memo is empty but the saved scans are in the database (what the
+            #            first check after a restart costs when nothing changed).
+            #   scratch: no saved scans and no memo (a book that has never been checked).
+            from sqlmodel import Session as _Session
+
+            from server.models import ContinuityCodexSnapshot, ContinuityScan
             from server.services import continuity as cont
 
-            def continuity_cold():
+            def continuity_restart():
                 cont._SCAN_CACHE.clear()
                 return calls["continuity_findings"]()
 
-            ms = median_ms(continuity_cold, runs=max(1, min(runs, 3)))
-            rows.append({"key": "continuity_cold", "label": "continuity findings (cold scan)", "ms": round(ms, 2),
-                         "budget_ms": None, "ok": None})
+            def continuity_scratch():
+                with _Session(db.engine()) as sess:
+                    for model in (ContinuityScan, ContinuityCodexSnapshot):
+                        for row in sess.exec(select(model).where(model.project_id == pid)).all():
+                            sess.delete(row)
+                    sess.commit()
+                cont._SCAN_CACHE.clear()
+                return calls["continuity_findings"]()
+
+            ms = median_ms(continuity_restart, runs=max(1, min(runs, 3)))
+            rows.append({"key": "continuity_restart", "label": "continuity findings (after restart)",
+                         "ms": round(ms, 2), "budget_ms": None, "ok": None})
+            ms = median_ms(continuity_scratch, runs=max(1, min(runs, 3)))
+            rows.append({"key": "continuity_scratch", "label": "continuity findings (no saved scans)",
+                         "ms": round(ms, 2), "budget_ms": None, "ok": None})
         return {"rows": rows, "seed": {"chapters": info.chapters, "words": info.words, "facts": info.facts,
                                         "codex": info.codex}, "setup_s": round(setup_s, 2)}
     finally:

@@ -20,8 +20,9 @@ import os
 import socket
 import urllib.error
 import urllib.parse
-import urllib.request
 from typing import Any, Callable, Optional
+
+import httpx
 
 from core.llm_client import OPENAI_COMPAT_ALIASES, ollama_local_base
 
@@ -82,41 +83,110 @@ def check_base_url(url: Optional[str]) -> str:
 
 def _require_public(host: str, literal: Any) -> None:
     """Non-loopback endpoints must resolve only to public addresses. A name that does not
-    resolve is let through: nothing can be reached there anyway."""
+    resolve is let through here: _pinned_address refuses it when a request is made."""
     if literal is not None:
         addrs = [str(literal)]
     else:
-        try:
-            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-        except (socket.gaierror, UnicodeError, OSError):
+        addrs = _resolve(host, None)
+        if addrs is None:
             return
-        addrs = [info[4][0] for info in infos]
     for a in addrs:
-        try:
-            addr = ipaddress.ip_address(a.split("%", 1)[0])
-        except ValueError:
-            continue
-        if addr.version == 6 and addr.ipv4_mapped is not None:
-            addr = addr.ipv4_mapped
-        if addr.is_loopback:
-            continue
-        if (addr.is_private or addr.is_link_local or addr.is_multicast or addr.is_reserved
-                or addr.is_unspecified or not addr.is_global):
-            raise ValueError("Endpoints on private network addresses aren't allowed. Use https with a public host, or localhost.")
+        _check_public_address(a)
 
 
-class _NoRedirects(urllib.request.HTTPRedirectHandler):
-    """Refuse redirects: a redirect could move the request (and its Bearer key) to another host."""
+def _resolve(host: str, port: Optional[int]) -> Optional[list[str]]:
+    """Every address the name resolves to, or None when it does not resolve."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError, OSError):
+        return None
+    return list(dict.fromkeys(info[4][0] for info in infos))
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
-        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+def _check_public_address(a: str) -> None:
+    """A loopback, private, link-local or otherwise special address is refused. A non-loopback
+    endpoint must not reach this machine or the LAN, even by DNS, so loopback is refused too."""
+    try:
+        addr = ipaddress.ip_address(a.split("%", 1)[0])
+    except ValueError:
+        raise ValueError("Endpoints must resolve to a public address.")
+    if addr.version == 6 and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    if (addr.is_loopback or addr.is_private or addr.is_link_local or addr.is_multicast or addr.is_reserved
+            or addr.is_unspecified or not addr.is_global):
+        raise ValueError("Endpoints on private network addresses aren't allowed. Use https with a public host, or localhost.")
+
+
+def _is_loopback_name(host: str) -> bool:
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _pinned_address(host: str, port: int) -> str:
+    """Resolve a non-loopback host once and return the public address to connect to. Every address
+    it resolves to must be public, so the connection can only ever reach a public host."""
+    try:
+        ipaddress.ip_address(host)
+        literal: Optional[str] = host
+    except ValueError:
+        literal = None
+    addrs = [literal] if literal is not None else _resolve(host, port)
+    if not addrs:
+        raise urllib.error.URLError(f"could not resolve {host}")
+    try:
+        for a in addrs:
+            _check_public_address(a)
+    except ValueError as e:
+        raise urllib.error.URLError(str(e)) from e
+    return addrs[0]
+
+
+class _PinnedTransport(httpx.BaseTransport):
+    """Connect to one address that was validated, while the Host header and TLS name stay the
+    original host (the same technique as server/research/browser.py). Requests for any other
+    host are refused."""
+
+    def __init__(self, host: str, ip: str):
+        self._host = host.lower()
+        self._ip = ip
+        self._inner = httpx.HTTPTransport(trust_env=False)
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if (request.url.host or "").lower() != self._host:
+            raise httpx.TransportError("refusing to connect to a host other than the validated one")
+        request.url = request.url.copy_with(host=self._ip)
+        request.extensions["sni_hostname"] = self._host
+        return self._inner.handle_request(request)
+
+    def close(self) -> None:
+        self._inner.close()
 
 
 def _http_json(url: str, headers: dict[str, str]) -> Any:
-    req = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
-    opener = urllib.request.build_opener(_NoRedirects)
-    with opener.open(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - user-configured endpoint
-        return json.loads(resp.read().decode("utf-8"))
+    """GET a JSON document. A non-loopback host is resolved once, validated, and the connection is
+    pinned to that address, so DNS cannot be rebound between the check and the connect. Redirects
+    are never followed (a redirect would carry the Bearer key elsewhere)."""
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    transport = None
+    trust_env = True
+    if not _is_loopback_name(host):
+        transport = _PinnedTransport(host, _pinned_address(host, parts.port or (443 if parts.scheme == "https" else 80)))
+        trust_env = False  # an environment proxy would connect somewhere the pin does not cover
+    req_headers = {"Accept": "application/json", **headers}
+    try:
+        with httpx.Client(timeout=TIMEOUT_S, follow_redirects=False, trust_env=trust_env,
+                          transport=transport) as client:
+            resp = client.get(url, headers=req_headers)
+    except httpx.HTTPError as e:
+        raise urllib.error.URLError(str(e) or type(e).__name__) from e
+    if resp.status_code >= 300:
+        raise urllib.error.HTTPError(url, resp.status_code, resp.reason_phrase, resp.headers, None)
+    return resp.json()
 
 
 def _ollama_models(payload: Any) -> list[dict[str, Any]]:

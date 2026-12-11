@@ -166,6 +166,68 @@ def check_bind() -> None:
         "127.0.0.1 (the default).")
 
 
+ALLOWED_HOSTS_ENV = "NOVEL_OS_ALLOWED_HOSTS"
+_WILDCARD = ("0.0.0.0", "::", "")
+
+
+def _host_name(value: str) -> str:
+    """A bare, lowercase host name or address from a Host/Origin value or a configured entry.
+    Ports, brackets and a trailing dot are dropped."""
+    v = (value or "").strip()
+    if not v:
+        return ""
+    if "://" in v:
+        v = v.split("://", 1)[1].split("/", 1)[0]
+    host = v
+    if v.startswith("["):
+        host = v[1:].split("]", 1)[0]
+    elif v.count(":") == 1:
+        host = v.split(":", 1)[0]
+    return host.strip().rstrip(".").lower()
+
+
+def _machine_names() -> set[str]:
+    """This computer's own host names and addresses: what a LAN client types to reach it."""
+    import socket
+
+    names: set[str] = set()
+    try:
+        host = socket.gethostname()
+    except OSError:
+        return names
+    names.add(_host_name(host))
+    try:
+        names.add(_host_name(socket.getfqdn(host)))
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM):
+            names.add(_host_name(info[4][0].split("%", 1)[0]))
+    except (OSError, UnicodeError):
+        pass
+    return {n for n in names if n}
+
+
+def allowed_hosts(bind_host: str) -> set[str]:
+    """Host names this server answers to, for the MCP HTTP Host and Origin checks.
+
+    Always loopback. A concrete bind address is added. A wildcard bind (0.0.0.0, ::) answers on
+    every interface, so this machine's own names and addresses are added: a LAN client that
+    types the machine's name or IP reaches it, while a DNS name that merely resolves to the
+    machine is not in the list. NOVEL_OS_ALLOWED_HOSTS (comma list) adds more."""
+    names = {"localhost", "127.0.0.1", "::1"}
+    bound = _host_name(bind_host)
+    if bound and bound not in _WILDCARD:
+        names.add(bound)
+    else:
+        names |= _machine_names()
+    for entry in os.environ.get(ALLOWED_HOSTS_ENV, "").split(","):
+        name = _host_name(entry)
+        if name:
+            names.add(name)
+    return names
+
+
 def check_password(given: str) -> bool:
     pw = password()
     return bool(pw) and hmac.compare_digest(given.encode(), pw.encode())

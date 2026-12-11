@@ -94,3 +94,27 @@ Checked against each provider's public docs where fetched. `yes` = base URL, def
 | `docker_model_runner` | http://localhost:12434/engines/v1 | `ai/llama3.2` | - | no: Not checked in this pass (time budget). Left unchanged. |
 | `github_models` | https://models.github.ai/inference (removed) | `openai/gpt-4.1` (removed) | https://docs.github.com/en/github-models/use-github-models/prototyping-with-ai-models | removed: GitHub Models inference was retired on 2026-07-30 per the GitHub docs. Removed from the catalogue, aliases, README and tests. |
 Totals: 88 catalogue entries remain: yes 6, partial 15, no 67. One entry removed (github_models), so 89 were reviewed.
+
+## CLI subprocess environment
+
+Each CLI-login provider runs its binary with a minimal environment (`_cli_env` in `core/llm_client.py`), not the full process environment. The base set is the variables a program needs to start and find its own sign-in (`PATH`, `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_*`, `TEMP`, and so on). Each CLI then gets only the auth and config variables listed below. Anything else, including other providers' API keys, is not passed.
+
+Checked in this pass against the vendor docs. Where a page could not be fetched, the source used is named.
+
+| CLI | Variables passed (besides the base set) | Source |
+|---|---|---|
+| claude (Claude Code) | `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | https://code.claude.com/docs/en/env-vars (the page was truncated before the `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_OAUTH_TOKEN` rows; `CLAUDE_CONFIG_DIR` is also shown in https://code.claude.com/docs/en/settings) |
+| codex_cli | `CODEX_HOME`, `CODEX_CA_CERTIFICATE`, `SSL_CERT_FILE` | https://learn.chatgpt.com/docs/auth (redirect target of developers.openai.com/codex/auth) |
+| cursor_cli | `CURSOR_API_KEY` | https://cursor.com/docs/cli/headless (found by search; the docs host redirects elsewhere) |
+| gemini_cli | `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_PROJECT_ID`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_APPLICATION_CREDENTIALS`; `GOOGLE_GENAI_USE_VERTEXAI` is kept but is not on the page checked | https://geminicli.com/docs/get-started/authentication/ |
+| copilot_cli | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` (checked in this order), `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_GH_HOST`, `GH_HOST` | https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli |
+| opencode_cli | `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_CLAUDE_PATH`, `OPENROUTER_API_KEY`, `LITELLM_API_KEY`, `LITELLM_PROXY_API_KEY`, `LITELLM_BASE_URL`, `LITELLM_PROXY_URL`, `AWS_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_BEARER_TOKEN_BEDROCK`, `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_LOCATION`, `GOOGLE_APPLICATION_CREDENTIALS`, `AZURE_RESOURCE_NAME` | https://opencode.ai/docs/providers/ (provider variables); `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT` from search results on opencode.ai/docs/config, not read in full |
+| qwen_cli | `DASHSCOPE_API_KEY`, `QWENCLOUD_API_KEY`, `QWENCLOUD_TOKEN_PLAN_API_KEY`, `BAILIAN_CODING_PLAN_API_KEY`, `BAILIAN_TOKEN_PLAN_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/ |
+| kimi_cli | `KIMI_CODE_HOME`, `KIMI_API_KEY`, `KIMI_BASE_URL`, `KIMI_MODEL_NAME` | https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/env-vars.html (newer Kimi Code CLI), and https://moonshotai.github.io/kimi-cli/en/configuration/env-vars.html (older kimi-cli). The two conflict: the newer CLI says shell API keys are ignored, and the older one reads `KIMI_API_KEY`. Both names are passed. |
+| amp_cli | `AMP_API_KEY` (an access token for non-interactive use) | Found by search on ampcode.com docs. `AMP_URL` is not documented on the pages checked, so it is not passed. |
+
+Deliberately not passed:
+
+- `ANTHROPIC_API_KEY` to claude. Per the Claude Code env-vars page it is used instead of a subscription sign-in when set, so passing it would switch the user off their subscription.
+- `OPENAI_API_KEY` to codex_cli. Codex documents it as a login-time input (`codex login --with-api-key`), not a runtime one.
+- Provider keys for other vendors to any CLI.
