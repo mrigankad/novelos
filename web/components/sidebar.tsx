@@ -81,6 +81,10 @@ function setRail(collapsed: boolean) {
   try { window.localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0"); } catch { /* storage blocked */ }
   railListeners.forEach((l) => l());
 }
+/** View > Toggle Sidebar (desktop menu). Expands or collapses the rail on wide screens. */
+export function toggleRail() {
+  setRail(!readRail());
+}
 function subscribeRail(cb: () => void) {
   railListeners.add(cb);
   return () => { railListeners.delete(cb); };
@@ -118,7 +122,7 @@ export default function Sidebar() {
     <>
       <Rail className={collapsed ? "hidden md:flex" : "hidden md:flex lg:hidden"} canExpand={collapsed} />
       {!collapsed && (
-        <aside className="hidden w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-rule bg-sheet px-3 py-5 lg:flex">
+        <aside className="native-sidebar hidden w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-rule bg-sheet px-3 py-5 lg:flex">
           <div className="flex items-center justify-between gap-2 pl-2">
             <Link href="/"><BrandLogo /></Link>
             <button type="button" onClick={() => setRail(true)} aria-label="Collapse sidebar" title="Collapse sidebar"

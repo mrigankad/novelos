@@ -117,11 +117,16 @@ Outputs under `src-tauri/target/release/bundle/`:
 | `secret_set` | `{ key, value }` | |
 | `secret_get` | `{ key }` | `string \| null` |
 | `secret_delete` | `{ key }` | `boolean` |
+| `read_file_base64` | `{ path }` | base64 string; only for paths granted by an open dialog or a launch |
+| `save_bytes` | `{ path, dataBase64 }` | writes the file; only the path a save dialog returned, used once, and only for .epub, .docx, .pdf, .novelos, .zip |
 
 Secrets use the service name `Novel OS` and the key as the account name. Keys are limited to
 `[A-Za-z0-9._:-]`, 128 characters; values to 16 KiB. Backends: Windows Credential Manager,
 macOS Keychain, Linux Secret Service (needs a running keyring such as GNOME Keyring or KWallet).
-The engine is not wired to these yet; it still stores keys in its DB.
+The web UI (`web/lib/desktop.ts`, `web/lib/desktop-keys.ts`) saves each provider key as
+`novelos.connection.<provider>` and sends the engine the set of keys into memory only
+(`PUT /api/settings/desktop/session-keys`). The engine keeps them in process memory and never
+writes them to its database. The UI sends them again at start-up and after an engine restart.
 
 ## Events (window.__TAURI__.event.listen)
 
@@ -142,8 +147,9 @@ Menu ids sent on `novelos:menu`:
 
 `file.quit` is handled by the shell. The UI gets the rest.
 
-The bridge (`bridge.ts`) wraps these: `window.novelos.openFile`, `saveFile`, `onMenu`,
-`onOpenFiles`, `takePendingOpen`, `secrets.*`, `openLogsFolder`, with browser fallbacks.
+The web app wraps these in `web/lib/desktop.ts` (no npm package; it uses the globals that
+`withGlobalTauri` injects) with browser fallbacks. `bridge.ts` here is the older design note and is
+not used by the build.
 
 ## File association and deep links
 

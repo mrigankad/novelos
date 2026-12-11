@@ -108,6 +108,13 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  /* Desktop with a native window effect (Mica on Windows 11, sidebar material on macOS): the window
+     shows through, and only the sidebar takes a light tint over it. Set by components/desktop. */
+  html[data-native="mica"], html[data-native="mica"] body,
+  html[data-native="sidebar"], html[data-native="sidebar"] body { background: transparent; }
+  html[data-native="mica"] .native-sidebar, html[data-native="sidebar"] .native-sidebar {
+    background: color-mix(in srgb, var(--color-sheet) 78%, transparent);
+  }
   ::selection { background: color-mix(in srgb, var(--color-gall) 24%, transparent); }
   :where(a, button, input, textarea, select, [tabindex]):focus-visible {
     outline: 2px solid var(--color-gall);

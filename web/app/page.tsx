@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileUp, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, useSyncExternalStore } from "react";
 import { fmt, ProgressBar } from "@/components/manuscript/bits";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
@@ -12,6 +12,7 @@ import { Badge, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { GettingStarted } from "@/components/getting-started";
 import { ImportSheet } from "@/components/transfer/import-sheet";
 import { FirstRunImport } from "@/components/onboarding/first-run-import";
+import { FirstRunModel, hasSkippedModelSetup, subscribeModelSetup, useModelSetupNeeded } from "@/components/onboarding/first-run-model";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk, type Project } from "@/lib/api";
 import { bookApi } from "@/lib/api/book";
@@ -35,7 +36,15 @@ function Library() {
   const [openState, setOpen] = useState(false);
   const open = openState || forced;
   const [importing, setImporting] = useState(false);
+  // The desktop menu opens the import sheet through ?import=1 (see components/desktop/desktop-shell).
+  const importForced = search.get("import") === "1";
+  const importOpen = importing || importForced;
+  const closeImport = () => { setImporting(false); if (importForced) router.replace("/"); };
   const toggle = () => { if (forced) router.replace("/"); setOpen(!open); };
+  const needsModel = useModelSetupNeeded();
+  const skipped = useSyncExternalStore(subscribeModelSetup, hasSkippedModelSetup, () => true);
+  const [modelSetupDone, setModelSetupDone] = useState(false);
+  const showModelSetup = needsModel && !skipped && !modelSetupDone;
 
   const opened = (p: Project) => { void qc.invalidateQueries({ queryKey: qk.projects }); router.push(`/p/${p.id}`); };
   const create = useMutation({
@@ -44,6 +53,10 @@ function Library() {
     onError: (e) => toast(String(e), "error"),
   });
   const sample = useMutation({ mutationFn: bookApi.sample, onSuccess: opened, onError: (e) => toast(String(e), "error") });
+
+  if (showModelSetup) {
+    return <FirstRunModel onContinue={() => setModelSetupDone(true)} onSkip={() => setModelSetupDone(true)} />;
+  }
 
   return (
     <Page>
@@ -65,7 +78,7 @@ function Library() {
       />
 
       <GettingStarted projects={data ?? []} />
-      <ImportSheet open={importing} onClose={() => setImporting(false)} onDone={(p) => { setImporting(false); opened(p); }} />
+      <ImportSheet open={importOpen} onClose={closeImport} onDone={(p) => { closeImport(); opened(p); }} />
 
       {open && (
         <form
