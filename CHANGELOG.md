@@ -6,6 +6,86 @@ versions carry features and may change interfaces.
 
 ---
 
+## [2.1.0] — 2026-12-11 (unreleased)
+
+Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or published yet.
+
+### Added
+- **Continuity, evidence first.** A three-stage Guardian pass: deterministic findings, a model
+  check, and adjudication. Every finding quotes the sentences it rests on, and the Continuity screen
+  shows them under each finding. The entity state machine tracks active, lost, destroyed, dead and
+  absent characters and objects by chapter.
+- **Memory with history.** Bi-temporal facts: a retcon closes the old fact and links it to the new
+  one, and recall can be asked as of any chapter. The Memory screen shows superseded history.
+- **Drafting by beat.** The Architect's plan carries word budgets per beat, the Scribe drafts beat by
+  beat with a beat check afterwards, and the plan is re-planned for the remaining beats as drafting
+  goes. Best-of-N candidates per beat (1 to 4) are reranked with memory.
+- **Quiet mode.** Per-book setting: inline suggestions wait for a pause or an explicit request.
+- **Writers' room.** @mentions, handoffs with Approve and Skip, Ask before acting or Autopilot, and
+  Run pipeline for a chapter.
+- **Voice Lab.** Burrows' Delta against the author's samples with a confidence label, a calibrated
+  pairwise judge, and an agreement statistic built from the author's own accept and reject history.
+- **Beta readers.** Rounds, private reader links, a phone-width reader with tap-to-page, insights, and
+  notes that go back to the agents.
+- **Providers.** CLI logins for Codex, Cursor, Gemini, GitHub Copilot, opencode, Qwen Code, Kimi and
+  Amp; Vertex AI; Azure AI Foundry; AWS Bedrock through Converse; and OpenAI-compatible presets for
+  hosted, gateway, enterprise and local runtimes. Each provider is documented in
+  `docs/PROVIDERS.md`.
+- **Jobs that survive restarts.** Draft and import runs keep checkpoints and resume on boot (at most
+  twice); a failed run can be retried.
+- **Research swarm.** One headless Chromium per worker, and findings can be filed into any Codex entry.
+- **Desktop shell (Tauri 2).** Starts the engine as a sidecar, shows a splash while it boots, runs a
+  single instance, remembers window state, opens `.novelos` backups and `novelos://` links, and has
+  OS keychain commands for the UI. Installers come from the `desktop` CI workflow.
+- **Evals and performance.** `scripts/eval` (continuity, temporal memory, beat adherence, judge and
+  cost suites, with a stub provider) and `scripts/perf.py` with budget tests. See `docs/EVALS.md` and
+  `docs/PERFORMANCE.md`.
+- **Tests and CI.** A Playwright suite (`npm run e2e`), a Postgres job, a migration round trip, a
+  stub eval smoke test and a Docker build job.
+- **Docker.** Slim multi-stage images that run as non-root users. Ports bind to loopback by default.
+  Cloud SDKs are optional extras (`novel-os[aws,gcp,azure]`).
+- **Fake provider for runs without a model.** `NOVEL_OS_LLM=fake` answers every call from a
+  deterministic stub. It is refused anywhere else.
+
+### Changed
+- Chapter and project lists skip prose columns and load book totals in one grouped query.
+- Continuity prefilters Codex names and memoises each chapter's scan by content hash. A new migration
+  (`a9d2e6b41f07_perf_indexes`) adds four composite indexes.
+- Default models were refreshed and checked against provider docs (OpenAI `gpt-6.1-sol`, Gemini
+  `gemini-3.8-flash`). Provider ids that were retired were dropped.
+- The first-run manuscript import is one tracked job that writes chapters, Codex proposals and facts.
+- Backups classify every table and round-trip all of them in tests. Restore is size and row-count
+  limited.
+- Compact list rows (40 px single line, 32 px compact) and a quieter visual pass across the studio.
+
+### Fixed
+- First-run import no longer sticks in "importing"; the failed state offers Retry and Delete.
+- Scene breaks survive a reload.
+- Write screen retries failed saves and flushes on hide and unload.
+- Agent writes keep the previous text and never overwrite an author edit made while the run was
+  going.
+- A double approve on a quick-reply action runs once.
+- Deleting an agent keeps its memories; deleting a book removes its media, audio and cover files.
+- The judge breaks ties only within a margin and never picks more violations; the first author
+  decision wins.
+- Burrows' Delta refuses texts under 1,000 words instead of reporting a number.
+
+### Security
+- Provider ids in requests are validated: a book cannot be routed to the fake provider outside
+  `NOVEL_OS_LLM=fake`, and unknown ids are refused.
+- Sessions are bound to the password and a session version. Login is rate limited. Only the last
+  `X-Forwarded-For` hop is trusted, and the session secret is created atomically with mode 0600.
+- Serving on a non-loopback address requires `NOVEL_OS_PASSWORD`. MCP over HTTP requires a bearer token
+  and a loopback Host and Origin.
+- SSRF: the research fetcher refuses private, loopback and metadata addresses; media URL import uses
+  the same guard; connections pin to the validated IP; remote endpoints must use HTTPS.
+- Upload, unpacked-archive and generated-image download sizes are capped. Restore caps total size and
+  row counts.
+- Backups never include connection API keys or beta reader tokens.
+- CLI backends run with hardened subprocess handling.
+
+---
+
 ## [2.0.0] — 2026-11-13
 
 **Novel OS 2 is a rebuild.** The JSON-state CLI and Vite studio are replaced by a FastAPI +
