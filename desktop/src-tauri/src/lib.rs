@@ -8,8 +8,11 @@
 mod commands;
 mod engine;
 mod menu;
+mod native;
 mod secrets;
 
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -26,6 +29,10 @@ pub struct AppState {
     pub pending: Mutex<OpenRequest>,
     /// Current webview zoom factor (View menu).
     pub zoom: Mutex<f64>,
+    /// Paths the UI may read: chosen in an open dialog, or passed on a launch.
+    pub read_grants: Mutex<HashSet<PathBuf>>,
+    /// Paths the UI may write: exactly the paths a save dialog returned, each used once.
+    pub save_grants: Mutex<HashSet<PathBuf>>,
 }
 
 /// Lock that ignores poisoning: a panicked logger must not take the shell down.
@@ -105,6 +112,8 @@ pub fn run() {
             commands::open_logs_folder,
             commands::dialog_open_file,
             commands::dialog_save_file,
+            commands::read_file_base64,
+            commands::save_bytes,
             secrets::secret_set,
             secrets::secret_get,
             secrets::secret_delete,
@@ -155,8 +164,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let initial = open_request_from_args(std::env::args().skip(1));
     app.manage(AppState {
         engine: engine.clone(),
+        read_grants: Mutex::new(initial.paths.iter().map(PathBuf::from).collect()),
         pending: Mutex::new(initial),
         zoom: Mutex::new(1.0),
+        save_grants: Mutex::new(HashSet::new()),
     });
 
     // The app menu is window-agnostic on Windows and Linux; the splash gets an
