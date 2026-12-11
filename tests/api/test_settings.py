@@ -58,7 +58,7 @@ def test_env_autodetects_ollama_cloud_as_default(client, monkeypatch):
 def test_detection_offers_local_ollama_and_claude(client, monkeypatch):
     from server.routers import settings as st
     monkeypatch.setattr(st, "_probe_local_ollama", lambda base: True)
-    monkeypatch.setattr(st, "_has_claude_cli", lambda: True)
+    monkeypatch.setattr(st, "_has_cli", lambda p: p == "claude_cli")
     offers = {o["provider"] for o in client.get("/api/settings/connections").json()["detected"]}
     assert offers == {"ollama", "claude_cli"}
 

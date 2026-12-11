@@ -37,6 +37,8 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Callable, Iterator, Optional, Tuple, TypeVar
@@ -130,6 +132,40 @@ DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
 
 
+# CLI-login providers: the user's existing CLI sign-in is the credential, no API key.
+# provider -> (binary on PATH, label used in errors, hint shown when the CLI fails)
+CLI_BINARIES = {
+    "codex_cli": ("codex", "Codex CLI", "Install the OpenAI Codex CLI (npm i -g @openai/codex), then run `codex login`."),
+    "cursor_cli": ("cursor-agent", "Cursor agent", "Install Cursor's CLI (cursor.com/cli), then run `cursor-agent login`."),
+    "gemini_cli": ("gemini", "Gemini CLI", "Install the Gemini CLI (npm i -g @google/gemini-cli), then start `gemini` once to sign in."),
+}
+
+_NON_INTERACTIVE_PREAMBLE = (
+    "You are operating as a non-interactive text-generation engine, not a "
+    "conversational assistant. Follow the ROLE and TASK below exactly and "
+    "output ONLY the requested artifact (e.g. the prose, the outline, the "
+    "JSON). Do not ask questions, do not add preamble, commentary, or "
+    "meta-discussion. If information is missing, make reasonable creative "
+    "choices and proceed.\n\n"
+)
+
+
+def _cli_prompt(system: str, user: str) -> str:
+    """Fold system + user into one message turn for a CLI agent. Passing the system
+    prompt as a separate flag makes interactive CLIs ask for confirmation instead of
+    producing the artifact, so the directive is inlined and kept imperative."""
+    return f"{_NON_INTERACTIVE_PREAMBLE}# ROLE\n{system}\n\n# TASK / CONTEXT\n{user}" if system else user
+
+
+def _gemini_usage(stats) -> dict:
+    total = {"input": 0, "output": 0}
+    for m in ((stats or {}).get("models") or {}).values():
+        tokens = (m or {}).get("tokens") or {}
+        total["input"] += int(tokens.get("prompt", 0) or 0)
+        total["output"] += int(tokens.get("candidates", 0) or 0)
+    return total
+
+
 # --------------------------------------------------------------------------- .env
 
 def _load_dotenv_if_present() -> None:
@@ -152,6 +188,24 @@ def _load_dotenv_if_present() -> None:
 
 
 _load_dotenv_if_present()
+
+
+def _last_json_object(out: str) -> dict:
+    """Parse a CLI's JSON output, tolerating warning lines printed before it."""
+    try:
+        data = json.loads(out)
+    except json.JSONDecodeError:
+        data = None
+        for line in reversed(out.strip().splitlines()):
+            if line.strip().startswith("{"):
+                try:
+                    data = json.loads(line)
+                    break
+                except json.JSONDecodeError:
+                    continue
+    if not isinstance(data, dict):
+        raise LLMError(f"Could not parse CLI output as JSON: {out[:200]}")
+    return data
 
 
 class LLMError(RuntimeError):
@@ -233,6 +287,9 @@ class LLMClient:
             # No SDK/client to build; the backend is the `claude` CLI itself.
             # A model is optional if unset, the CLI uses its configured default.
             return self._build_claude_cli(), model or env_model or ""
+        if name in CLI_BINARIES:
+            # Same shape as claude_cli: the backend is the binary; the model is optional.
+            return self._build_cli_binary(name), model or env_model or ""
         if name == "anthropic":
             return self._build_anthropic(), model or env_model or DEFAULT_ANTHROPIC_MODEL
         if name == "openai":
@@ -273,6 +330,13 @@ class LLMClient:
                 "The Claude Code CLI ('claude') was not found on PATH. Install it from "
                 "https://docs.claude.com/claude-code, then run `claude login`."
             )
+        return cli
+
+    def _build_cli_binary(self, name: str) -> str:
+        binary, label, install = CLI_BINARIES[name]
+        cli = shutil.which(binary)
+        if not cli:
+            raise LLMError(f"The {label} ('{binary}') was not found on PATH. {install}")
         return cli
 
     def _build_anthropic(self):
@@ -353,6 +417,178 @@ class LLMClient:
             opts["base_url"] = self._explicit_base_url
         return genai.Client(api_key=key, http_options=types.HttpOptions(**opts))
 
+    # ----- CLI-login backends: codex_cli, cursor_cli, gemini_cli
+
+    def _cli_invocation(self, name: str, system: str, user: str, *, stream: bool,
+                        out_file: Optional[str] = None) -> tuple[list, str]:
+        """Command line and stdin text. Cursor takes the prompt as an argument; the others read stdin."""
+        binary, prompt = self._backend, _cli_prompt(system, user)
+        if name == "codex_cli":
+            # Read-only sandbox: text generation never edits files. JSONL events when streaming,
+            # otherwise the final message is written to a file we read back.
+            cmd = [binary, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
+                   "--color", "never"]
+            cmd += ["--json"] if stream else ["--output-last-message", out_file or ""]
+            if self.model:
+                cmd += ["--model", self.model]
+            return cmd + ["-"], prompt
+        if name == "cursor_cli":
+            cmd = [binary, "-p", "--trust", "--output-format", "stream-json" if stream else "text"]
+            if self.model:
+                cmd += ["--model", self.model]
+            return cmd + [prompt], ""
+        if name == "gemini_cli":
+            cmd = [binary, "-p", "Complete the task given on stdin.", "--approval-mode", "plan",
+                   "--output-format", "stream-json" if stream else "json"]
+            if self.model:
+                cmd += ["--model", self.model]
+            return cmd, prompt
+        raise LLMError(f"Unknown CLI provider '{name}'.")
+
+    def _cli_error(self, name: str, detail: str) -> LLMError:
+        label, hint = CLI_BINARIES[name][1], CLI_BINARIES[name][2]
+        return LLMError(f"{label} failed: {detail or 'no details'}. {hint}")
+
+    def _complete_cli(self, name: str, system: str, user: str) -> str:
+        """One completion through a CLI's non-interactive mode. Uses the CLI's own login."""
+        label = CLI_BINARIES[name][1]
+        out_path = None
+        if name == "codex_cli":
+            fd, out_path = tempfile.mkstemp(prefix="novelos-codex-", suffix=".txt")
+            os.close(fd)
+        try:
+            cmd, stdin_text = self._cli_invocation(name, system, user, stream=False, out_file=out_path)
+            try:
+                proc = subprocess.run(cmd, input=stdin_text, capture_output=True, text=True,
+                                      encoding="utf-8", timeout=self.timeout)
+            except subprocess.TimeoutExpired as e:
+                raise TimeoutError(f"The {label} did not answer within {self.timeout:.0f}s") from e
+            except OSError as e:
+                raise LLMError(f"Failed to invoke the {label}: {e}") from e
+            stderr = (proc.stderr or "").strip()
+            if proc.returncode != 0:
+                raise self._cli_error(name, f"exit {proc.returncode}: {stderr[-400:]}")
+            if name == "codex_cli":
+                text = Path(out_path).read_text(encoding="utf-8").strip() if out_path else ""
+            elif name == "cursor_cli":
+                text = (proc.stdout or "").strip()
+            else:
+                data = _last_json_object(proc.stdout or "")
+                if data.get("error"):
+                    raise self._cli_error(name, str(data["error"]))
+                text = str(data.get("response") or "").strip()
+                self.last_usage = _gemini_usage(data.get("stats"))
+            if not text:
+                raise LLMError(f"The {label} returned no output.")
+            return text
+        finally:
+            if out_path and os.path.exists(out_path):
+                os.unlink(out_path)
+
+    def _stream_cli(self, name: str, system: str, user: str) -> Iterator[str]:
+        """Stream text from a CLI's JSON event stream. Each event is turned into zero or
+        more text chunks by a small per-CLI handler. The timeout kills the process."""
+        label = CLI_BINARIES[name][1]
+        cmd, stdin_text = self._cli_invocation(name, system, user, stream=True)
+        handler = {"codex_cli": self._codex_events, "cursor_cli": self._cursor_events,
+                   "gemini_cli": self._gemini_events}[name]
+        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file,
+                                    text=True, encoding="utf-8")
+        except OSError as e:
+            err_file.close()
+            raise LLMError(f"Failed to invoke the {label}: {e}") from e
+        timed_out = threading.Event()
+
+        def expire() -> None:
+            timed_out.set()
+            proc.kill()
+
+        timer = threading.Timer(self.timeout, expire)
+        timer.daemon = True
+        timer.start()
+        streamed = False
+        try:
+            assert proc.stdin and proc.stdout
+            try:
+                proc.stdin.write(stdin_text)
+            except OSError:  # the CLI exited before reading; its exit status says why
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    evt = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                for text in handler(evt, streamed):
+                    if text:
+                        streamed = True
+                        yield text
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            err_file.seek(0)
+            stderr = err_file.read().strip()
+            err_file.close()
+        if timed_out.is_set():
+            raise TimeoutError(f"The {label} did not answer within {self.timeout:.0f}s")
+        if rc != 0:
+            raise self._cli_error(name, f"exit {rc}: {stderr[-400:]}")
+        if not streamed:
+            raise LLMError(f"The {label} returned no output.")
+
+    def _codex_events(self, evt: dict, streamed: bool) -> list:
+        kind = evt.get("type")
+        if kind == "item.completed":
+            item = evt.get("item") or {}
+            if item.get("type") == "agent_message" and item.get("text"):
+                return [item["text"]]
+        elif kind == "turn.completed":
+            usage = evt.get("usage") or {}
+            self.last_usage = {"input": int(usage.get("input_tokens", 0) or 0),
+                               "output": int(usage.get("output_tokens", 0) or 0)}
+        elif kind == "turn.failed":
+            err = evt.get("error") or {}
+            raise self._cli_error("codex_cli", str(err.get("message") if isinstance(err, dict) else err))
+        return []
+
+    def _gemini_events(self, evt: dict, streamed: bool) -> list:
+        kind = evt.get("type")
+        if kind == "message" and evt.get("role") == "assistant":
+            content = evt.get("content")
+            return [content] if isinstance(content, str) and content else []
+        if kind == "result":
+            if evt.get("status") not in (None, "success"):
+                raise self._cli_error("gemini_cli", str(evt.get("error") or evt.get("status")))
+            self.last_usage = _gemini_usage(evt.get("stats"))
+        return []
+
+    def _cursor_events(self, evt: dict, streamed: bool) -> list:
+        kind = evt.get("type")
+        if kind == "assistant":
+            parts = (evt.get("message") or {}).get("content") or []
+            return [p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text"]
+        if kind == "result":
+            if evt.get("is_error"):
+                raise self._cli_error("cursor_cli", str(evt.get("result") or "unknown error"))
+            usage = evt.get("usage") or {}
+            self.last_usage = {"input": int(usage.get("input_tokens", usage.get("inputTokens", 0)) or 0),
+                               "output": int(usage.get("output_tokens", usage.get("outputTokens", 0)) or 0)}
+            if not streamed and evt.get("result"):
+                return [evt["result"]]
+        return []
+
     # ----- public API
 
     @property
@@ -372,6 +608,8 @@ class LLMClient:
     def _complete_once(self, system: str, user: str) -> str:
         if self.provider_name == "claude_cli":
             return self._complete_claude_cli(system, user)
+        if self.provider_name in CLI_BINARIES:
+            return self._complete_cli(self.provider_name, system, user)
         if self.provider_name in ("anthropic", "bedrock"):
             return self._complete_anthropic(system, user)
         if self.provider_name == "gemini":
@@ -394,6 +632,9 @@ class LLMClient:
             return
         if self.provider_name == "claude_cli":
             yield from self._stream_claude_cli(system, user)
+            return
+        if self.provider_name in CLI_BINARIES:
+            yield from self._stream_cli(self.provider_name, system, user)
             return
         if self.provider_name == "gemini":
             yield self.complete(system, user, max_tokens=limit)
@@ -442,15 +683,7 @@ class LLMClient:
         # providers treat the system prompt as a standing order and just produce
         # the artifact; the `claude` CLI is interactive by default and will ask
         # clarifying questions unless told to act. This keeps behavior consistent.
-        preamble = (
-            "You are operating as a non-interactive text-generation engine, not a "
-            "conversational assistant. Follow the ROLE and TASK below exactly and "
-            "output ONLY the requested artifact (e.g. the prose, the outline, the "
-            "JSON). Do not ask questions, do not add preamble, commentary, or "
-            "meta-discussion. If information is missing, make reasonable creative "
-            "choices and proceed.\n\n"
-        )
-        prompt = f"{preamble}# ROLE\n{system}\n\n# TASK / CONTEXT\n{user}" if system else user
+        prompt = _cli_prompt(system, user)
         return cmd, prompt
 
     def _stream_claude_cli(self, system: str, user: str) -> Iterator[str]:

@@ -43,6 +43,15 @@ PROVIDERS: list[dict[str, Any]] = [
     {"id": "claude_cli", "label": "Claude Code login", "description": "Uses your Claude subscription through the claude CLI.",
      "fields": ["default_model"], "needs_key": False, "default_base_url": "",
      "default_model": "", "help_url": "https://docs.claude.com/claude-code"},
+    {"id": "codex_cli", "label": "Codex login", "description": "Uses your ChatGPT or OpenAI login through the codex CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "",
+     "default_model": "", "help_url": "https://github.com/openai/codex"},
+    {"id": "cursor_cli", "label": "Cursor login", "description": "Uses your Cursor subscription through the cursor-agent CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "",
+     "default_model": "", "help_url": "https://cursor.com/cli"},
+    {"id": "gemini_cli", "label": "Gemini CLI login", "description": "Uses your Google sign-in through the gemini CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "",
+     "default_model": "", "help_url": "https://github.com/google-gemini/gemini-cli"},
     {"id": "anthropic", "label": "Anthropic", "description": "Claude models with an API key.",
      "fields": ["api_key", "default_model"], "needs_key": True, "default_base_url": "",
      "default_model": "claude-sonnet-4-6", "help_url": "https://console.anthropic.com/settings/keys"},
@@ -179,6 +188,16 @@ def _has_claude_cli() -> bool:
     return shutil.which("claude") is not None
 
 
+# CLI-login providers offered in the UI only when their binary is on PATH.
+CLI_OFFER_BINARIES = {"codex_cli": "codex", "cursor_cli": "cursor-agent", "gemini_cli": "gemini"}
+
+
+def _has_cli(provider: str) -> bool:
+    if provider == "claude_cli":
+        return _has_claude_cli()
+    return shutil.which(CLI_OFFER_BINARIES[provider]) is not None
+
+
 def ensure_detected(session: Session) -> list[dict]:
     """Create an Ollama Cloud connection from OLLAMA_API_KEY, and return offers for
     local Ollama / Claude Code that the user can add with one click."""
@@ -197,9 +216,10 @@ def ensure_detected(session: Session) -> list[dict]:
         if _probe_local_ollama(base):
             offers.append({"provider": "ollama", "label": "Ollama (local)", "base_url": base,
                            "reason": f"Ollama is answering on {base}."})
-    if "claude_cli" not in conns and _has_claude_cli():
-        offers.append({"provider": "claude_cli", "label": "Claude Code login", "base_url": "",
-                       "reason": "The claude CLI is installed on this machine."})
+    for pid in ["claude_cli", *CLI_OFFER_BINARIES]:
+        if pid not in conns and _has_cli(pid):
+            offers.append({"provider": pid, "label": _BY_ID[pid]["label"], "base_url": "",
+                           "reason": f"The {'claude' if pid == 'claude_cli' else CLI_OFFER_BINARIES[pid]} CLI is installed on this machine."})
     return offers
 
 

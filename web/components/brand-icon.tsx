@@ -9,7 +9,7 @@ import { Bot, Clapperboard, Plug } from "lucide-react";
 const FILES: Record<string, string> = {
   // model providers
   ollama: "ollama", ollama_cloud: "ollama",
-  claude_cli: "claudecode-color", anthropic: "claude-color",
+  claude_cli: "claudecode-color", codex_cli: "codex-color", cursor_cli: "cursor", gemini_cli: "gemini-color", anthropic: "claude-color",
   openai: "openai", azure: "azure-color", bedrock: "bedrock-color", aws: "aws-color",
   gemini: "gemini-color", vertex: "vertexai-color",
   openrouter: "openrouter", groq: "groq", deepseek: "deepseek-color", mistral: "mistral-color",
@@ -23,7 +23,7 @@ const FILES: Record<string, string> = {
 };
 
 export const BRAND_LABELS: Record<string, string> = {
-  ollama: "Ollama", ollama_cloud: "Ollama Cloud", claude_cli: "Claude Code", anthropic: "Anthropic",
+  ollama: "Ollama", ollama_cloud: "Ollama Cloud", claude_cli: "Claude Code", codex_cli: "Codex login", cursor_cli: "Cursor login", gemini_cli: "Gemini CLI", anthropic: "Anthropic",
   openai: "OpenAI", azure: "Azure OpenAI", bedrock: "AWS Bedrock", gemini: "Google Gemini",
   openrouter: "OpenRouter", groq: "Groq", deepseek: "DeepSeek", mistral: "Mistral", xai: "xAI Grok",
   perplexity: "Perplexity", together: "Together AI", fireworks: "Fireworks", nvidia: "NVIDIA NIM",
