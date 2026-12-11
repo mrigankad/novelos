@@ -36,8 +36,9 @@ class CallRecord:
 
 
 class Meter:
-    def __init__(self, provider: Provider) -> None:
+    def __init__(self, provider: Provider, prices: Optional[dict] = None) -> None:
         self.provider = provider
+        self.prices = prices  # price table for cost estimates; None means the built-in list prices
         self.calls: list[CallRecord] = []
         self.suite = ""
         self.scope = ""

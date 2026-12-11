@@ -29,7 +29,7 @@ def resolve_suites(spec: str) -> list[str]:
 
 
 def run_all(provider, suites: list[str], prices: Optional[dict] = None) -> dict:
-    meter = Meter(provider)
+    meter = Meter(provider, prices)
     started = dt.datetime.now(dt.timezone.utc)
     results = {name: run_suite(name, meter) for name in suites}
     totals = meter.totals()
