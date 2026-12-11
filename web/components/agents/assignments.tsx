@@ -49,15 +49,15 @@ export function Assignments({ projectId, cast, chapters, onOpenAgent }: {
           </thead>
           <tbody>
             {chapters.map((c) => (
-              <tr key={c.number} className="border-b border-rule last:border-0">
-                <td className="max-w-[260px] truncate py-2 pr-4 text-ink">
+              <tr key={c.number} className="h-10 border-b border-rule last:border-0">
+                <td className="max-w-[260px] truncate py-0 pr-4 text-ink">
                   <span className="font-semibold">{c.number}.</span> <span className="text-body">{c.title || "Untitled"}</span>
                 </td>
                 {writers.map((a) => {
                   const on = c.assigned_agent_id === a.id;
                   const implicit = !c.assigned_agent_id && a.id === fallback?.id;
                   return (
-                    <td key={a.id} className="px-2 py-1.5 text-center">
+                    <td key={a.id} className="px-2 py-0 text-center">
                       <button type="button" disabled={assign.isPending}
                         aria-label={`${on ? "Unassign" : "Assign"} ${a.name} ${on ? "from" : "to"} chapter ${c.number}`}
                         aria-pressed={on}

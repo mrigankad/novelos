@@ -261,7 +261,7 @@ function Links({ id, entry, all }: { id: string; entry: CodexEntry; all: CodexEn
           const outgoing = l.source_id === entry.id;
           const other = byId[outgoing ? l.target_id : l.source_id];
           return (
-            <li key={l.id} className="flex items-center justify-between border-b border-rule py-2 text-[14px]">
+            <li key={l.id} className="flex h-10 items-center justify-between border-b border-rule text-[14px]">
               <span>
                 {outgoing ? <>{entry.name} <span className="text-body">{l.label || "linked to"}</span> {other?.name}</>
                   : <>{other?.name} <span className="text-body">{l.label || "linked to"}</span> {entry.name}</>}

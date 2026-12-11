@@ -98,7 +98,7 @@ function Group({ heading, children }: { heading: string; children: ReactNode }) 
 function Row({ value, onSelect, icon, hint, children }: { value: string; onSelect: () => void; icon: ReactNode; hint?: string; children: ReactNode }) {
   return (
     <Command.Item value={value} onSelect={onSelect}
-      className="flex cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] text-ink data-[selected=true]:bg-sheet">
+      className="flex h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[14px] text-ink data-[selected=true]:bg-sheet">
       <span className="text-muted">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {hint && <span className="text-[12px] capitalize text-muted">{hint}</span>}

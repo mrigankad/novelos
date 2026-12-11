@@ -56,10 +56,10 @@ export function Pronunciations({ projectId }: { projectId: string }) {
           </thead>
           <tbody className="divide-y divide-rule border-y border-rule">
             {rows.map((p) => (
-              <tr key={p.id}>
-                <td className="py-2 pr-4 text-ink">{p.term}</td>
-                <td className="py-2 pr-4 text-body">{p.say_as}</td>
-                <td className="py-2 text-right">
+              <tr key={p.id} className="h-10">
+                <td className="py-0 pr-4 text-ink">{p.term}</td>
+                <td className="py-0 pr-4 text-body">{p.say_as}</td>
+                <td className="py-0 text-right">
                   <button
                     type="button"
                     onClick={async () => {
