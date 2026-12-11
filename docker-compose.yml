@@ -12,6 +12,8 @@ services:
       target: api
       args:
         WITH_BROWSER: ${WITH_BROWSER:-0}
+        # Optional provider SDKs, e.g. EXTRA_PIP="boto3 google-genai azure-identity"
+        EXTRA_PIP: ${EXTRA_PIP:-}
     env_file:
       - path: .env
         required: false
