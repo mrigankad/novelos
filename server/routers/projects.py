@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
 from .. import events
@@ -112,6 +112,23 @@ def update_project(project_id: str, body: ProjectPatch, session: Session = Depen
     p = get_project(session, project_id)
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(p, k, v)
+    p.updated_at = now()
+    session.add(p)
+    session.commit()
+    session.refresh(p)
+    events.publish(project_id, "project.updated", {"id": project_id})
+    return _out(session, p)
+
+
+class DraftCandidatesIn(BaseModel):
+    n: int = Field(ge=1, le=4)
+
+
+@router.put("/projects/{project_id}/draft-candidates", response_model=ProjectOut)
+def set_draft_candidates(project_id: str, body: DraftCandidatesIn, session: Session = Depends(get_session)):
+    """Candidates per beat for best-of-N drafting (1 = no rerank, up to 4). Stored in bible."""
+    p = get_project(session, project_id)
+    p.bible = {**(p.bible or {}), "draft_candidates": body.n}
     p.updated_at = now()
     session.add(p)
     session.commit()
