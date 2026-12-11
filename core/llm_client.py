@@ -249,6 +249,63 @@ _NON_INTERACTIVE_PREAMBLE = (
 )
 
 
+# Environment passed to every CLI subprocess. The full os.environ would hand every
+# provider key and secret on this machine to a third-party binary. Base variables let
+# the CLI start and find its own sign-in; the per-CLI names are that CLI's auth.
+_BASE_ENV_KEYS = ("PATH", "PATHEXT", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT",
+                  "SYSTEMDRIVE", "COMSPEC", "TEMP", "TMP", "LANG", "LC_ALL", "XDG_CONFIG_HOME",
+                  "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
+_CLI_AUTH_ENV = {
+    "claude": ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"),
+    "codex_cli": ("CODEX_HOME",),
+    "cursor_cli": ("CURSOR_API_KEY",),
+    "gemini_cli": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_CLOUD_PROJECT",
+                   "GOOGLE_CLOUD_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS"),
+    "copilot_cli": ("GH_TOKEN", "GITHUB_TOKEN", "COPILOT_GITHUB_TOKEN"),
+    "opencode_cli": ("OPENCODE_CONFIG",),
+    "qwen_cli": ("DASHSCOPE_API_KEY",),
+    "kimi_cli": ("KIMI_API_KEY",),
+    "amp_cli": ("AMP_API_KEY",),
+}
+# Windows caps a whole command line at 32767 characters; a prompt above this cannot go on argv.
+_ARGV_PROMPT_LIMIT = 30_000 if os.name == "nt" else 120_000
+
+
+def _cli_env(name: str) -> dict[str, str]:
+    """Minimal environment for one CLI subprocess: base variables plus that CLI's own auth."""
+    keys = _BASE_ENV_KEYS + _CLI_AUTH_ENV.get(name, ())
+    return {k: os.environ[k] for k in keys if k in os.environ}
+
+
+def _argv_prompt(label: str, prompt: str) -> str:
+    """Make a prompt safe to pass as a command-line argument. Too long is refused with a
+    clear error. A leading "-" would be read as a flag, so a newline goes in front of it."""
+    if len(prompt) > _ARGV_PROMPT_LIMIT:
+        raise LLMError(
+            f"The prompt is too long for the {label} ({len(prompt)} characters; this platform takes "
+            f"up to {_ARGV_PROMPT_LIMIT}). Use a CLI that reads the prompt on stdin, or a shorter request.")
+    return "\n" + prompt if prompt.startswith("-") else prompt
+
+
+def _feed_stdin(stream, text: str) -> threading.Thread:
+    """Write the prompt from a thread and close stdin. Writing it on the caller's thread can
+    deadlock: a child that fills its stdout pipe before reading all of stdin blocks both ends."""
+    def run() -> None:
+        try:
+            stream.write(text)
+        except (OSError, ValueError):  # the CLI exited before reading; its exit status says why
+            pass
+        finally:
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+
+    feeder = threading.Thread(target=run, name="cli-stdin", daemon=True)
+    feeder.start()
+    return feeder
+
+
 def _cli_prompt(system: str, user: str) -> str:
     """Fold system + user into one message turn for a CLI agent. Passing the system
     prompt as a separate flag makes interactive CLIs ask for confirmation instead of
@@ -629,7 +686,7 @@ class LLMClient:
             cmd = [binary, "-p", "--trust", "--output-format", "stream-json" if stream else "text"]
             if self.model:
                 cmd += ["--model", self.model]
-            return cmd + [prompt], ""
+            return cmd + [_argv_prompt(CLI_BINARIES[name][1], prompt)], ""
         if name == "gemini_cli":
             cmd = [binary, "-p", "Complete the task given on stdin.", "--approval-mode", "plan", "--skip-trust",
                    "--output-format", "stream-json" if stream else "json"]
@@ -648,7 +705,7 @@ class LLMClient:
             cmd = list(text_cmds[name])
             if self.model and name in ("opencode_cli", "qwen_cli", "copilot_cli"):
                 cmd += ["--model", self.model]
-            return cmd + [prompt], ""
+            return cmd + [_argv_prompt(CLI_BINARIES[name][1], prompt)], ""
         raise LLMError(f"Unknown CLI provider '{name}'.")
 
     def _cli_error(self, name: str, detail: str) -> LLMError:
@@ -666,7 +723,7 @@ class LLMClient:
             cmd, stdin_text = self._cli_invocation(name, system, user, stream=False, out_file=out_path)
             try:
                 proc = subprocess.run(cmd, input=stdin_text, capture_output=True, text=True,
-                                      encoding="utf-8", timeout=self.timeout)
+                                      encoding="utf-8", timeout=self.timeout, env=_cli_env(name))
             except subprocess.TimeoutExpired as e:
                 raise TimeoutError(f"The {label} did not answer within {self.timeout:.0f}s") from e
             except OSError as e:
@@ -701,7 +758,7 @@ class LLMClient:
         err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file,
-                                    text=True, encoding="utf-8")
+                                    text=True, encoding="utf-8", env=_cli_env(name))
         except OSError as e:
             err_file.close()
             raise LLMError(f"Failed to invoke the {label}: {e}") from e
@@ -714,18 +771,10 @@ class LLMClient:
         timer = threading.Timer(self.timeout, expire)
         timer.daemon = True
         timer.start()
+        feeder = _feed_stdin(proc.stdin, stdin_text)
         streamed = False
         try:
-            assert proc.stdin and proc.stdout
-            try:
-                proc.stdin.write(stdin_text)
-            except OSError:  # the CLI exited before reading; its exit status says why
-                pass
-            finally:
-                try:
-                    proc.stdin.close()
-                except OSError:
-                    pass
+            assert proc.stdout
             for line in proc.stdout:
                 line = line.strip()
                 if not line:
@@ -744,6 +793,7 @@ class LLMClient:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
+            feeder.join(timeout=5)
             err_file.seek(0)
             stderr = err_file.read().strip()
             err_file.close()
@@ -925,48 +975,74 @@ class LLMClient:
         return cmd, prompt
 
     def _stream_claude_cli(self, system: str, user: str) -> Iterator[str]:
-        """Stream text deltas from `claude -p --output-format stream-json --include-partial-messages`."""
+        """Stream text deltas from `claude -p --output-format stream-json --include-partial-messages`.
+        Same process handling as _stream_cli: a timeout kills the process, stderr goes to a
+        temp file (a full stderr pipe would stall the child), and cleanup always runs."""
+        label = "Claude Code CLI"
         cmd, prompt = self._claude_cli_call(system, user, stream=True)
+        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
         try:
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    text=True, encoding="utf-8")
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file,
+                                    text=True, encoding="utf-8", env=_cli_env("claude"))
         except OSError as e:
-            raise LLMError(f"Failed to invoke the Claude Code CLI: {e}") from e
-        assert proc.stdin and proc.stdout
-        proc.stdin.write(prompt)
-        proc.stdin.close()
+            err_file.close()
+            raise LLMError(f"Failed to invoke the {label}: {e}") from e
+        timed_out = threading.Event()
+
+        def expire() -> None:
+            timed_out.set()
+            proc.kill()
+
+        timer = threading.Timer(self.timeout, expire)
+        timer.daemon = True
+        timer.start()
+        feeder = _feed_stdin(proc.stdin, prompt)
         streamed = False
-        for line in proc.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                evt = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            kind = evt.get("type")
-            if kind == "stream_event":
-                inner = evt.get("event") or {}
-                delta = inner.get("delta") or {}
-                if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
-                    text = delta.get("text") or ""
-                    if text:
-                        streamed = True
-                        yield text
-            elif kind == "result":
-                usage = evt.get("usage") or {}
-                self.last_usage = {
-                    "input": int(usage.get("input_tokens", 0)) + int(usage.get("cache_read_input_tokens", 0))
-                    + int(usage.get("cache_creation_input_tokens", 0)),
-                    "output": int(usage.get("output_tokens", 0)),
-                }
-                if evt.get("is_error"):
-                    raise LLMError(f"Claude Code CLI error: {evt.get('result') or 'unknown'}")
-                if not streamed and evt.get("result"):  # older CLIs without partial messages
-                    yield evt["result"]
-        if proc.wait() != 0 and not streamed:
-            err = (proc.stderr.read() if proc.stderr else "").strip()
-            raise LLMError(f"Claude Code CLI failed (exit {proc.returncode}): {err}")
+        rc = None
+        try:
+            assert proc.stdout
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    evt = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                kind = evt.get("type")
+                if kind == "stream_event":
+                    inner = evt.get("event") or {}
+                    delta = inner.get("delta") or {}
+                    if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                        text = delta.get("text") or ""
+                        if text:
+                            streamed = True
+                            yield text
+                elif kind == "result":
+                    usage = evt.get("usage") or {}
+                    self.last_usage = {
+                        "input": int(usage.get("input_tokens", 0)) + int(usage.get("cache_read_input_tokens", 0))
+                        + int(usage.get("cache_creation_input_tokens", 0)),
+                        "output": int(usage.get("output_tokens", 0)),
+                    }
+                    if evt.get("is_error"):
+                        raise LLMError(f"Claude Code CLI error: {evt.get('result') or 'unknown'}")
+                    if not streamed and evt.get("result"):  # older CLIs without partial messages
+                        yield evt["result"]
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            feeder.join(timeout=5)
+            err_file.seek(0)
+            stderr = err_file.read().strip()
+            err_file.close()
+        if timed_out.is_set():
+            raise TimeoutError(f"The {label} did not answer within {self.timeout:.0f}s")
+        if rc != 0 and not streamed:
+            raise LLMError(f"{label} failed (exit {rc}): {stderr}")
 
     def _complete_claude_cli(self, system: str, user: str) -> str:
         """Run the prompt through the Claude Code CLI in non-interactive print mode.
@@ -983,6 +1059,7 @@ class LLMClient:
                 text=True,
                 encoding="utf-8",
                 timeout=self.timeout,
+                env=_cli_env("claude"),
             )
         except subprocess.TimeoutExpired as e:
             raise TimeoutError(f"The Claude Code CLI did not answer within {self.timeout:.0f}s") from e
