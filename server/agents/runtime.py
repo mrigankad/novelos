@@ -209,12 +209,7 @@ def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: 
     return run
 
 
-def run_task(project_id: str, agent_id: str, task: str, chapter: Optional[int] = None, instruction: str = "", *,
-             thread_id: Optional[str] = None, hops: int = 0, pipeline: Optional[list] = None) -> Run:
-    if task not in TASKS:
-        raise ValueError(f"Unknown task {task}")
-    payload = {"instruction": instruction, "thread_id": thread_id, "hops": hops, "pipeline": list(pipeline or [])}
-
+def _task_fn(project_id: str, agent_id: str, task: str, chapter: Optional[int], payload: dict) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         followups: list[Callable[[], None]] = []
         with session_scope() as s:
@@ -223,7 +218,32 @@ def run_task(project_id: str, agent_id: str, task: str, chapter: Optional[int] =
             f()
         return out
 
-    return _submit(project_id, task, fn, agent_id=agent_id, chapter=chapter, input=payload)
+    return fn
+
+
+def run_task(project_id: str, agent_id: str, task: str, chapter: Optional[int] = None, instruction: str = "", *,
+             thread_id: Optional[str] = None, hops: int = 0, pipeline: Optional[list] = None,
+             pipeline_index: int = 0, pipeline_total: int = 0) -> Run:
+    if task not in TASKS:
+        raise ValueError(f"Unknown task {task}")
+    payload = {"instruction": instruction, "thread_id": thread_id, "hops": hops, "pipeline": list(pipeline or []),
+               "pipeline_index": pipeline_index, "pipeline_total": pipeline_total}
+    return _submit(project_id, task, _task_fn(project_id, agent_id, task, chapter, payload),
+                   agent_id=agent_id, chapter=chapter, input=payload)
+
+
+def _rebuild(run: Run) -> Callable[[str], dict]:
+    """Rebuild a task run's function from its row: used by retry and by the boot resume."""
+    return _task_fn(run.project_id, run.agent_id, run.task, run.chapter, dict(run.input or {}))
+
+
+def _rebuildable(run: Run) -> bool:
+    inp = run.input or {}
+    return bool(run.agent_id) and run.task in TASKS and "instruction" in inp and "hops" in inp
+
+
+for _task in TASKS:
+    jobs.register(_task, _rebuild, _rebuildable)
 
 
 STREAM_EVERY_S = 0.12  # at most ~8 deltas a second per message
@@ -272,6 +292,54 @@ def _replan(s: Session, run_id: str, agent: Agent, items: list[dict], done: int,
     reply = _complete(s, run_id, agent, outline.REPLAN_SYSTEM,
                       outline.replan_prompt(items, done, target, last))
     return outline.replan_remaining(items, done, reply, target)
+
+
+def _saved(s: Session, run_id: str, key: str):
+    """One part of the run's checkpoint (None when absent)."""
+    run = s.get(Run, run_id)
+    return (run.checkpoint or {}).get(key) if run is not None else None
+
+
+def _checkpoint(s: Session, run_id: str, key: str, value) -> None:
+    run = s.get(Run, run_id)
+    if run is not None:
+        run.checkpoint = {**(run.checkpoint or {}), key: value}
+        s.add(run)
+        s.commit()
+
+
+def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent, model: str, pool: list,
+                  rerank_log: list, facts: list[str]) -> None:
+    """The draft version, its alternates, the chapter text, the canon facts and the checkpoint
+    that marks the draft finished: one transaction, so a restart never writes any of them twice."""
+    draft_v = ChapterVersion(chapter_id=ch.id, kind="draft", text=prose, word_count=len(prose.split()),
+                             produced_by=f"agent:{agent.id}", model=model)
+    s.add(draft_v)
+    for i, cands in enumerate(pool if rerank_log else []):  # losing candidates are kept as alternates
+        best = rerank_log[i]["best"] - 1
+        for k, text in enumerate(cands):
+            if k != best and text.strip():
+                s.add(ChapterVersion(chapter_id=ch.id, kind="candidate", text=text, word_count=len(text.split()),
+                                     produced_by=f"agent:{agent.id}", model=model,
+                                     note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}",
+                                     draft_id=draft_v.id))
+    ch.text = prose
+    ch.word_count = len(prose.split())
+    ch.status = "drafted"
+    ch.updated_at = now()
+    s.add(ch)
+    for f in facts:
+        mem.remember(s, ch.project_id, "fact", f, chapter=ch.number, source=f"chapter:{ch.number}",
+                     importance=0.6, commit=False)
+    run = s.get(Run, run_id)
+    if run is not None:
+        ck = dict(run.checkpoint or {})
+        draft_ck = dict(ck.get("draft") or {})
+        draft_ck["finished"] = {"version_id": draft_v.id, "facts": facts}
+        run.checkpoint = {**ck, "draft": draft_ck}
+        s.add(run)
+    s.commit()
+    events.publish(ch.project_id, "chapter.updated", {"number": ch.number})
 
 
 def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "",
@@ -338,6 +406,10 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         raise ValueError(f"Chapter {chapter} not found")
     me = f"agent:{agent.id}"
     out: dict = {}
+    if payload.get("pipeline_total"):
+        # Which step of the chain this run is: shown on the run, and kept if the run restarts.
+        _checkpoint(s, run_id, "pipeline", {"step": task, "index": int(payload.get("pipeline_index") or 0),
+                                            "total": int(payload.get("pipeline_total") or 0)})
 
     def say(body: str, **kw) -> Message | None:
         if not thread_id:
@@ -408,17 +480,21 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
 
     elif task == "draft":
         items = outline.budgeted_beats(ch.beats, ch.target_words) if ch else []
-        rerank_log: list = []
-        pool: list = []  # per beat: every candidate's prose, in order
-        if items:
+        # Progress saved by an earlier attempt of this run (a restart, or the run this one retries).
+        ds = (_saved(s, run_id, "draft") or {}) if items else {}
+        if ds.get("items"):
+            items = ds["items"]
+        i = int(ds.get("next", 0))
+        segments, raws = list(ds.get("segments", [])), list(ds.get("raws", []))
+        pool, rerank_log = list(ds.get("pool", [])), list(ds.get("rerank_log", []))
+        replans = list(ds.get("replans", []))
+        finished = ds.get("finished")
+        if items and finished is None:
             # Outline-controlled: per beat, N candidates (studio setting, default 2), reranked
             # against memory and entity states, then a cheap check on the chosen segments.
             pack = ctx.build(s, project_id, agent, task, chapter, instruction)
             n_cand = candidate_count(s, project_id)
             states = entity_states(s, project_id, chapter)
-            segments, raws = [], []
-            replans: list[dict] = []
-            i = 0
             while i < len(items):
                 item = items[i]
                 so_far = "\n\n".join(segments)
@@ -447,12 +523,15 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
                         say(f"Re-planned after beat {i}: " + "; ".join(changes) + ". "
                             f"{len(items) - i} beats remain, budgets fitted to the {ch.target_words}-word target.",
                             intent="note")
-            if replans:
-                out["replans"] = replans
+                # Saved after every beat: a restart resumes at beat i + 1 from these segments.
+                _checkpoint(s, run_id, "draft", {"items": items, "next": i, "segments": segments, "raws": raws,
+                                                 "pool": pool, "rerank_log": rerank_log, "replans": replans})
+        if items:
             raw = "\n".join(raws)
             prose = "\n\n".join(x for x in segments if x)
-            beat_report = outline.check_beats(items, segments)
-            out["beat_report"] = beat_report
+            out["beat_report"] = outline.check_beats(items, segments)
+            if replans:
+                out["replans"] = replans
             if rerank_log:
                 out["rerank"] = rerank_log
         else:
@@ -460,25 +539,17 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
             pack = ctx.build(s, project_id, agent, task, chapter, instruction, task_spec=spec)
             raw = _complete(s, run_id, agent, pack.system, pack.user)
             prose = _clean_prose(raw)
-        run = s.get(Run, run_id)
-        draft_v = _version(s, ch, "draft", prose, agent, run.model if run else "")
-        if rerank_log:  # losing candidates are kept as alternates, not discarded
-            for i, cands in enumerate(pool):
-                best = rerank_log[i]["best"] - 1
-                for k, text in enumerate(cands):
-                    if k != best and text.strip():
-                        _version(s, ch, "candidate", text, agent, run.model if run else "",
-                                 note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}",
-                                 draft_id=draft_v.id)
-        _set_text(s, ch, prose, status="drafted")
-        facts = mem.facts_from_scribe(raw)
-        if not facts and prose:
-            facts = _bullets(_complete(s, run_id, agent,
-                                       "You extract canon facts from fiction. Reply only with a bulleted list.",
-                                       "List up to 5 new, specific story facts established in this chapter, "
-                                       f"one per line starting with '- '.\n\n{prose[:12000]}"))[:5]
-        for f in facts:
-            mem.remember(s, project_id, "fact", f, chapter=chapter, source=f"chapter:{chapter}", importance=0.6)
+        if finished is None:
+            facts = mem.facts_from_scribe(raw)
+            if not facts and prose:
+                facts = _bullets(_complete(s, run_id, agent,
+                                           "You extract canon facts from fiction. Reply only with a bulleted list.",
+                                           "List up to 5 new, specific story facts established in this chapter, "
+                                           f"one per line starting with '- '.\n\n{prose[:12000]}"))[:5]
+            run = s.get(Run, run_id)
+            _commit_draft(s, run_id, ch, prose, agent, run.model if run else "", pool, rerank_log, facts)
+        else:
+            facts = list(finished.get("facts") or [])  # an earlier attempt already committed the draft
         say(f"Drafted chapter {chapter}: {len(prose.split())} words. Logged {len(facts)} new facts.", intent="result")
         out.update({"words": len(prose.split()), "facts": facts})
 
@@ -571,7 +642,9 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
             say(f"{task.capitalize()} is done. Over to {nxt.name} to {nxt_task}.", intent="handoff",
                 recipients=[nxt.id])
             pid, nid, tid, rest = project_id, nxt.id, thread_id, remaining[1:]
-            followups.append(lambda: run_task(pid, nid, nxt_task, chapter, "", thread_id=tid, pipeline=rest))
+            idx, total = int(payload.get("pipeline_index") or 0) + 1, int(payload.get("pipeline_total") or 0)
+            followups.append(lambda: run_task(pid, nid, nxt_task, chapter, "", thread_id=tid, pipeline=rest,
+                                              pipeline_index=idx, pipeline_total=total))
     return out
 
 
@@ -685,4 +758,5 @@ def start_pipeline(session: Session, project_id: str, chapter: int, steps: Optio
         raise ValueError(f"No enabled agent for {steps[0]}")
     t = chapter_thread(session, project_id, chapter)
     post(session, project_id, t.id, "system", f"Pipeline started: {' → '.join(steps)}.", intent="note")
-    return run_task(project_id, first.id, steps[0], chapter, "", thread_id=t.id, pipeline=steps[1:])
+    return run_task(project_id, first.id, steps[0], chapter, "", thread_id=t.id, pipeline=steps[1:],
+                    pipeline_index=1, pipeline_total=len(steps))

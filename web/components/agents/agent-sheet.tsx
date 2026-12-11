@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Plus, Square, Trash2, X } from "lucide-react";
+import { Plus, RotateCw, Square, Trash2, X } from "lucide-react";
 import { createElement, useMemo, useState, type ReactNode } from "react";
 import { BrandIcon } from "@/components/brand-icon";
 import { Sheet } from "@/components/settings/sheet";
@@ -153,6 +153,7 @@ function ModelPicker({ agent, draft, set }: { agent?: Agent; draft: Draft; set: 
 
 function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const runs = useQuery({
     queryKey: agentKeys.agentRuns(projectId, agentId),
     queryFn: () => agentsApi.agentRuns(projectId, agentId, 5),
@@ -160,6 +161,11 @@ function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string
   const stop = useMutation({
     mutationFn: (rid: string) => agentsApi.cancel(projectId, rid),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["p", projectId, "run"] }),
+  });
+  const retry = useMutation({
+    mutationFn: (rid: string) => agentsApi.retry(projectId, rid),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["p", projectId, "run"] }),
+    onError: (e: Error) => toast(e.message, "error"),
   });
   if (runs.isLoading) return <Skeleton className="h-24" />;
   if (!runs.data?.length) return <p className="text-[13px] text-body">No runs yet.</p>;
@@ -171,16 +177,23 @@ function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string
             <p className="text-[13px] font-semibold text-ink">
               {TASK_LABEL[r.task] ?? r.task}{r.chapter != null && <span className="font-normal text-body"> · Ch {r.chapter}</span>}
             </p>
-            <p className="truncate text-[12px] text-muted" title={r.error || undefined}>
+            <p className="truncate text-[12px] text-muted">
               {[r.model || r.provider, `${r.tokens_in.toLocaleString()} in · ${r.tokens_out.toLocaleString()} out`, duration(r)]
                 .filter(Boolean).join(" · ")}
             </p>
+            {r.status === "failed" && r.error && <p className="text-[12px] text-fail">{r.error}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {(r.status === "running" || r.status === "queued") && (
               <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" disabled={stop.isPending}
                 onClick={() => stop.mutate(r.id)}>
                 <Square className="h-3 w-3" strokeWidth={1.75} /> Stop
+              </Button>
+            )}
+            {r.retryable && (
+              <Button size="sm" variant="secondary" className="h-6 px-2 text-[12px]" disabled={retry.isPending}
+                onClick={() => retry.mutate(r.id)}>
+                <RotateCw className="h-3 w-3" strokeWidth={1.75} /> Retry
               </Button>
             )}
             <Badge tone={RUN_TONE[r.status]}>{r.status}</Badge>

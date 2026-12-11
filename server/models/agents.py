@@ -105,6 +105,9 @@ class Run(SQLModel, table=True):
     status: str = "queued"  # queued | running | done | failed | cancelled
     input: dict = json_field()
     output: dict = json_field()
+    # Progress saved mid-job (beats drafted, chapters written). Survives a restart.
+    checkpoint: dict = json_field()
+    resume_count: int = 0  # times the boot recovery re-queued this run
     error: str = ""
     provider: str = ""
     model: str = ""

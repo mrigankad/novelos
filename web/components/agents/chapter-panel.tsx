@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { AlertTriangle, CheckCircle2, Circle, Loader2, Play, Square, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, Loader2, Play, RotateCw, Square, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/page";
@@ -49,6 +49,11 @@ export default function ChapterAgentPanel({ projectId, chapter }: { projectId: s
   const stop = useMutation({
     mutationFn: (rid: string) => agentsApi.cancel(projectId, rid),
     onSuccess: (r) => { refresh(); toast(r.status === "cancelled" ? "Stopped" : "Stopping…"); },
+    onError: (e: Error) => toast(e.message, "error"),
+  });
+  const retry = useMutation({
+    mutationFn: (rid: string) => agentsApi.retry(projectId, rid),
+    onSuccess: () => { refresh(); toast("Retrying"); },
     onError: (e: Error) => toast(e.message, "error"),
   });
   const act = useMutation({
@@ -99,6 +104,12 @@ export default function ChapterAgentPanel({ projectId, chapter }: { projectId: s
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" disabled={stop.isPending}
                       aria-label={`Stop ${STAGE_LABEL[st.task]}`} onClick={() => stop.mutate(st.run_id!)}>
                       <Square className="h-3 w-3" strokeWidth={1.75} /> Stop
+                    </Button>
+                  )}
+                  {st.retryable && st.run_id && (
+                    <Button size="sm" variant="secondary" className="h-6 px-2 text-[12px]" disabled={retry.isPending}
+                      aria-label={`Retry ${STAGE_LABEL[st.task]}`} onClick={() => retry.mutate(st.run_id!)}>
+                      <RotateCw className="h-3 w-3" strokeWidth={1.75} /> Retry
                     </Button>
                   )}
                   <StageIcon status={st.status} />
