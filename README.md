@@ -46,6 +46,57 @@ Optional:
 
 Data lives in `./data` (SQLite, WAL). Set `NOVEL_OS_DATABASE_URL=postgresql+psycopg://…` for Postgres.
 
+## Providers
+
+Every model is chosen in Settings > Connections. Provider ids below are what `NOVEL_OS_LLM_PROVIDER` and the catalogue use. "Test" on a connection sends one tiny completion and reports ok or the error text.
+
+**CLI logins** (no API key: the CLI's own sign-in is used; offered only when the binary is on PATH)
+
+| Id | Auth | Notes |
+|---|---|---|
+| `claude_cli` | `claude login` | Claude Code print mode, streams. |
+| `codex_cli` | `codex login` | `codex exec`, read-only sandbox, streams JSONL. |
+| `cursor_cli` | `cursor-agent login` | `cursor-agent -p`, streams stream-json. Flags written from the docs, not yet run here. |
+| `gemini_cli` | Gemini CLI sign-in | `gemini -p`, plan approval mode, streams. |
+| `copilot_cli` | `copilot` `/login` | `copilot -p`, one answer per call. |
+| `opencode_cli` | `opencode auth login` | `opencode run`, one answer per call. |
+| `qwen_cli` | `qwen` sign-in | `qwen -p`, one answer per call. |
+| `kimi_cli` | `kimi` login | `kimi --print -p`, one answer per call. Flags unverified. |
+| `amp_cli` | `amp login` | `amp -x`, one answer per call. |
+
+**Model makers and clouds**
+
+| Id | Auth | Notes |
+|---|---|---|
+| `anthropic` | API key | Claude, native SDK, streams. |
+| `openai` | API key | Native OpenAI SDK, streams. |
+| `gemini` | API key | Google AI Studio via google-genai. |
+| `vertex` | ADC (`gcloud auth application-default login`) | Gemini on Vertex AI. Project from the connection URL field or `GOOGLE_CLOUD_PROJECT`, location `GOOGLE_CLOUD_LOCATION` (default us-central1). |
+| `azure` | API key + endpoint + deployment | Azure OpenAI deployments. |
+| `azure_foundry` | API key, or Entra ID via azure-identity | Azure AI Foundry models endpoint: Llama, Mistral, DeepSeek, Phi, Grok. |
+| `bedrock` | AWS credential chain (env, profile, SSO) | Converse / ConverseStream through boto3 for any model. Region from the URL field or `AWS_REGION`; profile from `NOVEL_OS_AWS_PROFILE` or `AWS_PROFILE`. |
+| `xai` | API key | Grok, OpenAI-compatible. |
+| `mistral`, `deepseek`, `kimi`, `cohere`, `qwen`, `zhipu`, `perplexity`, `minimax`, `ai21`, `writer`, `reka`, `upstage`, `inception`, `sarvam`, `krutrim`, `stepfun`, `lingyi`, `qianfan`, `volcengine`, `hunyuan` | API key | OpenAI-compatible endpoints from each vendor. `volcengine` takes an Ark endpoint id as the model. |
+| `watsonx`, `oci`, `sap_ai_core` | not available | Not implemented. Their auth (IAM / OCI request signing / SAP service keys) needs its own client. |
+
+**Inference hosts** (OpenAI-compatible, API key)
+
+| Id | Notes |
+|---|---|
+| `openrouter`, `groq`, `together`, `fireworks`, `nvidia`, `cerebras`, `sambanova`, `huggingface`, `github_models` | Hosted open and proprietary models. `github_models` takes a GitHub token. |
+| `deepinfra`, `novita`, `hyperbolic`, `nebius`, `baseten`, `featherless`, `chutes`, `inference_net`, `lambda`, `scaleway`, `ovhcloud`, `digitalocean`, `siliconflow`, `friendli`, `venice` | Other serverless inference. |
+| `cloudflare` | Workers AI. Put your account id in the URL field (`.../accounts/ACCOUNT_ID/ai/v1`). |
+
+**Gateways and routers**: `vercel_gateway`, `requesty`, `portkey`, `helicone`, `opper`, `inworld`, `litellm` (your proxy, default `localhost:4000`), `cloudflare_gateway` (set the gateway URL). Each takes its own key.
+
+**Enterprise endpoints**: `databricks` (serving endpoints; put the workspace URL in the URL field, token as key) and `snowflake` (Cortex REST; put the account URL in the URL field, token as key).
+
+**Local runtimes** (no key needed, URL field): `ollama` (`OLLAMA_HOST` honoured), `lmstudio`, `vllm`, `llamacpp` (llama-server), `localai`, `jan`, `koboldcpp`, `textgen_webui`, `gpt4all`, `docker_model_runner`, and `openai_compatible` for anything else.
+
+**Image and audio** (not writing models): `runway`, `google_flow`, `higgsfield`, `elevenlabs`, `openai_tts`.
+
+Model lists come from each endpoint's `/models` where it exists. Base URLs and default models for the newer aliases are taken from each provider's public documentation as recalled and were not all re-checked against live docs; treat them as presets you can edit.
+
 ## Architecture
 
 - `server/`: FastAPI and SQLModel. One gateway for every model call (`server/llm.py`), a job runner for agent work, Server-Sent Events for live updates, and auto-mounted routers.
@@ -59,6 +110,8 @@ See [`docs/BUILD.md`](docs/BUILD.md) for the full contract.
 
 ```bash
 python -m pytest
+# Live smoke tests call the real CLIs (codex, gemini) and spend their quota: opt in.
+NOVEL_OS_LIVE=1 python -m pytest -m live
 cd web && npm run typecheck && npm run lint && npx next build
 ```
 

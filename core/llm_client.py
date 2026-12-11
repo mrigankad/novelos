@@ -1,23 +1,33 @@
 """
 Novel OS - Pluggable LLM Client
 
-Supports any LLM provider via these backend types:
+Supports every major provider through these backend types:
 
-  - claude_cli   Claude Code CLI (no API key uses your `claude` login / subscription)
-  - anthropic    Claude (anthropic SDK)
-  - openai       Native OpenAI (openai SDK)
-  - azure        Azure OpenAI (openai SDK, AzureOpenAI client)
-  - azure_foundry  Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok...):
-                   OpenAI-compatible; api-key header, or Entra ID via azure-identity
-  - gemini       Google Gemini (google-genai SDK)
-  - vertex       Gemini on Google Cloud Vertex AI (google-genai, vertexai=True; ADC sign-in)
-  - openai_compatible  ANY endpoint that speaks OpenAI's /v1/chat/completions:
-                       Kimi/Moonshot, Together, Groq, OpenRouter, DeepSeek,
-                       Mistral, Fireworks, Ollama, vLLM, LM Studio, etc.
+  CLI logins (no API key; the CLI's own sign-in; subprocess, prompt on stdin):
+  - claude_cli     Claude Code `claude -p`, streams
+  - codex_cli      OpenAI Codex `codex exec` (read-only sandbox), streams
+  - cursor_cli     Cursor `cursor-agent -p`, streams
+  - gemini_cli     Gemini CLI `gemini -p`, streams
+  - copilot_cli, opencode_cli, qwen_cli, kimi_cli, amp_cli   print/run modes, one answer each
 
-Convenience aliases (provider names that just preset openai_compatible's base_url):
-  kimi, moonshot, groq, together, openrouter, deepseek, mistral, fireworks,
-  ollama, lmstudio.
+  SDK and cloud backends:
+  - anthropic      Claude (anthropic SDK), streams
+  - openai         OpenAI (openai SDK), streams
+  - azure          Azure OpenAI deployments (AzureOpenAI client)
+  - azure_foundry  Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok):
+                   api-key header, or Entra ID via azure-identity
+  - bedrock        AWS Bedrock Converse / ConverseStream via boto3, any model
+  - vertex         Gemini on Google Cloud Vertex AI (google-genai, vertexai=True, ADC)
+  - gemini         Google Gemini (google-genai SDK)
+
+  openai_compatible  ANY endpoint that speaks OpenAI's /v1/chat/completions. Every
+                     alias in OPENAI_COMPAT_ALIASES is a preset of this (hosted
+                     inference, gateways, enterprise endpoints, local runtimes such
+                     as vLLM, llama.cpp, Ollama and LM Studio).
+
+Convenience aliases are listed in OPENAI_COMPAT_ALIASES (e.g. groq, openrouter,
+deepseek, cerebras, cloudflare, vllm). Provider ids match the catalogue in
+server/routers/settings.py.
 
 Configure via environment (or .env in project root):
 
@@ -612,7 +622,7 @@ class LLMClient:
                 cmd += ["--model", self.model]
             return cmd + [prompt], ""
         if name == "gemini_cli":
-            cmd = [binary, "-p", "Complete the task given on stdin.", "--approval-mode", "plan",
+            cmd = [binary, "-p", "Complete the task given on stdin.", "--approval-mode", "plan", "--skip-trust",
                    "--output-format", "stream-json" if stream else "json"]
             if self.model:
                 cmd += ["--model", self.model]
