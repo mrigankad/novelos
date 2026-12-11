@@ -25,6 +25,7 @@ from ..services.continuity import continuity_findings
 from . import context as ctx
 from . import memory as mem
 from . import outline
+from . import judge
 from . import rerank
 
 TASKS = ("plan", "draft", "revise", "edit", "check", "voice", "chat")
@@ -498,6 +499,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
             say(f"Applied my {task} to chapter {chapter}." + (f" {summary}" if summary else ""), intent="result")
             out = {"version_id": v.id, "applied": True}
         else:
+            verdict = judge.pairwise(lambda sy, us: _complete(s, run_id, agent, sy, us), ch.text, revised, v.id)
+            judge.record_proposal(s, project_id, chapter, v.id, agent.id, verdict)
             say(f"Proposed {task} for chapter {chapter} ({len(revised.split())} words)."
                 + (f"\n\n{summary}" if summary else ""), intent="proposal",
                 actions=[{"label": "Accept", "action": "accept", "version_id": v.id},
@@ -642,11 +645,13 @@ def execute_action(session: Session, project_id: str, msg: Message, action: str)
         if not v or not ch:
             raise ValueError("Version not found")
         _set_text(session, ch, v.text, status="revising")
+        judge.record_decision(session, v.id, "accept")
         from . import reflect  # local: reflect imports this module
 
         reflect.schedule(project_id, ch.number)
         note = "Accepted. The chapter text now uses this revision. The cast is reflecting on it."
     elif action == "reject":
+        judge.record_decision(session, spec.get("version_id"), "reject")
         note = "Rejected. The revision stays in version history."
     elif action == "intentional":
         for key in spec.get("keys") or []:
