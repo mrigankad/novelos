@@ -36,8 +36,10 @@ def test_identical_text_is_very_close():
 
 def test_too_little_text_says_why_instead_of_guessing():
     short = burrows_delta(prose(300, 5), prose(50, 6))
-    assert short["delta"] is None and "200 words" in short["reason"]
-    thin = burrows_delta(prose(900, 7), prose(400, 8))
+    assert short["delta"] is None and "1,000 words" in short["reason"]
+    short_chapter = burrows_delta(prose(4000, 9), prose(400, 10))
+    assert short_chapter["delta"] is None and "1,000 words" in short_chapter["reason"]
+    thin = burrows_delta(prose(900, 7), prose(1200, 8))
     assert thin["delta"] is None and "1,500 words" in thin["reason"]
 
 
@@ -66,3 +68,13 @@ def test_delta_endpoint(client, project):
     assert body["chapter"] == 1 and body["delta"] is not None and body["label"]
     assert client.get(f"/api/projects/{pid}/voice/delta", params={"chapter": 2}).status_code == 400
     assert client.get(f"/api/projects/{pid}/voice/delta", params={"chapter": 99}).status_code == 404
+
+
+def test_the_chapter_length_and_a_confidence_label_come_back_with_the_score():
+    ref = prose(4000, 11)
+    short = burrows_delta(ref, prose(1200, 12))
+    assert short["words"] == 1200 and short["confidence"] == "low"
+    long = burrows_delta(ref, prose(2200, 13))
+    assert long["words"] == 2200 and long["confidence"] == "ok"
+    unscored = burrows_delta(ref, prose(300, 14))
+    assert unscored["delta"] is None and unscored["confidence"] is None

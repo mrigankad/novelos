@@ -41,6 +41,12 @@ export function DeltaReadout({ delta }: { delta?: VoiceDelta }) {
       <div className="min-w-0">
         <p className="label">Burrows&apos; Delta</p>
         <p className="mt-1 text-[13px] text-body">{delta.delta != null ? delta.label : delta.reason}</p>
+        {delta.delta != null && (
+          <p className="mt-1 text-[12px] text-body tabular-nums">
+            Scored on {delta.words.toLocaleString("en-US")} words
+            {delta.confidence === "low" && <span className="font-semibold text-ink"> · low confidence</span>}
+          </p>
+        )}
       </div>
       {delta.delta != null && (
         <p className="font-display text-[28px] font-bold leading-none tabular-nums text-ink" aria-label={`Burrows Delta ${delta.delta.toFixed(2)}`}>
