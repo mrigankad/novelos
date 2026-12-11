@@ -100,6 +100,29 @@ def cookie_secure(request_scheme: str) -> bool:
     return request_scheme == "https"
 
 
+BIND_HOST_ENV = "NOVEL_OS_BIND_HOST"
+PUBLISH_ENV = "NOVEL_OS_PUBLISH_ADDRESS"
+
+
+def check_bind() -> None:
+    """Refuse to serve on a non-loopback address unless NOVEL_OS_PASSWORD is set.
+
+    The address that matters is the one reachable from outside. Inside a container the
+    server binds 0.0.0.0, but the runtime publishes the port on a host address that
+    compose passes in NOVEL_OS_PUBLISH_ADDRESS; when that is set it decides. Otherwise
+    NOVEL_OS_BIND_HOST (the address the server was started on, 127.0.0.1 by default)
+    decides. Raises RuntimeError, which stops startup."""
+    if password():
+        return
+    published = os.environ.get(PUBLISH_ENV, "").strip()
+    address = published or os.environ.get(BIND_HOST_ENV, "").strip() or "127.0.0.1"
+    if _is_loopback(address):
+        return
+    raise RuntimeError(
+        f"Refusing to serve on {address} without NOVEL_OS_PASSWORD. Set a password, or bind to "
+        "127.0.0.1 (the default).")
+
+
 def check_password(given: str) -> bool:
     pw = password()
     return bool(pw) and hmac.compare_digest(given.encode(), pw.encode())

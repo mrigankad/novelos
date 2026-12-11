@@ -63,6 +63,7 @@ VOLUME ["/app/data"]
 # ---------------------------------------------------------------- api
 FROM py AS api
 EXPOSE 8000
+ENV NOVEL_OS_BIND_HOST=0.0.0.0
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=4).status==200 else 1)"
 CMD ["python", "-m", "uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -83,7 +84,7 @@ CMD ["node", "server.js"]
 FROM py AS all
 COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=web-build /out/ /app/web/
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NOVEL_OS_API_HOST=0.0.0.0 NOVEL_OS_WEB_HOST=0.0.0.0
 EXPOSE 3000 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD python -c "import urllib.request,sys; [urllib.request.urlopen(u,timeout=4) for u in ('http://127.0.0.1:8000/api/health','http://127.0.0.1:3000/')]"

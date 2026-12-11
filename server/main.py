@@ -38,6 +38,7 @@ class _GZipExceptStreams(GZipMiddleware):
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    auth.check_bind()  # no non-loopback serving without NOVEL_OS_PASSWORD
     init_db()
     recover_interrupted()
     events.bind_loop(asyncio.get_running_loop())
