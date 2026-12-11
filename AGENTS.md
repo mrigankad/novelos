@@ -68,8 +68,10 @@ progress). Chat replies stream token by token via `llm.complete_streaming` into 
 
 Cancel is cooperative: `jobs.cancel(run_id)` marks queued runs cancelled immediately and flags
 running ones; the streaming callback checks the flag and stops, keeping the text written so far
-marked as stopped. Runs interrupted by a server restart are recovered on startup
-(`server/recovery.py`).
+marked as stopped. Runs interrupted by a server restart are recovered on startup (`server/recovery.py`). Draft and
+import runs save a checkpoint (`Run.checkpoint`) as they go and resume from it on boot, at most
+twice (`jobs.RESUMABLE`, `jobs.MAX_RESUMES`). Other interrupted runs are marked failed, and
+a failed run can be re-submitted with `POST /runs/{id}/retry`.
 
 ## Models, per book and per agent
 

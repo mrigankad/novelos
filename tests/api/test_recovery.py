@@ -13,7 +13,7 @@ def test_interrupted_work_is_marked_failed_and_retryable(client, project):
         s.add(ResearchTask(project_id=pid, question="Grafting knives?", status="browsing"))
         s.commit()
 
-    assert recover_interrupted() == {"runs": 1, "research": 1}
+    assert recover_interrupted() == {"runs": 1, "research": 1, "resumed": 0}
 
     runs = client.get(f"/api/projects/{pid}/runs").json()
     assert {r["status"] for r in runs} == {"failed", "done"}
