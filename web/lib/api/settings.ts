@@ -39,6 +39,8 @@ export interface DetectedOffer {
 export interface ConnectionList {
   connections: Connection[];
   detected: DetectedOffer[];
+  /** The environment already names a writing model, so first run needs no picker. */
+  env_model?: boolean;
 }
 
 export interface ConnectionInput {

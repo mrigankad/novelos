@@ -45,6 +45,7 @@ export function useModelSetupNeeded(): boolean {
   const conns = useQuery({ queryKey: settingsKeys.connections, queryFn: settingsApi.connections });
   const providers = useQuery({ queryKey: settingsKeys.providers, queryFn: settingsApi.providers, staleTime: Infinity });
   if (!conns.data || !providers.data) return false;
+  if (conns.data.env_model) return false;
   return needsModelSetup(conns.data.connections, providers.data);
 }
 

@@ -401,7 +401,21 @@ def _get(session: Session, cid: str) -> Connection:
 def list_connections(session: Session = Depends(get_session)) -> dict:
     offers = ensure_detected(session)
     rows = session.exec(select(Connection).order_by(Connection.created_at)).all()
-    return {"connections": [out(c) for c in rows], "detected": offers}
+    return {"connections": [out(c) for c in rows], "detected": offers, "env_model": _env_model()}
+
+
+def _env_model() -> bool:
+    """True when the environment already names a writing model (fake, an explicit provider or a
+    key), so the first-run picker is not needed. The bare Claude CLI fallback does not count:
+    the picker offers it."""
+    from core.llm_client import LLMClient
+    from core.llm_fake import forced
+    if forced():
+        return True
+    try:
+        return LLMClient._resolve_provider() != "claude_cli"
+    except Exception:
+        return False
 
 
 @router.post("/connections", status_code=201)
