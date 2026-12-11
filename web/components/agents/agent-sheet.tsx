@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Badge, Skeleton } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -315,8 +316,8 @@ function AgentSheetBody({ projectId, agent, cast, chapters, open, onClose }: She
             <Label>Temperature</Label>
             <span className="text-[12px] font-semibold tabular-nums text-ink">{draft.temperature.toFixed(2)}</span>
           </div>
-          <input type="range" min={0} max={1.5} step={0.05} value={draft.temperature} aria-label="Temperature"
-            onChange={(e) => set({ temperature: Number(e.target.value) })} className="w-full accent-ink" />
+          <Slider min={0} max={1.5} step={0.05} value={draft.temperature} label="Temperature"
+            valueText={draft.temperature.toFixed(2)} onChange={(v) => set({ temperature: v })} />
           <div className="flex justify-between text-[11px] text-muted"><span>Precise</span><span>Adventurous</span></div>
         </div>
 

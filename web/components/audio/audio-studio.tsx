@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download, Plug } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { buttonClass } from "@/components/ui/button";
 import { EmptyState, Page, PageHeader, SectionLabel, Skeleton } from "@/components/ui/page";
 import { audioApi, audioKeys } from "@/lib/api/audio";
 import { AcxPanel } from "./acx-panel";
@@ -27,8 +27,8 @@ export function AudioStudio({ projectId }: { projectId: string }) {
         title="Audiobook"
         description="Cast voices, teach them your names, and render each chapter to MP3."
         actions={anyTrack ? (
-          <a href={audioApi.exportUrl(projectId)} download>
-            <Button variant="secondary"><Download className="h-4 w-4" strokeWidth={1.75} /> Download all</Button>
+          <a href={audioApi.exportUrl(projectId)} download className={buttonClass({ variant: "secondary" })}>
+            <Download className="h-4 w-4" strokeWidth={1.75} /> Download all
           </a>
         ) : undefined}
       />
@@ -40,8 +40,8 @@ export function AudioStudio({ projectId }: { projectId: string }) {
             title="Connect a voice service"
             body="Narration uses OpenAI (your existing OpenAI connection works) or ElevenLabs. Keys stay on this machine."
             action={(
-              <Link href="/settings/connections">
-                <Button><Plug className="h-4 w-4" strokeWidth={1.75} /> Open Connections</Button>
+              <Link href="/settings/connections" className={buttonClass()}>
+                <Plug className="h-4 w-4" strokeWidth={1.75} /> Open Connections
               </Link>
             )}
           />
