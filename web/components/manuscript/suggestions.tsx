@@ -8,12 +8,14 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { clsx } from "clsx";
 import { Check, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Badge } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import type { Chapter } from "@/lib/api/book";
 import { sk, suggestionsApi, type Suggestion, type SuggestTrigger } from "@/lib/api/suggestions";
+import { friendlyError } from "@/lib/errors";
 import { idleDelayMs } from "@/lib/suggest-timing";
 
 /* ---- ProseMirror highlights ---------------------------------------------------- */
@@ -134,6 +136,10 @@ export function SuggestionsPanel({
   const toast = useToast();
   const [focus, setFocus] = useState("");
   const [runId, setRunId] = useState<string | null>(null);
+  // An idle run that could not start (no provider, say) pauses the idle timer and shows its
+  // error once. Only a manual request or a change to quiet mode clears the pause.
+  const [idlePaused, setIdlePaused] = useState(false);
+  const [idleError, setIdleError] = useState<string | null>(null);
 
   const run = useQuery({
     queryKey: sk.run(id, runId ?? "none"),
@@ -149,9 +155,25 @@ export function SuggestionsPanel({
 
   const start = useMutation({
     mutationFn: async (trigger: SuggestTrigger) => { await beforeAction(); return suggestionsApi.start(id, n, focus.trim(), trigger); },
-    onSuccess: (r) => setRunId(r.run_id),
-    onError: (e) => toast(`Couldn't ask the Editor: ${String(e)}`, "error"),
+    onSuccess: (r, trigger) => {
+      setRunId(r.run_id);
+      if (trigger === "manual") { setIdlePaused(false); setIdleError(null); }
+    },
+    onError: (e, trigger) => {
+      if (trigger === "idle") { setIdlePaused(true); setIdleError(friendlyError(e)); return; }
+      toast(`Couldn't ask the Editor: ${friendlyError(e)}`, "error");
+    },
   });
+
+  // Changing quiet mode is a settings change: give idle runs another chance.
+  const seenQuiet = useRef(quiet);
+  useEffect(() => {
+    if (seenQuiet.current === quiet) return;
+    seenQuiet.current = quiet;
+    setIdlePaused(false);
+    setIdleError(null);
+  }, [quiet]);
+
 
   // Explicit request from the shortcut (the page bumps requestTick). The first render
   // only records the current tick, so mounting the panel never fires a request.
@@ -169,7 +191,7 @@ export function SuggestionsPanel({
   useEffect(() => {
     if (typedAt === seenTyped.current) return;
     seenTyped.current = typedAt;
-    if (inDrawer || running || start.isPending) return;
+    if (inDrawer || running || start.isPending || idlePaused) return;
     const t = setTimeout(() => start.mutate("idle"), idleDelayMs(quiet));
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restart the timer on edits only
@@ -179,7 +201,10 @@ export function SuggestionsPanel({
   const accept = useMutation({
     mutationFn: async (sid: string) => { await beforeAction(); return suggestionsApi.accept(id, n, sid); },
     onSuccess: done,
-    onError: (e) => { toast(String(e).includes("409") ? "That passage has changed since the Editor read it." : String(e), "error"); void refresh(); },
+    onError: (e) => {
+      toast(e instanceof ApiError && e.status === 409 ? "That passage has changed since the Editor read it." : friendlyError(e), "error");
+      void refresh();
+    },
   });
   const acceptAll = useMutation({
     mutationFn: async () => { await beforeAction(); return suggestionsApi.acceptAll(id, n); },
@@ -217,6 +242,11 @@ export function SuggestionsPanel({
           </div>
         )}
         {failed && <p className="text-[12px] text-fail">The Editor couldn&apos;t finish: {run.data?.error || "unknown error"}</p>}
+        {idleError && (
+          <p role="alert" className="text-[12px] text-fail">
+            The Editor couldn&apos;t start on its own: {idleError} Idle suggestions are paused. Use Suggest edits to try again.
+          </p>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -235,7 +265,7 @@ export function SuggestionsPanel({
         )}
         <ul>
           {items.map((s) => (
-            <li key={s.id} onMouseEnter={() => onActive(s.id)}
+            <li key={s.id} onMouseEnter={() => onActive(s.id)} onFocus={() => onActive(s.id)}
               className={clsx("border-b border-rule px-4 py-3 transition-colors", activeId === s.id && "bg-wash/60")}>
               <div className="mb-1.5 flex items-center gap-2">
                 <Badge tone="ai">{KIND_LABEL[s.kind] ?? s.kind}</Badge>

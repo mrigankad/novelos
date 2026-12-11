@@ -9,9 +9,11 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { QueryState } from "@/components/ui/query-state";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { EmptyState, Page, PageHeader, SectionLabel, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { agentKeys, agentsApi, MEMORY_KINDS, type Agent, type Memory, type MemoryKind } from "@/lib/api/agents";
+import { friendlyError } from "@/lib/errors";
 import { AgentGlyph } from "./agent-icon";
 
 const KIND_LABEL: Record<MemoryKind, string> = {
@@ -81,17 +83,15 @@ function MemoryRow({ m, agent, onPatch, onDelete }: {
         </p>
       </div>
       <div className="flex shrink-0 items-start gap-1">
-        <label className="flex items-center gap-2 pt-1 text-[11px] text-muted" title="Importance">
-          <input type="range" min={0} max={1} step={0.1} value={importance}
-            onChange={(e) => {
-              const v = Number(e.target.value);
+        <div className="flex w-20 items-center pt-2" title="Importance">
+          <Slider value={importance} min={0} max={1} step={0.1} label="Importance" valueText={`Importance ${importance.toFixed(1)}`}
+            onChange={(v) => {
               setImportance(v);
               if (timer.current) clearTimeout(timer.current);
               timer.current = setTimeout(() => saveImportance(v), 400);
             }}
-            onPointerUp={(e) => saveImportance(Number(e.currentTarget.value))}
-            className="w-20 accent-gall" aria-label="Importance" />
-        </label>
+            onCommit={saveImportance} />
+        </div>
         <Button size="sm" variant="ghost" aria-label={m.pinned ? "Unpin" : "Pin"} onClick={() => onPatch({ pinned: !m.pinned })}
           className={clsx("px-2", m.pinned && "text-gall")}>
           <Pin className="h-4 w-4" strokeWidth={1.75} fill={m.pinned ? "currentColor" : "none"} />
@@ -139,6 +139,7 @@ export default function MemoryScreen({ projectId }: { projectId: string }) {
   const remove = useMutation({
     mutationFn: (mid: string) => agentsApi.removeMemory(projectId, mid),
     onSuccess: () => { void invalidate(); toast("Forgotten"); },
+    onError: (e: Error) => toast(friendlyError(e), "error"),
   });
   const add = useMutation({
     mutationFn: () => agentsApi.addMemory(projectId, {

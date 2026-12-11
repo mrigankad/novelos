@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { JudgeAgreement, JudgeAgreementStat } from "@/components/voice/judge-agreement";
 import { voiceApi, type JudgeAgreement as Agreement } from "@/lib/api/voice";
+import { ApiError } from "@/lib/api";
 
 const base: Agreement = {
   proposals: 0, pending: 0, decided: 0, judged: 0, agreements: 0, agreement_rate: null,
@@ -40,4 +41,12 @@ test("loads the agreement endpoint for the project", async () => {
   render(<QueryClientProvider client={qc}><JudgeAgreement projectId="p1" /></QueryClientProvider>);
   expect(await screen.findByText("50%")).toBeInTheDocument();
   expect(spy).toHaveBeenCalledWith("p1");
+});
+
+test("a failed judge request says so instead of 'not enough decisions'", async () => {
+  vi.spyOn(voiceApi, "judgeAgreement").mockRejectedValue(new ApiError(500, "boom"));
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><JudgeAgreement projectId="p1" /></QueryClientProvider>);
+  expect(await screen.findByText(/Couldn't load judge agreement/)).toBeInTheDocument();
+  expect(screen.queryByText(/Not enough decisions yet/)).not.toBeInTheDocument();
 });
