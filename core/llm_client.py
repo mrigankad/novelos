@@ -41,6 +41,11 @@ import time
 from pathlib import Path
 from typing import Callable, Iterator, Optional, Tuple, TypeVar
 
+try:  # package import (server) or top-level import (orchestrator, tests)
+    from . import llm_fake
+except ImportError:  # pragma: no cover - core/ on sys.path as a bare module
+    import llm_fake  # type: ignore[no-redef]
+
 
 DEFAULT_MAX_TOKENS = 8192
 # Per-request timeout in seconds (NOVEL_OS_LLM_TIMEOUT overrides).
@@ -178,7 +183,9 @@ class LLMClient:
         api_key: Optional[str] = None,
         temperature: Optional[float] = None,
     ):
-        self.provider_name = (provider or self._resolve_provider()).lower()
+        # NOVEL_OS_LLM=fake routes every call to the deterministic stub (core/llm_fake.py).
+        self.provider_name = (llm_fake.FAKE_PROVIDER if llm_fake.forced()
+                              else (provider or self._resolve_provider())).lower()
         self.max_tokens = max_tokens or int(os.environ.get("NOVEL_OS_MAX_TOKENS", DEFAULT_MAX_TOKENS))
         self._explicit_base_url = base_url
         self._explicit_api_key = api_key
@@ -229,6 +236,9 @@ class LLMClient:
         name = self.provider_name
         env_model = os.environ.get("NOVEL_OS_MODEL")
 
+        if name == "fake":
+            # Deterministic stub: no client, no network, no key.
+            return None, model or llm_fake.FAKE_MODEL
         if name == "claude_cli":
             # No SDK/client to build; the backend is the `claude` CLI itself.
             # A model is optional if unset, the CLI uses its configured default.
@@ -370,6 +380,8 @@ class LLMClient:
         return with_retry(lambda: self._complete_once(system, user))
 
     def _complete_once(self, system: str, user: str) -> str:
+        if self.provider_name == "fake":
+            return llm_fake.reply(system, user)
         if self.provider_name == "claude_cli":
             return self._complete_claude_cli(system, user)
         if self.provider_name in ("anthropic", "bedrock"):
@@ -383,6 +395,9 @@ class LLMClient:
         """Yield text chunks as they arrive. Anthropic and every OpenAI-shaped backend
         stream natively; other backends yield the whole completion once."""
         limit = max_tokens or self.max_tokens
+        if self.provider_name == "fake":
+            yield from llm_fake.chunks(llm_fake.reply(system, user))
+            return
         if self.provider_name in ("anthropic", "bedrock"):
             with self._backend.messages.stream(
                 model=self.model, max_tokens=limit, system=system,
