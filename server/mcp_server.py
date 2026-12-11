@@ -22,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 from sqlmodel import Session, func, or_, select
 from starlette.responses import PlainTextResponse
 
+from . import auth
 from .db import engine, init_db
 from .models import Chapter, ChapterVersion, CodexEntry, Memory, PlotThread, Project
 from .models.base import now
@@ -48,19 +49,18 @@ def _words(text: str) -> int:
 
 
 TOKEN_ENV = "NOVEL_OS_MCP_TOKEN"
-_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 
 
 class HttpAccessGuard:
     """ASGI wrapper for --http. Every HTTP request needs the bearer token. Host must name
-    this machine (loopback, or the address the server was bound to) so DNS rebinding from
-    a browser cannot reach the server. An Origin header, if sent, must name the same."""
+    this machine (loopback, the address the server was bound to, or for a wildcard bind this
+    machine's own names and addresses; plus NOVEL_OS_ALLOWED_HOSTS) so DNS rebinding from a
+    browser cannot reach the server. An Origin header, if sent, must name one of the same."""
 
     def __init__(self, app: Any, token: str, bind_host: str):
         self.app = app
         self._token = token.encode("utf-8")
-        bound = (bind_host or "").strip("[]").lower()
-        self._hosts = _LOOPBACK_NAMES | ({bound} if bound not in ("", "0.0.0.0", "::") else set())
+        self._hosts = auth.allowed_hosts(bind_host)
 
     def _host_ok(self, value: str) -> bool:
         try:

@@ -66,3 +66,18 @@ NOVEL_OS_PASSWORD=choose-one NOVEL_OS_BIND=0.0.0.0 docker compose up
 ```
 
 Beta-reader links (`/read/...`) never need the password.
+
+Three variables control where the server listens and which names it answers to:
+
+| Variable | Where it is read | What it does |
+|---|---|---|
+| `NOVEL_OS_PUBLISH_ADDRESS` | API startup (`auth.check_bind`) | The host address the port is published on. Compose sets it from `NOVEL_OS_BIND`. When it is set, it decides whether the server may start without a password: a loopback address is fine, any other address needs `NOVEL_OS_PASSWORD`. |
+| `NOVEL_OS_BIND_HOST` | API startup, when `NOVEL_OS_PUBLISH_ADDRESS` is not set | The address the server itself was started on (`0.0.0.0` inside the image, `127.0.0.1` by default). Used by the same check. |
+| `NOVEL_OS_ALLOWED_HOSTS` | MCP HTTP mode (`python -m server.mcp_server --http`) | A comma-separated list of extra host names or addresses to accept in the `Host` and `Origin` headers, for example `studio.lan,192.168.1.20`. |
+
+For the MCP HTTP server, loopback names are always accepted, and so is the bind address when it is
+a concrete address. A wildcard bind (`0.0.0.0` or `::`) also accepts this machine's own host name
+and its interface addresses, so a client on the LAN that types the machine's name or IP gets in.
+A name that only resolves to the machine (for example a DNS rebinding target) is refused unless it
+is listed in `NOVEL_OS_ALLOWED_HOSTS`. The MCP server still requires `NOVEL_OS_MCP_TOKEN` on every
+request.
