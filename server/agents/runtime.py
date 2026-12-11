@@ -274,9 +274,10 @@ def _replan(s: Session, run_id: str, agent: Agent, items: list[dict], done: int,
     return outline.replan_remaining(items, done, reply, target)
 
 
-def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "") -> ChapterVersion:
+def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "",
+             draft_id: Optional[str] = None) -> ChapterVersion:
     v = ChapterVersion(chapter_id=ch.id, kind=kind, text=text, word_count=len(text.split()),
-                       produced_by=f"agent:{agent.id}", model=model, note=note)
+                       produced_by=f"agent:{agent.id}", model=model, note=note, draft_id=draft_id)
     s.add(v)
     s.commit()
     s.refresh(v)
@@ -467,7 +468,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
                 for k, text in enumerate(cands):
                     if k != best and text.strip():
                         _version(s, ch, "candidate", text, agent, run.model if run else "",
-                                 note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}")
+                                 note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}",
+                                 draft_id=draft_v.id)
         _set_text(s, ch, prose, status="drafted")
         facts = mem.facts_from_scribe(raw)
         if not facts and prose:

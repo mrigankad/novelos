@@ -61,6 +61,8 @@ class ChapterVersion(SQLModel, table=True):
     produced_by: str = "author"  # author | agent:<id>
     model: str = ""
     note: str = ""
+    # For kind "candidate": the draft version this alternate lost to.
+    draft_id: Optional[str] = Field(default=None, index=True)
     created_at: datetime = created_field()
 
 

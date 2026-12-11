@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from sqlalchemy import case
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
 
 from ..models import BookMetadata, Chapter, CoverDesign, Media, Release
@@ -178,7 +179,11 @@ def get_metadata(session: Session, project_id: str) -> BookMetadata:
     if not m:
         m = BookMetadata(project_id=project_id)
         session.add(m)
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError:  # a concurrent request created it first
+            session.rollback()
+            return session.exec(select(BookMetadata).where(BookMetadata.project_id == project_id)).one()
         session.refresh(m)
     return m
 

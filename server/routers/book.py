@@ -221,14 +221,17 @@ class SnapshotIn(BaseModel):
     kind: str = "snapshot"
 
 
-# Written by runtime._version for each losing candidate: "... alternate 2 of draft <id>".
+# Older candidates carry the link only in their note: "... alternate 2 of draft <id>".
 _DRAFT_REF = re.compile(r"of draft (\w+)\s*$")
 
 
 def _vout(v: ChapterVersion) -> VersionOut:
-    m = _DRAFT_REF.search(v.note or "") if v.kind == "candidate" else None
-    return VersionOut(**v.model_dump(exclude={"created_at"}), created_at=v.created_at.isoformat(),
-                      draft_id=m.group(1) if m else None)
+    draft_id = v.draft_id
+    if v.kind == "candidate" and not draft_id:
+        m = _DRAFT_REF.search(v.note or "")
+        draft_id = m.group(1) if m else None
+    return VersionOut(**v.model_dump(exclude={"created_at", "draft_id"}), created_at=v.created_at.isoformat(),
+                      draft_id=draft_id)
 
 
 @router.get(P + "/chapters/{n}/versions", response_model=list[VersionOut])

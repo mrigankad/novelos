@@ -91,3 +91,14 @@ def test_the_chapter_text_changes_on_the_chapter(client, project):
     with Session(engine()) as s:
         assert s.get(Chapter, cid).text == alt["text"]
         assert len(s.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == cid)).all()) == 5
+
+
+def test_draft_id_column_wins_over_note(client, project):
+    pid = project["id"]
+    cid, draft_id = seed(pid)
+    with Session(engine()) as s:
+        s.add(ChapterVersion(chapter_id=cid, kind="candidate", text="x y", word_count=2,
+                             note="renamed note with no reference", draft_id=draft_id))
+        s.commit()
+    alts = [v for v in versions(client, pid) if v["kind"] == "candidate"]
+    assert len(alts) == 3 and all(v["draft_id"] == draft_id for v in alts)
