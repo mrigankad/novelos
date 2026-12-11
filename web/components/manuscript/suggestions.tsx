@@ -7,13 +7,14 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { clsx } from "clsx";
 import { Check, Sparkles, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Badge } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import type { Chapter } from "@/lib/api/book";
-import { sk, suggestionsApi, type Suggestion } from "@/lib/api/suggestions";
+import { sk, suggestionsApi, type Suggestion, type SuggestTrigger } from "@/lib/api/suggestions";
+import { idleDelayMs } from "@/lib/suggest-timing";
 
 /* ---- ProseMirror highlights ---------------------------------------------------- */
 
@@ -109,9 +110,16 @@ export function useSuggestions(id: string, n: number) {
 
 export function SuggestionsPanel({
   id, n, items, activeId, onActive, beforeAction, onApplied, inDrawer = false,
+  quiet = true, typedAt = 0, requestTick = 0,
 }: {
   /** Rendered inside a drawer (below xl) rather than as the inline column. */
   inDrawer?: boolean;
+  /** Quiet mode: idle runs wait 8 s after the last keystroke (2 s when off). */
+  quiet?: boolean;
+  /** Time of the last edit to the prose; each change restarts the idle timer. */
+  typedAt?: number;
+  /** Bumped by the page's shortcut to request suggestions now. */
+  requestTick?: number;
   id: string;
   n: number;
   items: Suggestion[];
@@ -140,10 +148,32 @@ export function SuggestionsPanel({
   const refresh = () => qc.invalidateQueries({ queryKey: sk.list(id, n) });
 
   const start = useMutation({
-    mutationFn: async () => { await beforeAction(); return suggestionsApi.start(id, n, focus.trim()); },
+    mutationFn: async (trigger: SuggestTrigger) => { await beforeAction(); return suggestionsApi.start(id, n, focus.trim(), trigger); },
     onSuccess: (r) => setRunId(r.run_id),
     onError: (e) => toast(`Couldn't ask the Editor: ${String(e)}`, "error"),
   });
+
+  // Explicit request from the shortcut (the page bumps requestTick). The first render
+  // only records the current tick, so mounting the panel never fires a request.
+  const seenTick = useRef(requestTick);
+  useEffect(() => {
+    if (requestTick === seenTick.current) return;
+    seenTick.current = requestTick;
+    if (!inDrawer && !running && !start.isPending) start.mutate("manual");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request starts a run
+  }, [requestTick]);
+
+  // Idle timer: after an edit, wait the quiet-mode pause, then ask once. Mounting the
+  // panel (switching into Revise) does not count as an edit.
+  const seenTyped = useRef(typedAt);
+  useEffect(() => {
+    if (typedAt === seenTyped.current) return;
+    seenTyped.current = typedAt;
+    if (inDrawer || running || start.isPending) return;
+    const t = setTimeout(() => start.mutate("idle"), idleDelayMs(quiet));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restart the timer on edits only
+  }, [typedAt]);
 
   const done = (c: Chapter) => { onApplied(c); onActive(null); void refresh(); };
   const accept = useMutation({
@@ -176,8 +206,8 @@ export function SuggestionsPanel({
       <div className="space-y-3 border-b border-rule p-4">
         <p className="eyebrow">Editor suggestions</p>
         <Input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="Focus, e.g. tighten dialogue"
-          aria-label="Suggestion focus" onKeyDown={(e) => { if (e.key === "Enter" && !running) start.mutate(); }} />
-        <Button variant="ai" size="sm" className="w-full" disabled={running || start.isPending} onClick={() => start.mutate()}>
+          aria-label="Suggestion focus" onKeyDown={(e) => { if (e.key === "Enter" && !running) start.mutate("manual"); }} />
+        <Button variant="ai" size="sm" className="w-full" disabled={running || start.isPending} onClick={() => start.mutate("manual")}>
           <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} /> {running ? "Reading the chapter…" : "Suggest edits"}
         </Button>
         {running && (

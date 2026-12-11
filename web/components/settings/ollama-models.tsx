@@ -5,6 +5,7 @@ import { Check, Download, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
@@ -118,11 +119,11 @@ export function LocalModels({ conn }: { conn?: Connection }) {
       <div>
         <p className="label mb-2">Pull a model</p>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void pull(name); }}>
-          <Input list="ollama-library" value={name} onChange={(e) => setName(e.target.value)}
+          <Select aria-label="Suggested models" value={null} onChange={(v) => setName(String(v))} placeholder="Suggested"
+            disabled={!!pulling || !data?.reachable} className="w-44 shrink-0"
+            options={localLib.map((m) => ({ value: m.name, label: `${m.label} · ${m.size} · ${m.best_for}` }))} />
+          <Input value={name} onChange={(e) => setName(e.target.value)}
             placeholder="e.g. gemma3:27b" disabled={!!pulling || !data?.reachable} aria-label="Model name" />
-          <datalist id="ollama-library">
-            {localLib.map((m) => <option key={m.name} value={m.name}>{`${m.label} · ${m.size} · ${m.best_for}`}</option>)}
-          </datalist>
           <Button type="submit" size="sm" disabled={!name.trim() || !!pulling || !data?.reachable}>
             <Download size={14} strokeWidth={1.75} /> Pull
           </Button>
@@ -150,7 +151,7 @@ export function LocalModels({ conn }: { conn?: Connection }) {
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-wash" role="progressbar"
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={pulling.percent ?? undefined}>
-              <div className={clsx("h-full rounded-full bg-gall transition-[width] duration-200", pulling.percent === null && "animate-pulse")}
+              <div className={clsx("h-full rounded-full bg-gall transition-[width] duration-200", false)}
                 style={{ width: `${pulling.percent ?? 100}%`, opacity: pulling.percent === null ? 0.35 : 1 }} />
             </div>
           </div>

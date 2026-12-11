@@ -24,6 +24,8 @@ P = "/projects/{project_id}/chapters/{n}/suggestions"
 
 class SuggestIn(BaseModel):
     focus: Optional[str] = ""
+    # "manual" (button or shortcut) or "idle" (quiet-mode timer after 8 s of no typing).
+    trigger: Optional[str] = "manual"
 
 
 class SuggestionOut(BaseModel):
@@ -100,8 +102,11 @@ def request_suggestions(project_id: str, n: int, body: SuggestIn | None = None,
     c = _chapter(session, project_id, n)
     if not c.text.strip():
         raise HTTPException(400, "This chapter has no text yet")
+    trigger = (body.trigger if body else None) or "manual"
+    if trigger not in sg.TRIGGERS:
+        raise HTTPException(422, f"trigger must be one of {', '.join(sg.TRIGGERS)}")
     try:
-        run = sg.suggest(project_id, n, (body.focus if body else "") or "")
+        run = sg.suggest(project_id, n, (body.focus if body else "") or "", trigger=trigger)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     return {"run_id": run.id}

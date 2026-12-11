@@ -68,13 +68,13 @@ function StoreTable({ projectId, releases }: { projectId: string; releases: Rele
       {releases.map((r) => (
         <div key={r.store} className="border-b border-rule">
           <button type="button" onClick={() => setOpen(open === r.store ? null : r.store)} aria-expanded={open === r.store}
-            className="grid w-full grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px] items-center py-4 text-left hover:bg-sheet/60">
+            className="grid w-full grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px] items-center h-10 text-left hover:bg-sheet/60">
             <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
               {open === r.store ? <ChevronDown size={16} strokeWidth={S} /> : <ChevronRight size={16} strokeWidth={S} />}
               {r.label}
               <span className="text-[12px] font-normal text-muted">{r.done}/{r.total}</span>
             </span>
-            <span className="truncate text-[13px] text-body">{r.files.length ? r.files.join(" · ") : "—"}</span>
+            <span className="truncate text-[13px] text-body">{r.files.length ? r.files.join(" · ") : "None"}</span>
             <span className="flex items-center gap-2 text-[13px] capitalize text-ink">
               <span className={clsx("h-2 w-2 rounded-full", DOT[r.status] ?? "bg-muted")} />{r.status}
             </span>

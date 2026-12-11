@@ -33,6 +33,7 @@ class ProjectPatch(BaseModel):
     bible: Optional[dict] = None
     target_words: Optional[int] = None
     status: Optional[str] = None
+    quiet_mode: Optional[bool] = None
 
 
 class ProjectOut(BaseModel):
@@ -44,6 +45,7 @@ class ProjectOut(BaseModel):
     bible: dict
     status: str
     target_words: int
+    quiet_mode: bool = True
     word_count: int = 0
     chapter_count: int = 0
     # Selected cover design (or the newest), for Library thumbnails.

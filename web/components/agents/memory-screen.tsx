@@ -25,7 +25,7 @@ function SupersededHistory({ rows, byId }: { rows: Memory[]; byId: Map<string, A
   if (rows.length === 0) return null;
   return (
     <details className="mt-10 group">
-      <summary className="cursor-pointer select-none text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+      <summary className="cursor-pointer select-none text-[13px] font-semibold text-muted">
         Superseded history · {rows.length}
       </summary>
       <ul className="mt-3">

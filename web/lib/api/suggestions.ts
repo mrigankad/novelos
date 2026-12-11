@@ -3,6 +3,9 @@ import type { Chapter } from "@/lib/api/book";
 
 export type SuggestionKind = "tighten" | "clarity" | "voice" | "continuity" | "grammar";
 
+/** `idle`: quiet-mode timer after a pause in typing. `manual`: button or shortcut. */
+export type SuggestTrigger = "manual" | "idle";
+
 export interface Suggestion {
   id: string;
   chapter: number;
@@ -31,7 +34,8 @@ export const sk = {
 
 export const suggestionsApi = {
   list: (id: string, n: number) => api.get<Suggestion[]>(base(id, n)),
-  start: (id: string, n: number, focus = "") => api.post<{ run_id: string }>(base(id, n), { focus }),
+  start: (id: string, n: number, focus = "", trigger: SuggestTrigger = "manual") =>
+    api.post<{ run_id: string }>(base(id, n), { focus, trigger }),
   accept: (id: string, n: number, sid: string) => api.post<Chapter>(`${base(id, n)}/${sid}/accept`),
   dismiss: (id: string, n: number, sid: string) => api.post<Suggestion>(`${base(id, n)}/${sid}/dismiss`),
   acceptAll: (id: string, n: number) => api.post<Chapter>(`${base(id, n)}/accept-all`),

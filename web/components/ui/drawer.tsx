@@ -37,7 +37,7 @@ export function Drawer({
         aria-label={label}
         tabIndex={-1}
         className={clsx(
-          "relative flex flex-col overflow-y-auto bg-paper shadow-[0_12px_40px_rgba(0,0,0,0.24)] outline-none",
+          "relative flex flex-col overflow-y-auto bg-paper shadow-[0_4px_12px_rgba(20,19,26,0.12)] outline-none",
           "motion-safe:animate-[drawer-in_180ms_var(--ease-out)]",
           side === "bottom" ? "max-h-[85vh] w-full rounded-t-[16px]" : clsx("h-full", width),
           side === "left" && "[--drawer-from:-100%_0]",

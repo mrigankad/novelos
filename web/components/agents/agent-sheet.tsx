@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Badge, Skeleton } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import {
   ALL_ROLES, CORE_ROLES, agentKeys, agentsApi, type Agent, type Autonomy, type RoomChapter, type Run,
@@ -35,16 +36,6 @@ export function RoleBadge({ role }: { role: string }) {
     <span className="inline-flex items-center gap-1.5 rounded-full bg-wash px-2.5 py-1 text-[12px] font-semibold text-gall">
       <RoleIcon role={role} /> {ROLE_LABEL[role] ?? role}
     </span>
-  );
-}
-
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={clsx("relative h-5 w-9 shrink-0 rounded-full transition-colors", checked ? "bg-ink" : "bg-rule-strong")}>
-      <span className={clsx("absolute top-0.5 h-4 w-4 rounded-full bg-paper shadow transition-[left]",
-        checked ? "left-[18px]" : "left-0.5")} />
-    </button>
   );
 }
 

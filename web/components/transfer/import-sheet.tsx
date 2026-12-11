@@ -22,7 +22,7 @@ const DETECTED: Record<string, string> = {
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 /** Drop zone shared by manuscript import and backup restore. */
-function DropZone({ accept, label, hint, onFile, busy }: {
+export function DropZone({ accept, label, hint, onFile, busy }: {
   accept: string; label: string; hint: string; onFile: (f: File) => void; busy?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);

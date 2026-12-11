@@ -63,7 +63,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative w-full max-w-[420px] rounded-[16px] bg-paper p-6 shadow-[0_12px_40px_rgba(0,0,0,0.24)] outline-none"
+        className="relative w-full max-w-[420px] rounded-[16px] bg-paper p-6 shadow-[0_4px_12px_rgba(20,19,26,0.12)] outline-none"
       >
         <h2 id={titleId} className="font-display text-[20px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
         {body && <div className="mt-2 text-[14px] text-body">{body}</div>}

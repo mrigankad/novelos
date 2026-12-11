@@ -75,7 +75,7 @@ export function ConnectionsScreen() {
               <h3 className="flex items-center gap-3 font-display text-[24px] font-bold tracking-[-0.02em]">
                 <BrandIcon id="claude_code" size="sm" tile className="ring-0" /> Claude Code
               </h3>
-              <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-on-inverse/60">MCP · stdio</span>
+              <span className="text-[12px] font-medium text-on-inverse/60">MCP · stdio</span>
             </div>
             <p className="mt-2 text-[14px] leading-relaxed text-on-inverse/75">
               Let Claude Code read your bible, chapters and Codex, write drafts that land in Versions, and run
@@ -172,7 +172,7 @@ function ProviderRow({ provider, conn, onAdd }: { provider: ProviderInfo; conn?:
           </button>
           {menu && (
             <div id={menuId} role="menu" aria-label={`${provider.label} actions`}
-              className="absolute right-0 top-9 z-10 flex w-44 flex-col rounded-[10px] bg-paper p-1 shadow-[0_8px_24px_rgba(20,19,26,0.14)] ring-1 ring-rule">
+              className="absolute right-0 top-9 z-10 flex w-44 flex-col rounded-[10px] bg-paper p-1 shadow-[0_4px_12px_rgba(20,19,26,0.12)] ring-1 ring-rule">
               <MenuItem onClick={() => { close(true); test.mutate(); }}>Test</MenuItem>
               <MenuItem onClick={() => { close(); onAdd(); }}>Edit</MenuItem>
               {!conn.is_default && (

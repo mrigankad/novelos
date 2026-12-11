@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Textarea } from "@/components/ui/field";
 import { ApiError } from "@/lib/api";
+import { INTERACTIVE_SELECTOR, tapAction, tapZone } from "@/lib/reader-tap";
 import { bk, paragraphs, readerApi, type BetaComment, type Reaction, type ReaderView } from "@/lib/api/beta";
 import { REACTIONS, ReactionIcon } from "./reactions";
 
@@ -50,7 +51,7 @@ export default function Reader({ token }: { token: string }) {
 function Shell({ children, author, onChapters }: { children: React.ReactNode; author?: string; onChapters?: () => void }) {
   return (
     <div className="min-h-full bg-paper">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-rule bg-paper/95 px-4 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-rule bg-paper px-4 sm:px-6">
         <BrandMark className="h-5 w-5" />
         <span className="min-w-0 flex-1 truncate text-[13px] text-body">
           {author ? <>Shared with you by <span className="font-semibold text-ink">{author}</span></> : "Novel OS"}
@@ -138,6 +139,25 @@ function Book({ token, view }: { token: string; view: ReaderView }) {
     window.scrollTo({ top: 0 });
   };
 
+  // ---- phone: tap the left or right third to page (no-op on wider screens and while selecting text)
+  const onPageTap = (e: React.MouseEvent<HTMLElement>) => {
+    if (window.innerWidth >= 768) return;
+    if (window.getSelection()?.toString()) return;
+    if ((e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return;
+    const act = tapAction(tapZone(e.clientX, window.innerWidth), {
+      scrollY: window.scrollY,
+      viewport: window.innerHeight,
+      docHeight: document.documentElement.scrollHeight,
+      hasPrev: idx > 0,
+      hasNext: !isLast,
+    });
+    if (act.kind === "scroll") window.scrollBy({ top: act.delta, behavior: "smooth" });
+    if (act.kind === "chapter") {
+      if (act.dir > 0) { seen.current = 100; flush(true); }
+      go(idx + act.dir);
+    }
+  };
+
   // ---- text selection -> floating bar
   useEffect(() => {
     const onUp = () => {
@@ -201,7 +221,7 @@ function Book({ token, view }: { token: string; view: ReaderView }) {
         <div className="h-full bg-ink transition-[width] duration-500" style={{ width: `${percent}%` }} />
       </div>
 
-      <div className="mx-auto max-w-[1060px] px-5 pb-24 pt-10 sm:px-8 sm:pt-16">
+      <div className="mx-auto max-w-[1060px] px-5 pb-24 pt-10 sm:px-8 sm:pt-16" onClick={onPageTap}>
         <div className="lg:grid lg:grid-cols-[minmax(0,66ch)_220px] lg:gap-12">
           <div>
             <p className="text-[13px] text-muted">{view.book.title}</p>
@@ -212,7 +232,7 @@ function Book({ token, view }: { token: string; view: ReaderView }) {
           </div>
         </div>
 
-        <article ref={article} className="mt-10 prose-book selection:bg-wash" style={{ lineHeight: 1.75 }}>
+        <article ref={article} className="mt-10 prose-book break-words selection:bg-wash">
           {paras.map((p, i) => (
             <div key={p.start} className="lg:grid lg:grid-cols-[minmax(0,66ch)_220px] lg:gap-12">
               <p data-pi={i} data-start={p.start} className="max-w-[66ch]">{p.text}</p>
@@ -302,11 +322,13 @@ function SelectionBar({ sel, token, onDone }: { sel: Sel; token: string; onDone:
   };
 
   const top = Math.max(64, sel.y - (writing ? 168 : 52));
-  const left = typeof window !== "undefined" ? Math.min(Math.max(12, sel.x - (writing ? 160 : 110)), window.innerWidth - (writing ? 332 : 232)) : sel.x;
+  // Keep the bar inside the screen: about 300 px when showing reactions, 320 px for a note.
+  const width = writing ? 320 : 300;
+  const left = typeof window !== "undefined" ? Math.min(Math.max(12, sel.x - width / 2), window.innerWidth - width - 12) : sel.x;
 
   return (
     <div data-selbar className="fixed z-30 rounded-[12px] bg-inverse p-1 text-on-inverse shadow-lg"
-      style={{ top, left, width: writing ? 320 : undefined }} role="toolbar" aria-label="Note on selection">
+      style={{ top, left, width: writing ? 320 : undefined, maxWidth: "calc(100vw - 24px)" }} role="toolbar" aria-label="Note on selection">
       {writing ? (
         <form className="flex flex-col gap-2 p-1.5" onSubmit={(e) => { e.preventDefault(); if (body.trim()) void send("none", body); }}>
           <Textarea autoFocus rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What did you think here?"

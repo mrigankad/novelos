@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+import sqlalchemy as sa
 from sqlmodel import Field, SQLModel, UniqueConstraint
 
 from .base import created_field, fk, id_field, json_field, now
@@ -20,6 +21,8 @@ class Project(SQLModel, table=True):
     bible: dict = json_field()
     target_words: int = 90_000
     status: str = "drafting"  # planning | drafting | revising | publishing | published
+    # Quiet mode: inline Editor suggestions run only after an idle pause (8 s) or on request.
+    quiet_mode: bool = Field(default=True, sa_column_kwargs={"server_default": sa.true()})
     created_at: datetime = created_field()
     updated_at: datetime = Field(default_factory=now)
 

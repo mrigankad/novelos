@@ -57,5 +57,5 @@ export function Badge({ tone = "neutral", dot, children }: { tone?: keyof typeof
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={clsx("animate-pulse rounded-[10px] bg-sheet", className)} />;
+  return <div className={clsx("rounded-[10px] bg-sheet", className)} />;
 }

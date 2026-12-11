@@ -8,9 +8,10 @@ import { Suspense, useState } from "react";
 import { fmt, ProgressBar } from "@/components/manuscript/bits";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { Badge, EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
+import { Badge, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { GettingStarted } from "@/components/getting-started";
 import { ImportSheet } from "@/components/transfer/import-sheet";
+import { FirstRunImport } from "@/components/onboarding/first-run-import";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk, type Project } from "@/lib/api";
 import { bookApi } from "@/lib/api/book";
@@ -73,8 +74,7 @@ function Library() {
         >
           <Field label="Working title"><Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="The Glass Orchard" /></Field>
           <Field label="Genre">
-            <Input list="genres" value={genre} onChange={(e) => setGenre(e.target.value)} placeholder="Literary" />
-            <datalist id="genres">{GENRES.map((g) => <option key={g} value={g} />)}</datalist>
+            <Input value={genre} onChange={(e) => setGenre(e.target.value)} placeholder={GENRES.slice(0, 3).join(", ") + "…"} />
           </Field>
           <Field label="Target words"><Input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} /></Field>
           <Button type="submit" disabled={!title.trim() || create.isPending}>Create book</Button>
@@ -86,13 +86,7 @@ function Library() {
         {error && <p className="text-[14px] text-fail">Couldn&apos;t reach the Novel OS server.</p>}
         {data?.map((p) => <BookCard key={p.id} p={p} />)}
       </div>
-      {data && data.length === 0 && (
-        <EmptyState
-          title="No books yet"
-          body="Start one with a working title, or open the sample book to see how the studio works."
-          action={<Button onClick={() => sample.mutate()} disabled={sample.isPending}><Sparkles className="h-4 w-4" strokeWidth={1.75} /> Open The Glass Orchard</Button>}
-        />
-      )}
+      {data && data.length === 0 && <FirstRunImport onSample={() => sample.mutate()} sampling={sample.isPending} />}
     </Page>
   );
 }
@@ -102,7 +96,7 @@ function BookCover({ p }: { p: Project }) {
   const bg = p.cover?.background || "#14131a";
   const fg = p.cover?.text || "#ffffff";
   return (
-    <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[6px] shadow-[0_1px_2px_rgba(20,19,26,0.08),0_12px_28px_rgba(20,19,26,0.12)] transition-transform duration-200 [transition-timing-function:var(--ease-out)] group-hover:-translate-y-1"
+    <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[6px] shadow-[0_1px_2px_rgba(20,19,26,0.12)] ring-1 ring-rule"
       style={{ background: bg, color: fg }}>
       {p.cover?.media_id ? (
         <img src={`/api/media/${p.cover.media_id}`} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -111,7 +105,7 @@ function BookCover({ p }: { p: Project }) {
           <p className="font-display text-[clamp(18px,2.2vw,30px)] font-bold leading-[1.02] tracking-[-0.03em]">{p.title}</p>
           <div>
             <div className="mb-3 h-px w-8" style={{ background: fg, opacity: 0.4 }} />
-            <p className="text-[11px] font-medium uppercase tracking-[0.14em]" style={{ opacity: 0.75 }}>
+            <p className="text-[13px] font-medium" style={{ opacity: 0.75 }}>
               {p.author || p.genre || "Novel OS"}
             </p>
           </div>

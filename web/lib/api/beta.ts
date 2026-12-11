@@ -117,7 +117,7 @@ export function paragraphs(text: string): { text: string; start: number }[] {
 }
 
 export function fmtDuration(s: number): string {
-  if (!s) return "–";
+  if (!s) return "0s";
   const m = Math.round(s / 60);
   return m < 1 ? `${s}s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }

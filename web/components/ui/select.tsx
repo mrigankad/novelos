@@ -152,7 +152,7 @@ export function Select<V extends string | number = string>({
           onKeyDown={onKey}
           className={clsx(
             "absolute left-0 z-50 max-h-[300px] min-w-full overflow-y-auto rounded-[12px] bg-paper p-1",
-            "shadow-[0_12px_32px_rgba(20,19,26,0.16)] ring-1 ring-rule",
+            "shadow-[0_4px_12px_rgba(20,19,26,0.12)] ring-1 ring-rule",
             up ? "bottom-full mb-1.5" : "top-full mt-1.5",
             menuClassName,
           )}

@@ -24,6 +24,11 @@ SYNC = False  # tests flip this to run jobs inline
 MAX_SUGGESTIONS = 12
 KINDS = ("tighten", "clarity", "voice", "continuity", "grammar")
 
+# Quiet mode (per project): suggestions run only after this many seconds without typing,
+# or when the author asks. The browser runs the idle timer; the server records the trigger.
+QUIET_IDLE_SECONDS = 8
+TRIGGERS = ("manual", "idle")
+
 TASK_SPEC = (
     f"Propose at most {MAX_SUGGESTIONS} line-level edits to the current chapter text. Reply with STRICT JSON "
     'only: an array of objects {"quote": str, "replacement": str, "reason": str, "kind": str}. '
@@ -112,14 +117,15 @@ def _work(project_id: str, chapter: int, agent_id: str, focus: str) -> Callable[
     return fn
 
 
-def suggest(project_id: str, chapter: int, focus: str = "") -> Run:
+def suggest(project_id: str, chapter: int, focus: str = "", trigger: str = "manual") -> Run:
+    trigger = trigger if trigger in TRIGGERS else "manual"
     with Session(engine()) as s:
         agent = editor_agent(s, project_id)
         if agent is None:
             raise ValueError("No Editor agent on this project")
         agent_id = agent.id
     fn = _work(project_id, chapter, agent_id, focus)
-    inp = {"focus": focus}
+    inp = {"focus": focus, "trigger": trigger}
     if not SYNC:
         return jobs.submit(project_id, "suggest", fn, agent_id=agent_id, chapter=chapter, input=inp)
     with Session(engine()) as s:

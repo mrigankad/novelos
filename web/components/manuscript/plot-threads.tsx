@@ -95,7 +95,7 @@ function ChapterField({ label, value, onChange }: { label: string; value: number
     <label className="inline-flex items-center gap-1.5">
       <span className="text-muted">{label}</span>
       <input
-        type="number" min={1} inputMode="numeric" defaultValue={value ?? ""} placeholder="—"
+        type="number" min={1} inputMode="numeric" defaultValue={value ?? ""} placeholder="None"
         aria-label={`${label} chapter`}
         onBlur={(e) => {
           const v = e.target.value === "" ? null : Number(e.target.value);

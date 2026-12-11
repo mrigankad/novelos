@@ -21,7 +21,7 @@ export function Toaster({ children }: { children: ReactNode }) {
       <div className="pointer-events-none fixed bottom-5 left-4 right-4 z-50 items-end sm:left-auto sm:right-5 flex flex-col gap-2" role="status" aria-live="polite">
         {items.map((t) => (
           <div key={t.id} className={clsx(
-            "pointer-events-auto rounded-[10px] px-4 py-2.5 text-[13px] font-medium shadow-[0_8px_24px_rgba(0,0,0,0.16)]",
+            "pointer-events-auto rounded-[10px] px-4 py-2.5 text-[13px] font-medium shadow-[0_4px_12px_rgba(20,19,26,0.12)]",
             t.tone === "error" ? "bg-fail text-on-accent" : t.tone === "success" ? "bg-inverse text-on-inverse" : "bg-paper text-ink ring-1 ring-rule",
           )}>
             {t.message}

@@ -80,7 +80,7 @@ function ChapterRow({ projectId, chapter, canRender }: { projectId: string; chap
         {t && !busy && (
           <audio controls preload="none" src={t.url} className="mt-3 h-9 w-full max-w-md" aria-label={`Chapter ${chapter.number} audio`} />
         )}
-        {busy && <div className="mt-3 h-1 w-full max-w-md overflow-hidden rounded-full bg-sheet"><div className="h-full w-1/3 animate-pulse rounded-full bg-gall" /></div>}
+        {busy && <div className="mt-3 h-1 w-full max-w-md overflow-hidden rounded-full bg-sheet"><div className="h-full w-1/3 rounded-full bg-gall" /></div>}
       </div>
       <Button
         variant={t ? "secondary" : "primary"}

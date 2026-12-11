@@ -109,7 +109,7 @@ function StreamingBody({ id, body }: { id: string; body: string }) {
     return (
       <span className="inline-flex items-center gap-1 py-1" aria-label="Writing">
         {[0, 1, 2].map((i) => (
-          <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-gall"
+          <span key={i} className="h-1.5 w-1.5 rounded-full bg-gall"
             style={{ animationDelay: `${i * 150}ms` }} />
         ))}
       </span>
@@ -118,7 +118,7 @@ function StreamingBody({ id, body }: { id: string; body: string }) {
   return (
     <>
       {body}
-      {live && <span aria-hidden className="ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[2px] animate-pulse bg-gall" />}
+      {live && <span aria-hidden className="ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[2px] bg-gall" />}
     </>
   );
 }

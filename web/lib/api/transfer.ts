@@ -33,6 +33,21 @@ export interface ExtractRun {
   output?: { candidates?: number; proposals?: number };
 }
 
+export interface ImportRun {
+  id: string;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  error?: string;
+  output?: {
+    step?: "chapters" | "codex" | "facts";
+    done?: number;
+    total?: number;
+    chapters?: number;
+    proposals?: number;
+    facts?: number;
+    errors?: string[];
+  };
+}
+
 export const IMPORT_ACCEPT = ".docx,.md,.markdown,.txt,.epub";
 export const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 
@@ -56,6 +71,10 @@ export const transferApi = {
     api.post<{ project: Project; report: ImportReport }>("/projects/import", form(file, {
       title: meta.title ?? "", author: meta.author ?? "", genre: meta.genre ?? "",
     })),
+  /** First run: creates the book and starts the one import job. */
+  startImport: (file: File, meta: { title?: string }) =>
+    api.post<{ project: Project; run_id: string }>("/projects/import/start", form(file, { title: meta.title ?? "" })),
+  importRun: (id: string, rid: string) => api.get<ImportRun>(`/projects/${id}/runs/${rid}`),
   restore: (file: File) => api.post<Project>("/projects/restore", form(file)),
   backupUrl: (id: string) => `/api/projects/${id}/backup`,
   proposals: (id: string) => api.get<CodexProposal[]>(proposals(id)),

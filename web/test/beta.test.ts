@@ -10,7 +10,7 @@ describe("beta reader helpers", () => {
   });
 
   it("formats reading time", () => {
-    expect(fmtDuration(0)).toBe("–");
+    expect(fmtDuration(0)).toBe("0s");
     expect(fmtDuration(20)).toBe("20s");
     expect(fmtDuration(600)).toBe("10 min");
   });

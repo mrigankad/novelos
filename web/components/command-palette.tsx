@@ -42,7 +42,7 @@ export default function CommandPalette() {
       onOpenChange={setOpen}
       label="Jump to"
       overlayClassName="fixed inset-0 z-40 bg-[rgba(20,19,26,0.18)]"
-      contentClassName="fixed left-1/2 top-[14vh] z-50 w-[min(600px,92vw)] -translate-x-1/2 overflow-hidden rounded-[16px] bg-paper shadow-[0_24px_64px_rgba(20,19,26,0.22)] ring-1 ring-rule"
+      contentClassName="fixed left-1/2 top-[14vh] z-50 w-[min(600px,92vw)] -translate-x-1/2 overflow-hidden rounded-[16px] bg-paper shadow-[0_4px_12px_rgba(20,19,26,0.12)] ring-1 ring-rule"
     >
       <Command.Input
         placeholder="Jump to a book, chapter or Codex entry…"
