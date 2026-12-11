@@ -20,6 +20,7 @@ from sqlmodel import Session, select
 from core.llm_client import LLMClient, LLMError
 from core.model_catalog import check_base_url
 
+from . import keystore
 from .models import Agent, Connection
 from .models.settings_extra import RoleDefault
 
@@ -52,7 +53,7 @@ class Route:
 
 
 def route_for_connection(c: Connection, model: str = "", source: str = "default") -> Route:
-    return Route(c.provider, model or c.default_model, c.base_url, c.api_key, source)
+    return Route(c.provider, model or c.default_model, c.base_url, keystore.resolve_key(c.provider, c.api_key), source)
 
 
 def _route_for_provider(conns: dict[str, Connection], provider: str, model: str, source: str) -> Route:

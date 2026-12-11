@@ -6,6 +6,7 @@ import Sidebar from "@/components/sidebar";
 import MobileNav from "@/components/mobile-nav";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import CommandPalette from "@/components/command-palette";
+import { DesktopShell } from "@/components/desktop/desktop-shell";
 import { DesktopMountGate } from "@/components/desktop-mount-gate";
 import "./globals.css";
 
@@ -46,7 +47,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <div className="flex h-full flex-col md:flex-row">
               <MobileNav />
               <Sidebar />
-              <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none">{children}</main>
+              <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none">
+                <DesktopShell />
+                {children}
+              </main>
             </div>
           </DesktopMountGate>
         </Providers>

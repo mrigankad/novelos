@@ -21,7 +21,7 @@ from sqlmodel import Session, select
 from core import model_catalog
 from core.llm_client import OPENAI_COMPAT_ALIASES, ollama_local_base
 
-from .. import llm
+from .. import keystore, llm
 from ..db import get_session
 from ..models import Connection
 from ..models.base import now
@@ -251,6 +251,37 @@ def providers() -> list[dict]:
     return PROVIDERS
 
 
+# --------------------------------------------------------------- desktop memory-only keys
+
+class SessionKeysIn(BaseModel):
+    keys: dict[str, str]
+
+
+def _desktop_only() -> None:
+    if not keystore.desktop_mode():
+        raise HTTPException(404, "Session keys exist only in the desktop app.")
+
+
+@router.get("/desktop/session-keys")
+def session_keys() -> dict:
+    """Which providers have a key in memory. Values are never returned."""
+    _desktop_only()
+    return {"providers": keystore.store.providers()}
+
+
+@router.put("/desktop/session-keys")
+def put_session_keys(body: SessionKeysIn) -> dict:
+    """Replace the in-memory keys. The shell's keychain is the source; nothing is written to the database."""
+    _desktop_only()
+    if len(body.keys) > 200:
+        raise HTTPException(422, "Too many keys.")
+    try:
+        keystore.store.replace(body.keys)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"providers": keystore.store.providers()}
+
+
 # --------------------------------------------------------------- schemas
 
 class ConnectionIn(BaseModel):
@@ -270,10 +301,11 @@ class ConnectionPatch(BaseModel):
 
 
 def out(c: Connection) -> dict:
+    key = keystore.resolve_key(c.provider, c.api_key)
     return {
         "id": c.id, "provider": c.provider, "label": c.label or _BY_ID.get(c.provider, {}).get("label", c.provider),
         "base_url": c.base_url, "default_model": c.default_model, "is_default": c.is_default,
-        "has_key": bool(c.api_key), "key_last4": c.api_key[-4:] if len(c.api_key) >= 8 else "",
+        "has_key": bool(key), "key_last4": key[-4:] if len(key) >= 8 else "",
         "created_at": c.created_at.isoformat() if c.created_at else None,
     }
 
@@ -319,11 +351,13 @@ def ensure_detected(session: Session) -> list[dict]:
     key = os.environ.get("OLLAMA_API_KEY", "").strip()
     if key and "ollama_cloud" not in conns:
         c = Connection(provider="ollama_cloud", label="Ollama Cloud", base_url="",
-                       api_key=key, default_model=_BY_ID["ollama_cloud"]["default_model"],
+                       api_key=_store_key("ollama_cloud", key), default_model=_BY_ID["ollama_cloud"]["default_model"],
                        is_default=not any(x.is_default for x in conns.values()))
         session.add(c)
         session.commit()
         conns["ollama_cloud"] = c
+    elif key and keystore.desktop_mode():
+        keystore.store.set("ollama_cloud", key)
     offers = []
     if "ollama" not in conns:
         base = ollama_local_base()
@@ -344,6 +378,16 @@ def _checked_base(url: str) -> str:
         return model_catalog.check_base_url(url)
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+def _store_key(provider: str, key: str) -> str:
+    """Where a key goes. Desktop: the memory-only store, and the database keeps no key. Web: the row."""
+    key = key.strip()
+    if not keystore.desktop_mode():
+        return key
+    if key:
+        keystore.store.set(provider, key)
+    return ""
 
 
 def _get(session: Session, cid: str) -> Connection:
@@ -371,7 +415,7 @@ def create_connection(body: ConnectionIn, session: Session = Depends(get_session
                                  session)
     has_default = session.exec(select(Connection).where(Connection.is_default == True)).first()  # noqa: E712
     c = Connection(provider=body.provider, label=body.label.strip(), base_url=body.base_url.strip(),
-                   api_key=body.api_key.strip(), default_model=body.default_model.strip(),
+                   api_key=_store_key(body.provider, body.api_key), default_model=body.default_model.strip(),
                    is_default=body.provider not in IMAGE_ONLY and (bool(body.is_default) or not has_default))
     if c.is_default and has_default:
         for other in session.exec(select(Connection)).all():
@@ -393,7 +437,7 @@ def update_connection(cid: str, body: ConnectionPatch, session: Session = Depend
     if body.default_model is not None:
         c.default_model = body.default_model.strip()
     if body.api_key:  # empty keeps the existing key
-        c.api_key = body.api_key.strip()
+        c.api_key = _store_key(c.provider, body.api_key)
     session.add(c)
     session.commit()
     session.refresh(c)
@@ -404,6 +448,7 @@ def update_connection(cid: str, body: ConnectionPatch, session: Session = Depend
 def delete_connection(cid: str, session: Session = Depends(get_session)):
     c = _get(session, cid)
     was_default = c.is_default
+    keystore.store.delete(c.provider)
     session.delete(c)
     session.commit()
     if was_default:
@@ -440,6 +485,25 @@ def _friendly(e: Exception) -> str:
     return msg[:240]
 
 
+# Outcome of the last Test action per connection provider, for the offline notice. Only real
+# provider calls the author asked for feed this; nothing pings the internet on its own.
+_last_test: dict[str, dict] = {}
+
+
+@router.get("/reachability")
+def reachability() -> dict:
+    """ok: some provider answered at its last test. unreachable: every tested provider failed to
+    connect. failing: tests failed for other reasons (bad key, unknown model). unknown: nothing tested."""
+    if not _last_test:
+        return {"state": "unknown", "failing": []}
+    if any(r["ok"] for r in _last_test.values()):
+        return {"state": "ok", "failing": []}
+    failing = sorted(p for p, r in _last_test.items() if not r["ok"])
+    if all(r["unreachable"] for r in _last_test.values()):
+        return {"state": "unreachable", "failing": failing}
+    return {"state": "failing", "failing": failing}
+
+
 @router.post("/connections/{cid}/test")
 def test_connection(cid: str, session: Session = Depends(get_session)) -> dict:
     c = _get(session, cid)
@@ -450,8 +514,11 @@ def test_connection(cid: str, session: Session = Depends(get_session)) -> dict:
         text = client.complete(system="You are a terse assistant.",
                                user="Say hello to a novelist in one short sentence.")
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "latency_ms": int((time.perf_counter() - t0) * 1000), "error": _friendly(e),
+        friendly = _friendly(e)
+        _last_test[c.provider] = {"ok": False, "unreachable": friendly.startswith("Couldn't reach")}
+        return {"ok": False, "latency_ms": int((time.perf_counter() - t0) * 1000), "error": friendly,
                 "model": route.model}
+    _last_test[c.provider] = {"ok": True, "unreachable": False}
     secs = max(time.perf_counter() - t0, 1e-3)
     words = text.strip().split()
     return {"ok": True, "latency_ms": int(secs * 1000), "model": client.model,
@@ -473,7 +540,7 @@ def connection_models(cid: str, session: Session = Depends(get_session)) -> dict
                 "default_model": c.default_model}
     if c.provider == "anthropic" or c.provider == "gemini":
         base = None
-    res = model_catalog.list_models(c.provider, base_url=base, api_key=c.api_key or None)
+    res = model_catalog.list_models(c.provider, base_url=base, api_key=keystore.resolve_key(c.provider, c.api_key) or None)
     res["default_model"] = c.default_model
     return res
 

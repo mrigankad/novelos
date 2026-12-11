@@ -11,17 +11,21 @@ import { settingsApi, type Connection, type ProviderInfo } from "@/lib/api/setti
 import { Sheet } from "./sheet";
 
 export function AddConnectionSheet({
-  provider, existing, onClose,
-}: { provider: ProviderInfo | null; existing?: Connection; onClose: () => void }) {
+  provider, existing, onClose, onSaved,
+}: {
+  provider: ProviderInfo | null; existing?: Connection; onClose: () => void; onSaved?: (c: Connection) => void;
+}) {
   return (
     <Sheet open={!!provider} onClose={onClose} eyebrow={existing ? "Edit connection" : "Add connection"}
       title={provider?.label ?? ""}>
-      {provider && <Form key={provider.id} provider={provider} existing={existing} onClose={onClose} />}
+      {provider && <Form key={provider.id} provider={provider} existing={existing} onClose={onClose} onSaved={onSaved} />}
     </Sheet>
   );
 }
 
-function Form({ provider, existing, onClose }: { provider: ProviderInfo; existing?: Connection; onClose: () => void }) {
+function Form({
+  provider, existing, onClose, onSaved,
+}: { provider: ProviderInfo; existing?: Connection; onClose: () => void; onSaved?: (c: Connection) => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [baseUrl, setBaseUrl] = useState(existing?.base_url || provider.default_base_url);
@@ -32,9 +36,10 @@ function Form({ provider, existing, onClose }: { provider: ProviderInfo; existin
       provider: provider.id, base_url: provider.fields.includes("base_url") ? baseUrl : "",
       api_key: apiKey, default_model: model,
     }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       toast(`${provider.label} connected`, "success");
+      onSaved?.(saved);
       onClose();
     },
     onError: (e: Error) => toast(e.message, "error"),

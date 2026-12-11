@@ -1,4 +1,6 @@
 import { api, ApiError } from "@/lib/api";
+import { isDesktop } from "@/lib/desktop";
+import { forgetConnectionKey, stageConnectionKey } from "@/lib/desktop-keys";
 
 export interface ProviderInfo {
   id: string;
@@ -92,12 +94,40 @@ export const settingsKeys = {
   roles: ["settings", "roles"] as const,
 };
 
+/** Which provider a connection row belongs to (desktop keychain entries are named by provider). */
+async function providerOf(id: string): Promise<string | undefined> {
+  const list = await api.get<ConnectionList>("/settings/connections");
+  return list.connections.find((c) => c.id === id)?.provider;
+}
+
+export interface Reachability {
+  state: "ok" | "unreachable" | "failing" | "unknown";
+  failing: string[];
+}
+
 export const settingsApi = {
   providers: () => api.get<ProviderInfo[]>("/settings/providers"),
   connections: () => api.get<ConnectionList>("/settings/connections"),
-  create: (body: ConnectionInput) => api.post<Connection>("/settings/connections", body),
-  update: (id: string, body: Partial<ConnectionInput>) => api.patch<Connection>(`/settings/connections/${id}`, body),
-  remove: (id: string) => api.del(`/settings/connections/${id}`),
+  /** In desktop mode the key goes to the OS keychain and engine memory; the engine body carries no key. */
+  create: async (body: ConnectionInput) => {
+    if (!isDesktop() || !body.api_key) return api.post<Connection>("/settings/connections", body);
+    await stageConnectionKey(body.provider, body.api_key);
+    return api.post<Connection>("/settings/connections", { ...body, api_key: "" });
+  },
+  update: async (id: string, body: Partial<ConnectionInput>) => {
+    if (isDesktop() && body.api_key) {
+      const provider = await providerOf(id);
+      if (provider) await stageConnectionKey(provider, body.api_key);
+      return api.patch<Connection>(`/settings/connections/${id}`, { ...body, api_key: "" });
+    }
+    return api.patch<Connection>(`/settings/connections/${id}`, body);
+  },
+  remove: async (id: string) => {
+    const provider = isDesktop() ? await providerOf(id) : undefined;
+    await api.del(`/settings/connections/${id}`);
+    if (provider) await forgetConnectionKey(provider);
+  },
+  reachability: () => api.get<Reachability>("/settings/reachability"),
   setDefault: (id: string) => api.post<Connection>(`/settings/connections/${id}/default`),
   test: (id: string) => api.post<TestResult>(`/settings/connections/${id}/test`),
   models: (id: string) => api.get<ModelList>(`/settings/connections/${id}/models`),

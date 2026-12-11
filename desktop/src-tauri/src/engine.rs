@@ -340,12 +340,12 @@ fn show_main(app: &AppHandle, sh: &Arc<EngineShared>, session_url: String) {
             let _ = window.set_focus();
             return;
         }
-        match WebviewWindowBuilder::new(&app2, MAIN_LABEL, WebviewUrl::External(url))
+        let builder = WebviewWindowBuilder::new(&app2, MAIN_LABEL, WebviewUrl::External(url))
             .title("Novel OS")
             .inner_size(1280.0, 860.0)
             .min_inner_size(960.0, 600.0)
-            .center()
-            .build()
+            .center();
+        match crate::native::apply(builder).build()
         {
             Ok(_) => {
                 if let Some(splash) = app2.get_webview_window(SPLASH_LABEL) {
