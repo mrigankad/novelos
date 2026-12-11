@@ -63,3 +63,6 @@ novel_os*.db
 
 # Novel OS 2 runtime data (SQLite DB, media)
 data/
+
+# Eval harness output (python -m scripts.eval --out eval/results); see docs/EVALS.md
+eval/results/
