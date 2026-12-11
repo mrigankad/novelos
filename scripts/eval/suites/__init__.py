@@ -11,6 +11,7 @@ from ..meter import Meter
 SUITE_MODULES: dict[str, str] = {
     "continuity": "continuity",
     "temporal_memory": "temporal_memory",
+    "beat_adherence": "beat_adherence",
 }
 
 Suite = Callable[[Meter], dict]
