@@ -36,14 +36,35 @@ secrets never reach the browser. Agent behaviour is described in [`AGENTS.md`](A
 ## Tests
 
 ```bash
-python -m pytest tests -q                         # all server tests, incl. tests/api
-cd web && npm run typecheck && npm run lint && npx vitest run && npx next build
+python -m pytest -o addopts="" -q                 # server tests (tests/perf and live tests are skipped)
+cd web && npx tsc --noEmit && npx vitest run && npx eslint .
+cd web && npx next build                          # the production build, once before a PR
 ```
 
 Tests never reach a network: stub models by monkeypatching `server.llm.complete`. API tests go in
-`tests/api/test_<area>.py` using the `client` and `project` fixtures. CI
-(`.github/workflows/ci.yml`) runs all of the above on Python 3.10, 3.11 and 3.13, plus an
-`alembic upgrade head` on a fresh SQLite database.
+`tests/api/test_<area>.py` using the `client` and `project` fixtures.
+
+**Browser end to end.** `npm run e2e` in `web/` starts uvicorn on port 8765 and `next dev` on port
+3100, each on a fresh temporary database with `NOVEL_OS_LLM=fake`, and runs `web/e2e/*.spec.ts` in
+file-name order. Install the browser once with `npx playwright install chromium`. The e2e run
+includes only `web/e2e/*.spec.ts`. The GIF recorder in `scripts/docs/` is not part of it.
+
+**Eval stub.** `python -m scripts.eval --suite all --provider stub --out eval/results` runs every
+agent-evaluation suite on the deterministic stub, with no network. The `tests/eval` tests cover the
+harness itself. See [`docs/EVALS.md`](docs/EVALS.md).
+
+**Performance.** `python scripts/perf.py` prints timings on a large seeded book. The budget tests
+are opt-in: `NOVEL_OS_PERF=1 python -m pytest -o addopts="" tests/perf -m perf`. See
+[`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+
+**Product GIFs.** `scripts/docs/record_gifs.mjs` records the README GIFs from the running studio.
+Run it from `web/` with `node ../scripts/docs/record_gifs.mjs`. It needs ffmpeg on the PATH (or
+`FFMPEG=<path>`) and the Playwright Chromium. It starts its own servers on spare ports and a local
+model endpoint (`scripts/docs/mock_llm.py`), so it needs no key. Re-record only when the UI changes.
+
+CI (`.github/workflows/ci.yml`) runs the server suite on Python 3.10, 3.11 and 3.13, the web checks,
+the e2e run, the stub eval, a Postgres job and a Docker build, and an `alembic upgrade head` on a
+fresh SQLite database.
 
 `fastapi` is capped below 0.120 and `mcp` below 2 in `requirements.txt` until a route-order issue and a test import are updated; see the comments there.
 
@@ -54,7 +75,13 @@ Schema changes go through Alembic; the server applies them on startup.
 ```bash
 python -m alembic revision --autogenerate -m "describe the change"
 python -m alembic upgrade head
+python -m alembic heads                 # must print exactly one head
 ```
+
+**The migrations form one linear chain.** Each revision names one parent, and the chain has one
+head. If your branch and another branch both add a revision on the same parent, rebase, point your
+revision's `down_revision` at the other branch's head, and keep the chain linear. Do not add a merge
+revision to join two heads.
 
 Review the generated file. `tests/api/test_migrations.py` fails if a model changes without a
 migration. New tables go in `server/models/<area>_extra.py`; don't change existing columns.
@@ -85,7 +112,32 @@ migration. New tables go in `server/models/<area>_extra.py`; don't change existi
 3. Test it in `tests/api/test_images.py` with an `httpx.MockTransport`; document the key format
    in `.env.example`.
 
+## Commit style
+
+- Subject line in plain imperative English, under about 72 characters: `Index the chapter list query`.
+  A short body is fine when the reason is not obvious from the diff.
+- No attribution trailers. Do not add `Co-Authored-By` lines or name an AI tool as an author or
+  generator in commits, pull requests, docs, images or GIFs.
+- One logical change per commit. Keep generated and binary changes in their own commits.
+
+## Desktop build
+
+The desktop shell lives in `desktop/` and is described in [`desktop/README.md`](desktop/README.md).
+Building it needs Node 20+, Rust stable, Python 3.10+ with PyInstaller, and the platform's Tauri
+prerequisites. From the repository root:
+
+```bash
+cd web && npm install && npm run build:desktop          # static UI into web/out
+cd .. && python scripts/build_engine.py --target <triple> --out desktop/src-tauri/binaries
+cd desktop && npm install
+NOVELOS_UI_DIR=../web/out npm run build                 # stages the UI and runs tauri build
+```
+
+`<triple>` is your Rust target, for example `x86_64-pc-windows-msvc` (`rustc -vV` prints it).
+Installers appear under `desktop/src-tauri/target/release/bundle/`. Local builds do not need the
+updater signing key; see [`docs/RELEASE.md`](docs/RELEASE.md) for what the release needs.
+
 ## Pull requests
 
-Keep changes in your area, write a clear message, add a `CHANGELOG.md` line under "Unreleased",
+Keep changes in your area, write a clear message, add a `CHANGELOG.md` line under the next version,
 and make sure CI is green. Don't commit `web/package-lock.json` unless you changed dependencies.
