@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
-from sqlmodel import Session, func, or_, select
+from sqlmodel import Session, or_, select
 
 from .. import events
 from ..agents import reflect
@@ -588,14 +588,20 @@ def create_sample(session: Session = Depends(get_session)):
     return project_out(session, p)
 
 
+def _contains_pattern(text: str) -> str:
+    """LIKE pattern matching `text` literally (user's % and _ are escaped; escape char is backslash)."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 # Light search used by the command palette: chapters and Codex entries across books.
 @router.get("/search")
 def search(q: str = "", session: Session = Depends(get_session)):
-    needle = f"%{q.strip()}%"
+    needle = _contains_pattern(q.strip())
     chapters = session.exec(select(Chapter.project_id, Chapter.number, Chapter.title)
-                            .where(func.lower(Chapter.title).like(needle.lower())).limit(20)).all() if q else []
+                            .where(Chapter.title.ilike(needle, escape="\\")).limit(20)).all() if q else []
     entries = session.exec(select(CodexEntry.project_id, CodexEntry.id, CodexEntry.name, CodexEntry.kind)
-                           .where(func.lower(CodexEntry.name).like(needle.lower())).limit(20)).all() if q else []
+                           .where(CodexEntry.name.ilike(needle, escape="\\")).limit(20)).all() if q else []
     return {
         "chapters": [{"project_id": a, "number": b, "title": c} for a, b, c in chapters],
         "codex": [{"project_id": a, "id": b, "name": c, "kind": d} for a, b, c, d in entries],

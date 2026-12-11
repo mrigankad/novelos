@@ -235,7 +235,9 @@ def list_comments(project_id: str, round_id: Optional[str] = None, chapter: Opti
         q = q.where(BetaComment.reaction == reaction)
     if resolved is not None:
         q = q.where(BetaComment.resolved == resolved)
-    rows = session.exec(q.order_by(BetaComment.chapter, BetaComment.from_offset, BetaComment.created_at)).all()
+    # from_offset is nullable: NULLS FIRST keeps the order SQLite gives on Postgres too (NULLs sort last there).
+    rows = session.exec(q.order_by(BetaComment.chapter, BetaComment.from_offset.asc().nulls_first(),
+                                   BetaComment.created_at)).all()
     return [_comment_out(c, name) for c, name in rows]
 
 

@@ -148,7 +148,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
         with Session(engine()) as s:
             stmt = select(Memory).where(Memory.project_id == project_id)
             if terms:
-                stmt = stmt.where(or_(*[func.lower(Memory.content).contains(t) for t in terms]))
+                stmt = stmt.where(or_(*[Memory.content.icontains(t) for t in terms]))
             rows = s.exec(stmt).all()
             scored = sorted(rows, key=lambda m: (sum(m.content.lower().count(t) for t in terms)
                                                  + m.importance + (1 if m.pinned else 0)), reverse=True)

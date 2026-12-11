@@ -1,4 +1,4 @@
-from sqlmodel import Session, select
+﻿from sqlmodel import Session, select
 
 
 def _sample(client):
@@ -149,3 +149,17 @@ def test_exemption_hides_finding_and_records_decision(client):
 
     assert client.delete(f"{url}/exemptions/{f['key']}").status_code == 204
     assert f["key"] in {x["key"] for x in client.get(url).json()["findings"]}
+
+def test_search_is_case_insensitive_and_matches_wildcards_literally(client, project):
+    pid = project["id"]
+    client.post(f"/api/projects/{pid}/chapters", json={"title": "The Long 50% Drop"})
+    client.post(f"/api/projects/{pid}/chapters", json={"title": "Dawn"})
+    client.post(f"/api/projects/{pid}/codex", json={"kind": "character", "name": "Iris_Vale"})
+    client.post(f"/api/projects/{pid}/codex", json={"kind": "character", "name": "Iris Vale"})
+
+    hit = client.get("/api/search", params={"q": "long 50%"}).json()
+    assert [c["title"] for c in hit["chapters"]] == ["The Long 50% Drop"]
+    # % and _ are literal: a bare wildcard matches only names that really contain it, not every row
+    only_pct = client.get("/api/search", params={"q": "%"}).json()
+    assert [c["title"] for c in only_pct["chapters"]] == ["The Long 50% Drop"] and only_pct["codex"] == []
+    assert [e["name"] for e in client.get("/api/search", params={"q": "iris_"}).json()["codex"]] == ["Iris_Vale"]
