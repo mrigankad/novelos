@@ -15,6 +15,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from .. import events, jobs, llm
@@ -633,10 +634,46 @@ def author_message(session: Session, project_id: str, thread: Thread, body: str)
     return msg, runs
 
 
+def _claim_actions(session: Session, message_id: str) -> bool:
+    """Atomically take the quick replies off a message. True only for the request that found them
+    still there: the conditional UPDATE is one statement, so two requests that both read the
+    message cannot both win. Committed at once so the claim is visible to the other request."""
+    n = session.execute(text("UPDATE message SET actions = :empty WHERE id = :id AND CAST(actions AS TEXT) <> '[]'"),
+                        {"empty": "[]", "id": message_id}).rowcount
+    session.commit()
+    return n == 1
+
+
+def _restore_actions(session: Session, message_id: str, actions: list) -> None:
+    import json
+
+    session.execute(text("UPDATE message SET actions = :a WHERE id = :id"),
+                    {"a": json.dumps(actions), "id": message_id})
+    session.commit()
+
+
 def execute_action(session: Session, project_id: str, msg: Message, action: str) -> dict:
-    """Run a quick-reply action on a message. Returns {"ok", "runs": [...], "note"}."""
-    thread = session.get(Thread, msg.thread_id)
+    """Run a quick-reply action on a message. Returns {"ok", "runs": [...], "note"}.
+
+    The quick replies are claimed atomically before anything runs, so a double click or two
+    requests racing on the same card cannot both execute it: the second one raises ValueError
+    (the route answers 409). If the action then fails, the replies are put back."""
     spec = next((a for a in msg.actions or [] if a.get("action") == action), None)
+    if spec is None or action == "remember":
+        return _execute_action(session, project_id, msg, action, spec)
+    original = list(msg.actions or [])
+    if not _claim_actions(session, msg.id):
+        raise ValueError("This has already been handled.")
+    try:
+        return _execute_action(session, project_id, msg, action, spec)
+    except Exception:
+        session.rollback()
+        _restore_actions(session, msg.id, original)
+        raise
+
+
+def _execute_action(session: Session, project_id: str, msg: Message, action: str, spec: Optional[dict]) -> dict:
+    thread = session.get(Thread, msg.thread_id)
     chapter = thread.chapter if thread else None
     runs: list[Run] = []
     note = ""
