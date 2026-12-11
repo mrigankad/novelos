@@ -10,6 +10,7 @@ from ..meter import Meter
 # name -> module (under scripts.eval.suites) whose run(meter) returns a suite result.
 SUITE_MODULES: dict[str, str] = {
     "continuity": "continuity",
+    "temporal_memory": "temporal_memory",
 }
 
 Suite = Callable[[Meter], dict]
