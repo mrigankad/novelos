@@ -49,6 +49,21 @@ PROVIDERS: list[dict[str, Any]] = [
     {"id": "cursor_cli", "label": "Cursor login", "description": "Uses your Cursor subscription through the cursor-agent CLI. No API key.",
      "fields": ["default_model"], "needs_key": False, "default_base_url": "",
      "default_model": "", "help_url": "https://cursor.com/cli"},
+    {"id": "copilot_cli", "label": "GitHub Copilot login", "description": "Uses your GitHub Copilot subscription through the copilot CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "", "default_model": "",
+     "help_url": "https://github.com/features/copilot/cli"},
+    {"id": "opencode_cli", "label": "opencode login", "description": "Uses the providers you signed into with the opencode CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "", "default_model": "",
+     "help_url": "https://opencode.ai"},
+    {"id": "qwen_cli", "label": "Qwen Code login", "description": "Uses your Qwen account through the qwen CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "", "default_model": "",
+     "help_url": "https://github.com/QwenLM/qwen-code"},
+    {"id": "kimi_cli", "label": "Kimi CLI login", "description": "Uses your Kimi account through the kimi CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "", "default_model": "",
+     "help_url": "https://www.kimi.com"},
+    {"id": "amp_cli", "label": "Amp login", "description": "Uses your Amp account through the amp CLI. No API key.",
+     "fields": ["default_model"], "needs_key": False, "default_base_url": "", "default_model": "",
+     "help_url": "https://ampcode.com"},
     {"id": "gemini_cli", "label": "Gemini CLI login", "description": "Uses your Google sign-in through the gemini CLI. No API key.",
      "fields": ["default_model"], "needs_key": False, "default_base_url": "",
      "default_model": "", "help_url": "https://github.com/google-gemini/gemini-cli"},
@@ -143,6 +158,8 @@ PROVIDERS: list[dict[str, Any]] = [
 # Groups for the Connections list (search + group headers). Every entry belongs to one.
 GROUP_OF = {
     "claude_cli": "CLI logins", "codex_cli": "CLI logins", "cursor_cli": "CLI logins", "gemini_cli": "CLI logins",
+    "copilot_cli": "CLI logins", "opencode_cli": "CLI logins", "qwen_cli": "CLI logins", "kimi_cli": "CLI logins",
+    "amp_cli": "CLI logins",
     "anthropic": "Model makers", "openai": "Model makers", "gemini": "Model makers", "xai": "Model makers",
     "kimi": "Model makers", "deepseek": "Model makers", "mistral": "Model makers",
     "azure": "Clouds", "azure_foundry": "Clouds", "bedrock": "Clouds", "vertex": "Clouds",
@@ -284,7 +301,9 @@ def _has_claude_cli() -> bool:
 
 
 # CLI-login providers offered in the UI only when their binary is on PATH.
-CLI_OFFER_BINARIES = {"codex_cli": "codex", "cursor_cli": "cursor-agent", "gemini_cli": "gemini"}
+CLI_OFFER_BINARIES = {"codex_cli": "codex", "cursor_cli": "cursor-agent", "gemini_cli": "gemini",
+                      "copilot_cli": "copilot", "opencode_cli": "opencode", "qwen_cli": "qwen",
+                      "kimi_cli": "kimi", "amp_cli": "amp"}
 
 
 def _has_cli(provider: str) -> bool:

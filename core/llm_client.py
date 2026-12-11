@@ -216,7 +216,14 @@ CLI_BINARIES = {
     "codex_cli": ("codex", "Codex CLI", "Install the OpenAI Codex CLI (npm i -g @openai/codex), then run `codex login`."),
     "cursor_cli": ("cursor-agent", "Cursor agent", "Install Cursor's CLI (cursor.com/cli), then run `cursor-agent login`."),
     "gemini_cli": ("gemini", "Gemini CLI", "Install the Gemini CLI (npm i -g @google/gemini-cli), then start `gemini` once to sign in."),
+    "copilot_cli": ("copilot", "GitHub Copilot CLI", "Install the GitHub Copilot CLI, then run `copilot` and sign in with /login."),
+    "opencode_cli": ("opencode", "opencode CLI", "Install opencode (opencode.ai), then run `opencode auth login`."),
+    "qwen_cli": ("qwen", "Qwen Code CLI", "Install Qwen Code (npm i -g @qwen-code/qwen-code), then run `qwen` once to sign in."),
+    "kimi_cli": ("kimi", "Kimi CLI", "Install Kimi CLI (Moonshot), then run `kimi` once to log in."),
+    "amp_cli": ("amp", "Amp CLI", "Install the Amp CLI (ampcode.com), then run `amp login`."),
 }
+# CLIs whose non-interactive mode streams JSON events; the others return one text answer.
+STREAMING_CLIS = {"codex_cli", "cursor_cli", "gemini_cli"}
 
 _NON_INTERACTIVE_PREAMBLE = (
     "You are operating as a non-interactive text-generation engine, not a "
@@ -610,6 +617,19 @@ class LLMClient:
             if self.model:
                 cmd += ["--model", self.model]
             return cmd, prompt
+        # Text-only CLIs: the prompt is the argument of their print/run flag.
+        text_cmds = {
+            "copilot_cli": [binary, "-p"],
+            "opencode_cli": [binary, "run"],
+            "qwen_cli": [binary, "-p"],
+            "kimi_cli": [binary, "--print", "-p"],
+            "amp_cli": [binary, "-x"],
+        }
+        if name in text_cmds:
+            cmd = list(text_cmds[name])
+            if self.model and name in ("opencode_cli", "qwen_cli", "copilot_cli"):
+                cmd += ["--model", self.model]
+            return cmd + [prompt], ""
         raise LLMError(f"Unknown CLI provider '{name}'.")
 
     def _cli_error(self, name: str, detail: str) -> LLMError:
@@ -637,7 +657,7 @@ class LLMClient:
                 raise self._cli_error(name, f"exit {proc.returncode}: {stderr[-400:]}")
             if name == "codex_cli":
                 text = Path(out_path).read_text(encoding="utf-8").strip() if out_path else ""
-            elif name == "cursor_cli":
+            elif name not in ("gemini_cli",):
                 text = (proc.stdout or "").strip()
             else:
                 data = _last_json_object(proc.stdout or "")
@@ -825,7 +845,10 @@ class LLMClient:
             yield from self._stream_claude_cli(system, user)
             return
         if self.provider_name in CLI_BINARIES:
-            yield from self._stream_cli(self.provider_name, system, user)
+            if self.provider_name in STREAMING_CLIS:
+                yield from self._stream_cli(self.provider_name, system, user)
+            else:
+                yield self._complete_cli(self.provider_name, system, user)
             return
         if self.provider_name in ("gemini", "vertex"):
             yield self.complete(system, user, max_tokens=limit)

@@ -250,3 +250,47 @@ def test_stream_with_no_output_raises(cli_env):
     cli_env.setattr(llm_client.subprocess, "Popen", _popen_factory([]))
     with pytest.raises(LLMError):
         list(LLMClient(provider="gemini_cli").complete_stream("s", "u"))
+
+
+# --- text-only CLIs (copilot, opencode, qwen, kimi, amp) ------------------------
+
+TEXT_CLIS = {
+    "copilot_cli": ("copilot", ["-p"]),
+    "opencode_cli": ("opencode", ["run"]),
+    "qwen_cli": ("qwen", ["-p"]),
+    "kimi_cli": ("kimi", ["--print", "-p"]),
+    "amp_cli": ("amp", ["-x"]),
+}
+
+
+@pytest.mark.parametrize("name", list(TEXT_CLIS))
+def test_text_cli_completion_returns_stdout(cli_env, name):
+    binary, flags = TEXT_CLIS[name]
+    seen = {}
+
+    def fake_run(cmd, input=None, **kw):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout="  A short answer.\n", stderr="")
+
+    cli_env.setattr(llm_client.subprocess, "run", fake_run)
+    assert LLMClient(provider=name).complete(system="s", user="u") == "A short answer."
+    assert seen["cmd"][0] == f"/usr/bin/{binary}"
+    assert seen["cmd"][1:1 + len(flags)] == flags
+    assert "u" in seen["cmd"][-1]          # prompt is passed as the argument
+
+
+@pytest.mark.parametrize("name", list(TEXT_CLIS))
+def test_text_cli_stream_yields_whole_answer(cli_env, name):
+    def fake_run(cmd, input=None, **kw):
+        return subprocess.CompletedProcess(cmd, 0, stdout="Whole.", stderr="")
+
+    cli_env.setattr(llm_client.subprocess, "run", fake_run)
+    assert list(LLMClient(provider=name).complete_stream("s", "u")) == ["Whole."]
+
+
+@pytest.mark.parametrize("name", list(TEXT_CLIS))
+def test_text_cli_missing_binary_clear_error(cli_env, name):
+    cli_env.setattr(llm_client.shutil, "which", lambda n: None)
+    with pytest.raises(LLMError) as exc:
+        LLMClient(provider=name)
+    assert TEXT_CLIS[name][0] in str(exc.value)
