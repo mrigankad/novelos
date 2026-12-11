@@ -213,8 +213,8 @@ def ollama_local_base() -> str:
 
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
-DEFAULT_OPENAI_MODEL = "gpt-6.2-astra"
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_OPENAI_MODEL = "gpt-6.1-sol"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 DEFAULT_AZURE_API_VERSION = "2024-10-21"
 DEFAULT_FOUNDRY_API_VERSION = "2024-05-01-preview"
 
