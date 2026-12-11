@@ -18,12 +18,14 @@ from sqlmodel import Session, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
-from ..models import Agent, Chapter, ChapterVersion, ContinuityExemption, Message, Run, Thread
+from ..models import (Agent, Chapter, ChapterVersion, CodexEntry, ContinuityExemption, EntityState, Message, Project,
+                      Run, Thread)
 from ..models.base import now
 from ..services.continuity import continuity_findings
 from . import context as ctx
 from . import memory as mem
 from . import outline
+from . import rerank
 
 TASKS = ("plan", "draft", "revise", "edit", "check", "voice", "chat")
 PIPELINE = ("plan", "draft", "edit", "check")
@@ -69,6 +71,37 @@ def pick_agent(session: Session, project_id: str, task: str, chapter: Optional[i
             if a:
                 return a
     return next((a for a in agents if a.role == role), None)
+
+
+DEFAULT_CANDIDATES = 2  # best-of-N per beat; the studio can set 1 (no rerank) to 4
+
+
+def candidate_count(s: Session, project_id: str) -> int:
+    p = s.get(Project, project_id)
+    raw = (p.bible or {}).get("draft_candidates") if p else None
+    try:
+        n = int(raw) if raw is not None else DEFAULT_CANDIDATES
+    except (TypeError, ValueError):
+        n = DEFAULT_CANDIDATES
+    return max(1, min(4, n))
+
+
+def entity_states(s: Session, project_id: str, chapter: Optional[int]) -> list[tuple[str, str]]:
+    """Latest author-set state per Codex entity, up to the chapter: [(name, state)]."""
+    stmt = (select(EntityState, CodexEntry)
+            .join(CodexEntry, CodexEntry.id == EntityState.codex_entry_id)
+            .where(EntityState.project_id == project_id))
+    if chapter is not None:
+        stmt = stmt.where(EntityState.chapter <= chapter)
+    latest: dict[str, tuple[str, str]] = {}
+    for st, entry in s.exec(stmt.order_by(EntityState.chapter, EntityState.created_at)).all():
+        latest[entry.id] = (entry.name, st.state)
+    return list(latest.values())
+
+
+def recall_facts(s: Session, project_id: str, agent: Agent, query: str, chapter: Optional[int]) -> list[str]:
+    return [m.content for m in mem.recall(s, project_id, query, agent_id=agent.id, chapter=chapter,
+                                          k=8, touch=False)]
 
 
 def get_chapter(session: Session, project_id: str, n: int) -> Optional[Chapter]:
@@ -364,28 +397,54 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
 
     elif task == "draft":
         items = outline.budgeted_beats(ch.beats, ch.target_words) if ch else []
+        rerank_log: list = []
+        pool: list = []  # per beat: every candidate's prose, in order
         if items:
-            # Outline-controlled: one call per beat, each with its budget, then a cheap check.
+            # Outline-controlled: per beat, N candidates (studio setting, default 2), reranked
+            # against memory and entity states, then a cheap check on the chosen segments.
             pack = ctx.build(s, project_id, agent, task, chapter, instruction)
+            n_cand = candidate_count(s, project_id)
+            states = entity_states(s, project_id, chapter)
             segments, raws = [], []
             for i, item in enumerate(items):
                 so_far = "\n\n".join(segments)
                 user = pack.user + ("\n\n## Draft so far (its end)\n..." + ctx.last_words(so_far, 600) if so_far else "") \
                     + "\n\n## Your task\n" + outline.beat_spec(i, len(items), item)
-                raw_i = _complete(s, run_id, agent, pack.system, user)
-                raws.append(raw_i)
-                segments.append(_clean_prose(raw_i))
+                cand_raw = [_complete(s, run_id, agent, pack.system, user) for _ in range(n_cand)]
+                cands = [_clean_prose(r) for r in cand_raw]
+                best, scored = 0, None
+                if n_cand > 1:
+                    facts = recall_facts(s, project_id, agent, item["text"], chapter)
+                    best, scored = rerank.rerank(
+                        item["text"], item["words"] or outline.MIN_BUDGET, cands, facts=facts, states=states,
+                        judge=lambda system, user_msg: _complete(s, run_id, agent, system, user_msg))
+                    rerank_log.append({"beat": i + 1, "best": best + 1,
+                                       "scores": [{"candidate": x.index + 1, "total": x.total,
+                                                   "coverage": x.coverage, "judge_vote": x.judge_vote,
+                                                   "violations": x.violations} for x in scored]})
+                raws.append(cand_raw[best])
+                segments.append(cands[best])
+                pool.append(cands)
             raw = "\n".join(raws)
             prose = "\n\n".join(x for x in segments if x)
             beat_report = outline.check_beats(items, segments)
             out["beat_report"] = beat_report
+            if rerank_log:
+                out["rerank"] = rerank_log
         else:
             spec = "Write the full chapter prose now, then the [SCRIBE_STATE_UPDATE] block."
             pack = ctx.build(s, project_id, agent, task, chapter, instruction, task_spec=spec)
             raw = _complete(s, run_id, agent, pack.system, pack.user)
             prose = _clean_prose(raw)
         run = s.get(Run, run_id)
-        _version(s, ch, "draft", prose, agent, run.model if run else "")
+        draft_v = _version(s, ch, "draft", prose, agent, run.model if run else "")
+        if rerank_log:  # losing candidates are kept as alternates, not discarded
+            for i, cands in enumerate(pool):
+                best = rerank_log[i]["best"] - 1
+                for k, text in enumerate(cands):
+                    if k != best and text.strip():
+                        _version(s, ch, "candidate", text, agent, run.model if run else "",
+                                 note=f"beat {i + 1} alternate {k + 1} of draft {draft_v.id}")
         _set_text(s, ch, prose, status="drafted")
         facts = mem.facts_from_scribe(raw)
         if not facts and prose:

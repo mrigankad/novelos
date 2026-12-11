@@ -47,6 +47,15 @@ def stub(monkeypatch, draft_log):
     monkeypatch.setattr(llm, "complete", complete)
 
 
+def set_candidates(pid, n):
+    from server.models import Project
+    with Session(engine()) as s:
+        p = s.get(Project, pid)
+        p.bible = {**(p.bible or {}), "draft_candidates": n}
+        s.add(p)
+        s.commit()
+
+
 def scribe(pid):
     with Session(engine()) as s:
         return runtime.ensure_cast(s, pid)[1].id  # Scribe
@@ -103,6 +112,7 @@ def test_draft_goes_beat_by_beat_with_budgets_and_records_the_check(client, proj
         {"text": "Iris finds the letter under the sink", "words": 300},
         {"text": "The river drops and the gate sticks", "words": 300},
     ])
+    set_candidates(pid, 1)  # one candidate per beat: the plain outline path
     log = []
     stub(monkeypatch, log)
     run = runtime.run_task(pid, scribe(pid), "draft", 1)
