@@ -264,6 +264,15 @@ def _complete(s: Session, run_id: str, agent: Agent, system: str, user: str,
     return text or ""
 
 
+def _replan(s: Session, run_id: str, agent: Agent, items: list[dict], done: int, target: int,
+            segments: list[str]) -> tuple[list[dict], list[str]]:
+    """One cheap model call after a beat: may split, merge or rewrite the beats still ahead."""
+    last = ctx.last_words("\n\n".join(segments), 600)
+    reply = _complete(s, run_id, agent, outline.REPLAN_SYSTEM,
+                      outline.replan_prompt(items, done, target, last))
+    return outline.replan_remaining(items, done, reply, target)
+
+
 def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "") -> ChapterVersion:
     v = ChapterVersion(chapter_id=ch.id, kind=kind, text=text, word_count=len(text.split()),
                        produced_by=f"agent:{agent.id}", model=model, note=note)
@@ -406,7 +415,10 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
             n_cand = candidate_count(s, project_id)
             states = entity_states(s, project_id, chapter)
             segments, raws = [], []
-            for i, item in enumerate(items):
+            replans: list[dict] = []
+            i = 0
+            while i < len(items):
+                item = items[i]
                 so_far = "\n\n".join(segments)
                 user = pack.user + ("\n\n## Draft so far (its end)\n..." + ctx.last_words(so_far, 600) if so_far else "") \
                     + "\n\n## Your task\n" + outline.beat_spec(i, len(items), item)
@@ -425,6 +437,16 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
                 raws.append(cand_raw[best])
                 segments.append(cands[best])
                 pool.append(cands)
+                i += 1
+                if i < len(items):
+                    items, changes = _replan(s, run_id, agent, items, i, ch.target_words, segments)
+                    if changes:
+                        replans.append({"after_beat": i, "changes": changes})
+                        say(f"Re-planned after beat {i}: " + "; ".join(changes) + ". "
+                            f"{len(items) - i} beats remain, budgets fitted to the {ch.target_words}-word target.",
+                            intent="note")
+            if replans:
+                out["replans"] = replans
             raw = "\n".join(raws)
             prose = "\n\n".join(x for x in segments if x)
             beat_report = outline.check_beats(items, segments)

@@ -14,6 +14,7 @@ format, still accepted everywhere) or {"text": str, "words": int}.
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from typing import Iterable
 
 from . import memory as mem
@@ -113,3 +114,64 @@ def check_beats(items: list[dict], segments: list[str]) -> dict:
     }
 
 
+
+
+# ---- revisable plan -----------------------------------------------------------------
+# After each beat the Scribe may re-plan what is still ahead: split a beat, merge two, or rewrite
+# one. Beats already written are never touched. Budgets for the remaining beats are re-fitted so
+# the whole chapter still lands on its target.
+
+REPLAN_SYSTEM = ("You re-plan the remaining beats of a chapter while it is being drafted. Reply with the "
+                 "revised remaining beats only, one per line as '- <beat> | ~<words> words'. You may split a "
+                 "beat in two, merge two beats, or rewrite one. Reply KEEP if the plan still holds. Never "
+                 "touch beats that are already written.")
+MAX_BEATS = 12
+
+
+def bullet_lines(text: str) -> list[str]:
+    return [ln.strip()[1:].strip() for ln in (text or "").splitlines()
+            if ln.strip().startswith(("-", "*")) and ln.strip()[1:].strip()]
+
+
+def replan_prompt(items: list[dict], done: int, target: int, last_text: str) -> str:
+    """The user message for a re-plan: the beat just written, the draft's end and the beats ahead."""
+    written = sum((it["words"] or MIN_BUDGET) for it in items[:done])
+    ahead = "\n".join(f"- {it['text']} | ~{it['words'] or MIN_BUDGET} words" for it in items[done:])
+    return (f"## Beat just written\n- {items[done - 1]['text']}\n\n"
+            f"## Draft so far (its end)\n...{last_text}\n\n"
+            f"## Remaining beats\n{ahead}\n\n"
+            f"## Budget\nChapter target about {target} words; about {written} already planned for written beats. "
+            f"Fit the remaining beats into about {max(0, target - written)} words.")
+
+
+def replan_remaining(items: list[dict], done: int, reply: str, target: int) -> tuple[list[dict], list[str]]:
+    """Apply a re-plan. Returns (items, changes). Unchanged when the reply is KEEP, empty or
+    would exceed MAX_BEATS. Beats [0, done) are copied through untouched."""
+    lines = bullet_lines(reply)
+    tail = parse_beats(lines) if lines else []
+    if not tail or done >= len(items) or done + len(tail) > MAX_BEATS:
+        return items, []
+    fixed = items[:done]
+    written = sum((it["words"] or MIN_BUDGET) for it in fixed)
+    remaining_target = max(MIN_BUDGET * len(tail), int(target or 0) - written)
+    tail = budgeted_beats(tail, remaining_target)
+    old = [it["text"] for it in items[done:]]
+    new = [it["text"] for it in tail]
+    changes: list[str] = []
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, old, new).get_opcodes():
+        if tag == "equal":
+            continue
+        was, now_ = "; ".join(old[i1:i2]), "; ".join(new[j1:j2])
+        if tag == "delete":
+            changes.append(f"dropped '{was}'")
+        elif tag == "insert":
+            changes.append(f"added '{now_}'")
+        elif (i2 - i1, j2 - j1) == (1, 2):
+            changes.append(f"split '{was}' into '{now_}'")
+        elif (i2 - i1, j2 - j1) == (2, 1):
+            changes.append(f"merged '{was}' into '{now_}'")
+        else:
+            changes.append(f"rewrote '{was}' as '{now_}'")
+    if not changes:
+        return items, []
+    return fixed + tail, changes

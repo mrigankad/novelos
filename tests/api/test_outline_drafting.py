@@ -38,6 +38,8 @@ def stub(monkeypatch, draft_log):
             return "- Iris has the letter", llm.Route("fake", "fake-1"), "fake-1"
         if "Plan this chapter" in user:
             return PLAN, llm.Route("fake", "fake-1"), "fake-1"
+        if "re-plan the remaining" in system:
+            return "KEEP", llm.Route("fake", "fake-1"), "fake-1"
         draft_log.append(user)
         for key, seg in SEGMENTS.items():
             if f"beat {[k for k in SEGMENTS].index(key) + 1} of 3" in user:
