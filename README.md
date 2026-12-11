@@ -62,6 +62,21 @@ python -m pytest
 cd web && npm run typecheck && npm run lint && npx next build
 ```
 
+### Running E2E
+
+The Playwright suite in `web/e2e/` runs against a real API and studio. `npm run e2e` starts the
+FastAPI server (uvicorn on port 8765) and `next dev` on port 3100, each on a fresh temporary database,
+with `NOVEL_OS_LLM=fake` so no model or key is needed. Specs run one after another, in file-name order,
+because they share one database: the first-run import comes first, on an empty library.
+
+```bash
+cd web
+npx playwright install chromium   # once per machine
+npm run e2e
+```
+
+Set `E2E_API_PORT`, `E2E_WEB_PORT` or `E2E_PYTHON` (the interpreter for uvicorn) to change the defaults.
+
 ## License
 
 Novel OS is free software, licensed under the **GNU Affero General Public License v3.0 or later** ([LICENSE](LICENSE)).
