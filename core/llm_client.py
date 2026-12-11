@@ -66,7 +66,16 @@ def llm_timeout() -> float:
     return value if value > 0 else DEFAULT_LLM_TIMEOUT
 
 
+_RETRYABLE_AWS_CODES = {"ThrottlingException", "Throttling", "ServiceUnavailableException",
+                        "ModelTimeoutException", "ModelNotReadyException", "InternalServerException"}
+
+
 def _status_of(exc: BaseException) -> Optional[int]:
+    resp = getattr(exc, "response", None)
+    if isinstance(resp, dict):  # botocore ClientError
+        meta = resp.get("ResponseMetadata") or {}
+        if isinstance(meta.get("HTTPStatusCode"), int):
+            return meta["HTTPStatusCode"]
     for obj in (exc, getattr(exc, "response", None)):
         for attr in ("status_code", "status", "code"):
             v = getattr(obj, attr, None) if obj is not None else None
@@ -81,6 +90,9 @@ def is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
     if any(c.__name__ in _RETRYABLE_NAMES for c in type(exc).__mro__):
+        return True
+    resp = getattr(exc, "response", None)
+    if isinstance(resp, dict) and (resp.get("Error") or {}).get("Code") in _RETRYABLE_AWS_CODES:
         return True
     status = _status_of(exc)
     return status == 429 or (status is not None and 500 <= status < 600)
@@ -437,18 +449,61 @@ class LLMClient:
         return token.token
 
     def _build_bedrock(self):
-        """Claude on AWS Bedrock. Credentials come from the normal AWS chain
-        (env vars, ~/.aws profile, SSO); the region from base_url or AWS_REGION."""
+        """AWS Bedrock through the Converse API (boto3 bedrock-runtime), so any model
+        works: Claude, Llama, Nova, Mistral, DeepSeek. Credentials come from the normal
+        AWS chain (env vars, ~/.aws profile, SSO). Region: base_url, else AWS_REGION /
+        AWS_DEFAULT_REGION. Profile: NOVEL_OS_AWS_PROFILE, else AWS_PROFILE."""
         try:
-            from anthropic import AnthropicBedrock  # type: ignore
+            import boto3  # type: ignore
+            from botocore.config import Config  # type: ignore
         except ImportError as e:
-            raise LLMError('Install: pip install "anthropic[bedrock]"') from e
+            raise LLMError("Install: pip install boto3") from e
         region = (self._explicit_base_url or os.environ.get("AWS_REGION")
                   or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1")
+        profile = os.environ.get("NOVEL_OS_AWS_PROFILE") or os.environ.get("AWS_PROFILE") or None
         try:
-            return AnthropicBedrock(aws_region=region, timeout=self.timeout, max_retries=0)
-        except Exception as e:  # botocore missing or bad config
+            session = boto3.Session(profile_name=profile, region_name=region)
+            return session.client("bedrock-runtime", config=Config(
+                read_timeout=max(self.timeout, 1.0), connect_timeout=min(self.timeout, 10.0),
+                retries={"max_attempts": 1, "mode": "standard"}))
+        except Exception as e:  # missing profile, bad region, no credentials library
             raise LLMError(f"AWS Bedrock isn't configured: {e}") from e
+
+    def _converse_kwargs(self, system: str, user: str, limit: int) -> dict:
+        inference: dict = {"maxTokens": limit}
+        if self.temperature is not None:
+            inference["temperature"] = float(self.temperature)
+        kw: dict = {"modelId": self.model,
+                    "messages": [{"role": "user", "content": [{"text": user}]}],
+                    "inferenceConfig": inference}
+        if system:
+            kw["system"] = [{"text": system}]
+        return kw
+
+    def _complete_bedrock(self, system: str, user: str) -> str:
+        resp = self._backend.converse(**self._converse_kwargs(system, user, self.max_tokens))
+        content = (((resp.get("output") or {}).get("message") or {}).get("content")) or []
+        text = "".join(block.get("text", "") for block in content if isinstance(block, dict))
+        usage = resp.get("usage") or {}
+        self.last_usage = {"input": int(usage.get("inputTokens", 0) or 0),
+                           "output": int(usage.get("outputTokens", 0) or 0)}
+        return text
+
+    def _stream_bedrock(self, system: str, user: str, limit: int) -> Iterator[str]:
+        resp = self._backend.converse_stream(**self._converse_kwargs(system, user, limit))
+        for event in resp.get("stream", []):
+            if "contentBlockDelta" in event:
+                text = ((event["contentBlockDelta"] or {}).get("delta") or {}).get("text")
+                if text:
+                    yield text
+            elif "metadata" in event:
+                usage = (event["metadata"] or {}).get("usage") or {}
+                self.last_usage = {"input": int(usage.get("inputTokens", 0) or 0),
+                                   "output": int(usage.get("outputTokens", 0) or 0)}
+            else:
+                for key, value in event.items():  # error members such as throttlingException
+                    if key.endswith("Exception"):
+                        raise LLMError(f"AWS Bedrock error ({key}): {(value or {}).get('message', '')}")
 
     def _build_gemini(self):
         try:
@@ -657,7 +712,9 @@ class LLMClient:
             return self._complete_claude_cli(system, user)
         if self.provider_name in CLI_BINARIES:
             return self._complete_cli(self.provider_name, system, user)
-        if self.provider_name in ("anthropic", "bedrock"):
+        if self.provider_name == "bedrock":
+            return self._complete_bedrock(system, user)
+        if self.provider_name == "anthropic":
             return self._complete_anthropic(system, user)
         if self.provider_name == "gemini":
             return self._complete_gemini(system, user)
@@ -668,7 +725,10 @@ class LLMClient:
         """Yield text chunks as they arrive. Anthropic and every OpenAI-shaped backend
         stream natively; other backends yield the whole completion once."""
         limit = max_tokens or self.max_tokens
-        if self.provider_name in ("anthropic", "bedrock"):
+        if self.provider_name == "bedrock":
+            yield from self._stream_bedrock(system, user, limit)
+            return
+        if self.provider_name == "anthropic":
             with self._backend.messages.stream(
                 model=self.model, max_tokens=limit, system=system,
                 messages=[{"role": "user", "content": user}], **self._temperature_kw(),

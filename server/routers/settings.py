@@ -84,7 +84,7 @@ PROVIDERS: list[dict[str, Any]] = [
      "labels": {"base_url": "Models endpoint", "api_key": "API key (blank = Entra ID sign-in)", "default_model": "Deployment name"},
      "default_base_url": "https://YOUR-RESOURCE.services.ai.azure.com/models", "default_model": "",
      "help_url": "https://learn.microsoft.com/azure/ai-foundry/model-inference/overview"},
-    {"id": "bedrock", "label": "AWS Bedrock", "description": "Claude on AWS, using your AWS credentials (env, profile or SSO).",
+    {"id": "bedrock", "label": "AWS Bedrock", "description": "Claude, Llama, Nova, Mistral and DeepSeek on AWS, using your AWS credentials (env, profile or SSO).",
      "fields": ["base_url", "default_model"], "needs_key": False,
      "labels": {"base_url": "AWS region", "default_model": "Model id"},
      "default_base_url": "us-east-1", "default_model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
