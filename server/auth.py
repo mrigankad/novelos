@@ -72,20 +72,63 @@ def _secret() -> bytes:
     raise RuntimeError(f"Could not create the session secret at {path}")
 
 
+TOKEN_VERSION = "v2"
+SESSION_VERSION_FILE = ".session_version"
+
+
+def _session_version_path():
+    return settings().data_dir / SESSION_VERSION_FILE
+
+
+def session_version() -> int:
+    """Counter stored in the data dir. Bumping it ends every session that was issued
+    before (sign out everywhere). Missing or unreadable means 1."""
+    try:
+        return max(1, int(_session_version_path().read_text(encoding="utf-8").strip()))
+    except (OSError, ValueError):
+        return 1
+
+
+def bump_session_version() -> int:
+    nxt = session_version() + 1
+    path = _session_version_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(str(nxt), encoding="utf-8")
+    os.replace(tmp, path)
+    return nxt
+
+
+def _signing_key() -> bytes:
+    """Server secret, bound to the current password. Changing NOVEL_OS_PASSWORD changes the
+    key, so every session signed under the old password stops verifying. The password
+    itself is never part of the key material that leaves the server (only its hash)."""
+    pw = password()
+    if not pw:
+        return _secret()
+    return _secret() + b"|" + hashlib.sha256(pw.encode("utf-8")).digest()
+
+
+def _sign(body: str) -> str:
+    return hmac.new(_signing_key(), body.encode(), hashlib.sha256).hexdigest()
+
+
 def issue() -> str:
     expires = int(time.time()) + SESSION_DAYS * 86400
-    body = f"v1.{expires}"
-    sig = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()
-    return f"{body}.{sig}"
+    body = f"{TOKEN_VERSION}.{expires}.{session_version()}"
+    return f"{body}.{_sign(body)}"
 
 
 def valid(token: Optional[str]) -> bool:
-    if not token or token.count(".") != 2:
+    if not token or token.count(".") != 3:
         return False
-    version, expires, sig = token.split(".")
-    body = f"{version}.{expires}"
-    good = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(sig, good) and expires.isdigit() and int(expires) > time.time()
+    version, expires, ver, sig = token.split(".")
+    if version != TOKEN_VERSION or not expires.isdigit() or not ver.isdigit():
+        return False
+    body = f"{version}.{expires}.{ver}"
+    good = _sign(body)
+    return (hmac.compare_digest(sig, good) and int(expires) > time.time()
+            and int(ver) == session_version())
 
 
 def cookie_secure(request_scheme: str) -> bool:
