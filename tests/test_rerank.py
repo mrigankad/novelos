@@ -59,3 +59,35 @@ def test_parse_vote_only_accepts_listed_candidates():
     assert rerank.parse_vote("BEST: 2", 3) == 1
     assert rerank.parse_vote("best: 9", 3) is None
     assert rerank.parse_vote("", 3) is None
+
+
+def test_the_judge_cannot_pick_a_candidate_with_more_state_violations():
+    back = "Mara walks in and Tomas grafts the first branch in the cold."
+    fine = "Tomas grafts the first branch in the cold, alone with the frost."
+    states = [("Mara", "dead")]
+    # the judge prefers the violating candidate, even though it may score close on coverage
+    best, scored = rerank.rerank(BEAT, 14, [back, fine], states=states, judge=lambda s, u: "BEST: 1")
+    assert best == 1
+    assert not any(x.judge_vote for x in scored)
+
+
+def test_the_judge_cannot_override_a_clearly_better_candidate():
+    # GOOD covers the beat; WEAK does not. Even a unanimous judge vote for WEAK is ignored.
+    best, scored = rerank.rerank(BEAT, 20, [GOOD, WEAK], judge=lambda s, u: "BEST: 2")
+    assert best == 0
+    assert scored[1].judge_vote is False
+
+
+def test_the_judge_vote_is_only_a_tie_break_within_the_margin():
+    assert rerank.JUDGE_MARGIN == 0.05
+    a = "Tomas grafts the first branch in the cold air quickly."
+    b = "Tomas grafts the first branch in the cold air quietly."
+    # equal deterministic scores: the vote decides
+    best, scored = rerank.rerank(BEAT, 10, [a, b], judge=lambda s, u: "BEST: 2")
+    assert scored[0].total == scored[1].total
+    assert best == 1 and scored[1].judge_vote is True
+    # a candidate scoring well outside the margin below the top cannot be picked by the vote
+    far = "Tomas grafts the first branch in the cold air quickly and then keeps going on and on about nothing."
+    best, scored = rerank.rerank(BEAT, 10, [a, far], judge=lambda s, u: "BEST: 2")
+    assert scored[0].total - scored[1].total > rerank.JUDGE_MARGIN
+    assert best == 0 and scored[1].judge_vote is False

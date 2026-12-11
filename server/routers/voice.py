@@ -14,7 +14,7 @@ from ..models import Chapter, Project, VoiceProfile, VoiceSample
 from ..models.base import now
 from ..voice import learn as learn_mod
 from ..voice.analyze import burrows_delta, compute_traits, match
-from ..voice.ingest import clean, read_upload
+from ..voice.ingest import MAX_UPLOAD_BYTES, clean, read_upload
 from ..voice.learn import get_or_create_profile
 
 router = APIRouter(tags=["voice"])
@@ -74,8 +74,12 @@ async def add_sample(project_id: str, request: Request, session: Session = Depen
         title = str(form.get("title") or "")
         up = form.get("file")
         if up is not None and hasattr(up, "read"):
+            # Read one byte past the cap: anything longer is refused without buffering the rest.
+            raw = await up.read(MAX_UPLOAD_BYTES + 1)
+            if len(raw) > MAX_UPLOAD_BYTES:
+                raise HTTPException(413, "Uploads are limited to 15 MB.")
             try:
-                text = read_upload(up.filename or "", await up.read())
+                text = read_upload(up.filename or "", raw)
             except ValueError as e:
                 raise HTTPException(400, str(e))
             title = title or (up.filename or "Upload")

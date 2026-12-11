@@ -57,7 +57,7 @@ def list_proposals(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     rows = session.exec(select(CodexProposal).where(CodexProposal.project_id == project_id,
                                                     CodexProposal.status == "open")
-                        .order_by(CodexProposal.first_chapter, CodexProposal.name)).all()
+                        .order_by(CodexProposal.first_chapter.asc().nulls_first(), CodexProposal.name)).all()
     return [_out(x) for x in rows]
 
 

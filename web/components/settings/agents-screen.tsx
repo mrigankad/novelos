@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { BrandIcon } from "@/components/brand-icon";
@@ -128,11 +129,9 @@ function RoleRow({ meta, row, connections, fallback, onTry }: {
       <td className="block py-1.5 md:table-cell md:py-4 md:pr-4">
         <span className="label mb-1 block md:hidden">Temperature</span>
         <div className="flex items-center gap-3">
-          <input type="range" min={0} max={1.5} step={0.05} value={temp} aria-label={`${meta.label} temperature`}
-            className="w-32 accent-[var(--color-ink)]"
-            onChange={(e) => setTemp(Number(e.target.value))}
-            onPointerUp={() => save.mutate({ ...row, temperature: temp })}
-            onKeyUp={() => save.mutate({ ...row, temperature: temp })} />
+          <Slider className="w-32" min={0} max={1.5} step={0.05} value={temp} label={`${meta.label} temperature`}
+            valueText={temp.toFixed(2)} onChange={setTemp}
+            onCommit={(v) => save.mutate({ ...row, temperature: v })} />
           <span className="w-9 text-[13px] tabular-nums text-body">{temp.toFixed(2)}</span>
         </div>
       </td>

@@ -37,12 +37,23 @@ def engine():
                 cur.execute("PRAGMA foreign_keys=ON")
                 cur.execute("PRAGMA busy_timeout=5000")
                 cur.close()
+        else:
+            @event.listens_for(_engine, "connect")
+            def _utc(conn, _record):  # noqa: ANN001
+                # models.base.now() is tz-aware UTC, stored in naive DateTime
+                # columns. Postgres converts aware values into the session zone,
+                # so pin the session to UTC to match what SQLite stores.
+                cur = conn.cursor()
+                cur.execute("SET TIME ZONE 'UTC'")
+                cur.close()
     return _engine
 
 
 def reset_engine() -> None:
     """Tests: drop the cached engine after changing settings."""
     global _engine
+    if _engine is not None:
+        _engine.dispose()
     _engine = None
     settings.cache_clear()
 

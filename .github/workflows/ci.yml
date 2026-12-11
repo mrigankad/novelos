@@ -1,7 +1,8 @@
 name: CI
 
 # Every push to the main lines and every pull request gets an answer from the
-# repository itself: tests, migrations, types, lint and a production build.
+# repository itself: tests, migrations, types, lint, a production build, an end-to-end
+# run of the studio, the stub eval suite and a Docker build of the all-in-one image.
 on:
   push:
     branches: [dev, main, "redesign/**"]
@@ -56,6 +57,55 @@ jobs:
       - name: Launcher imports
         run: python -m novel_os --help
 
+      # Deterministic, no network: the stub provider answers every model call. Once, on the newest Python.
+      - name: Eval smoke (stub)
+        if: matrix.python == '3.13'
+        run: python -m scripts.eval --suite all --provider stub --out "${{ runner.temp }}/eval-results"
+
+  postgres:
+    name: Postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: novel_os_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Each test gets its own schema on this server (tests/conftest.py).
+      NOVEL_OS_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/novel_os_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt "psycopg[binary]>=3.1"
+
+      - name: pytest on Postgres
+        run: python -m pytest tests -q -o addopts=""
+
+      - name: Migration round trip on Postgres (upgrade, downgrade base, upgrade)
+        run: python -m pytest tests/api/test_migration_roundtrip.py tests/api/test_migrations.py -q -o addopts=""
+
   web:
     name: Web
     runs-on: ubuntu-latest
@@ -86,3 +136,80 @@ jobs:
 
       - name: Build (standalone)
         run: npx next build
+
+  e2e:
+    name: E2E (Playwright, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Install Chromium and its system libraries
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      # playwright.config.ts starts uvicorn (NOVEL_OS_LLM=fake) and next dev on spare ports.
+      # The HTML report is written to web/playwright-report so it can be uploaded on failure.
+      - name: E2E
+        working-directory: web
+        env:
+          E2E_PYTHON: python
+        run: npm run e2e -- --reporter=list,html
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  docker:
+    name: Docker (all target, no push)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the all-in-one image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: all
+          push: false
+          load: true
+          tags: novel-os:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Report image size
+        run: docker image ls novel-os:ci --format "{{.Repository}}:{{.Tag}} {{.Size}}"

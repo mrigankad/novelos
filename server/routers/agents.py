@@ -13,6 +13,7 @@ from ..agents import runtime
 from ..db import get_session
 from ..llm import resolve
 from ..models import Agent, Chapter, Message, Project, Run, Thread
+from ..providers_guard import check_provider
 
 router = APIRouter(tags=["agents"])
 
@@ -75,6 +76,8 @@ class RunOut(BaseModel):
     output: dict
     created_at: str
     finished_at: Optional[str]
+    retryable: bool = False  # a failed run the UI may offer to re-submit
+    resume_count: int = 0
 
 
 class TaskIn(BaseModel):
@@ -120,7 +123,8 @@ def run_out(r: Run) -> RunOut:
     return RunOut(id=r.id, agent_id=r.agent_id, task=r.task, chapter=r.chapter, status=r.status, error=r.error,
                   provider=r.provider, model=r.model, tokens_in=r.tokens_in, tokens_out=r.tokens_out,
                   output=r.output or {}, created_at=r.created_at.isoformat(),
-                  finished_at=r.finished_at.isoformat() if r.finished_at else None)
+                  finished_at=r.finished_at.isoformat() if r.finished_at else None,
+                  retryable=r.status == "failed" and jobs.can_retry(r), resume_count=r.resume_count)
 
 
 def _model_line(s: Session, a: Agent) -> tuple[str, str]:
@@ -173,7 +177,9 @@ def create_agent(pid: str, body: AgentIn, s: Session = Depends(get_session)):
     if not body.name.strip():
         raise HTTPException(422, "Give the agent a name")
     runtime.ensure_cast(s, pid)
-    a = Agent(project_id=pid, **body.model_dump())
+    data = body.model_dump()
+    data["provider"] = check_provider(data.get("provider") or "")
+    a = Agent(project_id=pid, **data)
     s.add(a)
     s.commit()
     s.refresh(a)
@@ -183,7 +189,10 @@ def create_agent(pid: str, body: AgentIn, s: Session = Depends(get_session)):
 @router.patch("/projects/{pid}/agents/{aid}", response_model=AgentOut)
 def update_agent(pid: str, aid: str, body: AgentPatch, s: Session = Depends(get_session)):
     a = _agent(s, pid, aid)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    patch = body.model_dump(exclude_unset=True)
+    if "provider" in patch and patch["provider"] is not None:
+        patch["provider"] = check_provider(patch["provider"])
+    for k, v in patch.items():
         setattr(a, k, v)
     s.add(a)
     s.commit()
@@ -288,6 +297,20 @@ def read_run(pid: str, rid: str, s: Session = Depends(get_session)):
     return run_out(r)
 
 
+@router.post("/projects/{pid}/runs/{rid}/retry", response_model=RunOut)
+def retry_run(pid: str, rid: str, s: Session = Depends(get_session)):
+    """Re-submit a failed run with the same input. The new run continues from the old run's
+    checkpoint when it saved one (a failed draft keeps its finished beats)."""
+    r = s.get(Run, rid)
+    if not r or r.project_id != pid:
+        raise HTTPException(404, "Run not found")
+    if r.status != "failed":
+        raise HTTPException(409, "Only a failed run can be retried")
+    if not jobs.can_retry(r):
+        raise HTTPException(409, "This run cannot be retried from here. Start it again from its screen.")
+    return run_out(jobs.retry(r, inline=runtime.SYNC))
+
+
 @router.post("/projects/{pid}/runs/{rid}/cancel", response_model=RunOut)
 def cancel_run(pid: str, rid: str, s: Session = Depends(get_session)):
     """Stop a run. Queued runs are cancelled at once; running ones stop at their next checkpoint
@@ -315,7 +338,8 @@ def chapter_status(pid: str, n: int, s: Session = Depends(get_session)):
         a = (agents.get(r.agent_id) if r and r.agent_id else None) or runtime.pick_agent(s, pid, task, n)
         stages.append({"task": task, "agent_id": a.id if a else None, "agent_name": a.name if a else "",
                        "role": a.role if a else "", "status": r.status if r else "idle",
-                       "run_id": r.id if r else None, "error": r.error if r else ""})
+                       "run_id": r.id if r else None, "error": r.error if r else "",
+                       "retryable": bool(r and r.status == "failed" and jobs.can_retry(r))})
     t = runtime.chapter_thread(s, pid, n)
     obj = s.exec(select(Message).where(Message.thread_id == t.id, Message.intent == "objection")
                  .order_by(Message.created_at.desc())).first()

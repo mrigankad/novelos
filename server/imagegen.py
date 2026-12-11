@@ -73,11 +73,31 @@ OPENAI_SIZES = {"1:1": "1024x1024", "2:3": "1024x1536", "3:4": "1024x1536", "9:1
 Fetch = Callable[[str], bytes]
 
 
+MAX_IMAGE_BYTES = 15 * 1024 * 1024
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+
+
 def _download(url: str) -> bytes:
+    """Fetch a generated image. Only image types, and at most MAX_IMAGE_BYTES, are accepted;
+    the body is streamed so an oversized response is cut off, not buffered whole."""
     with httpx.Client(timeout=60.0, follow_redirects=True) as c:
-        r = c.get(url)
-        r.raise_for_status()
-        return r.content
+        with c.stream("GET", url) as r:
+            r.raise_for_status()
+            ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+            if ctype not in IMAGE_TYPES:
+                raise ImageGenError("The provider's image link did not return an image.")
+            try:
+                declared = int(r.headers.get("content-length") or 0)
+            except ValueError:
+                declared = 0
+            if declared > MAX_IMAGE_BYTES:
+                raise ImageGenError("The generated image is larger than 15 MB.")
+            buf = bytearray()
+            for chunk in r.iter_bytes():
+                buf.extend(chunk)
+                if len(buf) > MAX_IMAGE_BYTES:
+                    raise ImageGenError("The generated image is larger than 15 MB.")
+            return bytes(buf)
 
 
 def generate(provider: str, prompt: str, *, aspect: str = "2:3", model: str = "", api_key: str = "",

@@ -1,11 +1,39 @@
+# Keep the build context small and free of local state. Everything here is either
+# not needed at runtime, is user data, or is host-specific (node_modules junctions, caches).
+
+# Version control, CI and tooling
 .git
 .github
 .claude
+.vscode
+.idea
+.mcp.json
+**/.DS_Store
+**/Thumbs.db
+
+# Python caches, envs and test output
 **/__pycache__
 **/*.py[cod]
 .pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
 .venv
 venv
+.tox
+
+# Tests, eval harness output, examples and docs (the runtime does not read them)
+tests
+eval
+examples
+docs
+CHANGELOG.md
+CONTRIBUTING.md
+requirements-dev.txt
+pytest.ini
+
+# Runtime data, secrets and user uploads: never bake them into an image
 data
 outputs
 projects
@@ -14,10 +42,24 @@ media
 .env
 .env.*
 !.env.example
+studio_settings.json
+*.log
+*.bak
+
+# Node: host dependencies are reinstalled inside the image; build output is regenerated
 web/node_modules
 web/.next
 web/.next-prod
 web/out
-docs/readme
-examples/last_smoke_run
-*.log
+web/test
+web/e2e
+web/test-results
+web/playwright-report
+web/coverage
+**/*.tsbuildinfo
+
+# Editor and worktree leftovers
+*.swp
+*.swo
+*.tmp
+**/*.orig

@@ -149,3 +149,20 @@ def test_docx_upload(client, project):
                     files={"file": ("s.docx", buf.getvalue(),
                                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document")})
     assert r.status_code == 201 and r.json()["word_count"] == 8 and r.json()["title"] == "Docx"
+
+
+# --- upload size cap -----------------------------------------------------------------
+
+def test_oversized_voice_upload_is_413(client, project):
+    from server.voice import ingest
+
+    big = b"a" * (ingest.MAX_UPLOAD_BYTES + 1)
+    r = client.post(f"/api/projects/{project['id']}/voice/samples",
+                    files={"file": ("sample.txt", big, "text/plain")})
+    assert r.status_code == 413
+
+
+def test_voice_upload_under_cap_still_works(client, project):
+    r = client.post(f"/api/projects/{project['id']}/voice/samples",
+                    files={"file": ("sample.txt", b"Plain prose for the sample.", "text/plain")})
+    assert r.status_code == 201

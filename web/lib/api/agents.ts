@@ -35,6 +35,9 @@ export interface Run {
   output: Record<string, unknown>;
   created_at: string;
   finished_at: string | null;
+  /** A failed run the server can re-submit with the same input. */
+  retryable: boolean;
+  resume_count: number;
 }
 
 export interface MessageAction { label: string; action: string; [k: string]: unknown }
@@ -77,7 +80,7 @@ export interface RoomChapter { number: number; title: string; status: string; as
 
 export interface Stage {
   task: Task; agent_id: string | null; agent_name: string; role: string;
-  status: Run["status"] | "idle"; run_id: string | null; error: string;
+  status: Run["status"] | "idle"; run_id: string | null; error: string; retryable: boolean;
 }
 export interface ChapterAgentStatus {
   thread_id: string;
@@ -122,6 +125,7 @@ export const agentsApi = {
     api.get<Run[]>(`${P(id)}/runs${chapter != null ? `?chapter=${chapter}` : ""}`),
   agentRuns: (id: string, aid: string, limit = 5) => api.get<Run[]>(`${P(id)}/runs?agent_id=${aid}&limit=${limit}`),
   cancel: (id: string, rid: string) => api.post<Run>(`${P(id)}/runs/${rid}/cancel`),
+  retry: (id: string, rid: string) => api.post<Run>(`${P(id)}/runs/${rid}/retry`),
   chapters: (id: string) => api.get<RoomChapter[]>(`${P(id)}/room/chapters`),
 
   chapterThread: (id: string, n: number) => api.get<Thread>(`${P(id)}/chapters/${n}/thread`),

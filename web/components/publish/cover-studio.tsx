@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { AlertTriangle, Box, Check, CircleCheck, CircleX, Copy, FileDown, ImageDown, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { QueryState } from "@/components/ui/query-state";
@@ -50,6 +50,9 @@ export function CoverStudio({ projectId }: { projectId: string }) {
 
   const caps = useQuery({ queryKey: publishKeys.capabilities(projectId), queryFn: () => publishApi.capabilities(projectId) });
   const pdfReady = caps.data?.pdf === true;
+  const pdfReasonId = useId();
+  // Why the print PDF button is disabled: shown as the tooltip and read by screen readers.
+  const pdfReason = caps.data ? "Install reportlab on the server to export print PDFs." : "Checking whether the server can export print PDFs.";
 
   const invalidate = () => qc.invalidateQueries({ queryKey: publishKeys.all(projectId) });
   const create = useMutation({
@@ -117,16 +120,24 @@ export function CoverStudio({ projectId }: { projectId: string }) {
                   <FileDown size={16} strokeWidth={S} />Export print PDF
                 </a>
               ) : (
-                <Button className="flex-1" disabled title={caps.data ? "Install reportlab on the server" : undefined}>
-                  <FileDown size={16} strokeWidth={S} />Export print PDF
-                </Button>
+                <>
+                  <Button className="flex-1" disabled title={pdfReason} aria-describedby={pdfReasonId}>
+                    <FileDown size={16} strokeWidth={S} />Export print PDF
+                  </Button>
+                  <span id={pdfReasonId} className="sr-only">{pdfReason}</span>
+                </>
               )
             ) : cover ? (
               <a href={coverApi.exportUrl(projectId, cover.id, "jpg")} className={buttonClass({ className: "flex-1" })}>
                 <ImageDown size={16} strokeWidth={S} />Export JPEG
               </a>
             ) : (
-              <Button className="flex-1" disabled><FileDown size={16} strokeWidth={S} />Export print PDF</Button>
+              <>
+                <Button className="flex-1" disabled title="Start this design first." aria-describedby={pdfReasonId}>
+                  <FileDown size={16} strokeWidth={S} />Export print PDF
+                </Button>
+                <span id={pdfReasonId} className="sr-only">Start this design first.</span>
+              </>
             )}
           </div>
         </div>

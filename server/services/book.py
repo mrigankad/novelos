@@ -44,8 +44,11 @@ def last_version(session: Session, chapter_id: str) -> Optional[ChapterVersion]:
 
 
 def snapshot(session: Session, ch: Chapter, kind: str = "snapshot", note: str = "",
-             produced_by: str = "author") -> ChapterVersion:
-    v = ChapterVersion(chapter_id=ch.id, kind=kind, text=ch.text, word_count=ch.word_count,
+             produced_by: str = "author", text: Optional[str] = None) -> ChapterVersion:
+    """Record a version of the chapter. `text` defaults to the chapter's current text; pass it when the
+    caller must record the text it is about to overwrite, not whatever the object holds now."""
+    body = ch.text if text is None else text
+    v = ChapterVersion(chapter_id=ch.id, kind=kind, text=body, word_count=len(body.split()),
                        produced_by=produced_by, note=note)
     session.add(v)
     return v

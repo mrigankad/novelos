@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Plus, Square, Trash2, X } from "lucide-react";
+import { Plus, RotateCw, Square, Trash2, X } from "lucide-react";
 import { createElement, useMemo, useState, type ReactNode } from "react";
 import { BrandIcon } from "@/components/brand-icon";
 import { Sheet } from "@/components/settings/sheet";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Badge, Skeleton } from "@/components/ui/page";
 import { Select } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -152,6 +153,7 @@ function ModelPicker({ agent, draft, set }: { agent?: Agent; draft: Draft; set: 
 
 function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const runs = useQuery({
     queryKey: agentKeys.agentRuns(projectId, agentId),
     queryFn: () => agentsApi.agentRuns(projectId, agentId, 5),
@@ -159,6 +161,11 @@ function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string
   const stop = useMutation({
     mutationFn: (rid: string) => agentsApi.cancel(projectId, rid),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["p", projectId, "run"] }),
+  });
+  const retry = useMutation({
+    mutationFn: (rid: string) => agentsApi.retry(projectId, rid),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["p", projectId, "run"] }),
+    onError: (e: Error) => toast(e.message, "error"),
   });
   if (runs.isLoading) return <Skeleton className="h-24" />;
   if (!runs.data?.length) return <p className="text-[13px] text-body">No runs yet.</p>;
@@ -170,16 +177,23 @@ function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string
             <p className="text-[13px] font-semibold text-ink">
               {TASK_LABEL[r.task] ?? r.task}{r.chapter != null && <span className="font-normal text-body"> · Ch {r.chapter}</span>}
             </p>
-            <p className="truncate text-[12px] text-muted" title={r.error || undefined}>
+            <p className="truncate text-[12px] text-muted">
               {[r.model || r.provider, `${r.tokens_in.toLocaleString()} in · ${r.tokens_out.toLocaleString()} out`, duration(r)]
                 .filter(Boolean).join(" · ")}
             </p>
+            {r.status === "failed" && r.error && <p className="text-[12px] text-fail">{r.error}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {(r.status === "running" || r.status === "queued") && (
               <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" disabled={stop.isPending}
                 onClick={() => stop.mutate(r.id)}>
                 <Square className="h-3 w-3" strokeWidth={1.75} /> Stop
+              </Button>
+            )}
+            {r.retryable && (
+              <Button size="sm" variant="secondary" className="h-6 px-2 text-[12px]" disabled={retry.isPending}
+                onClick={() => retry.mutate(r.id)}>
+                <RotateCw className="h-3 w-3" strokeWidth={1.75} /> Retry
               </Button>
             )}
             <Badge tone={RUN_TONE[r.status]}>{r.status}</Badge>
@@ -315,8 +329,8 @@ function AgentSheetBody({ projectId, agent, cast, chapters, open, onClose }: She
             <Label>Temperature</Label>
             <span className="text-[12px] font-semibold tabular-nums text-ink">{draft.temperature.toFixed(2)}</span>
           </div>
-          <input type="range" min={0} max={1.5} step={0.05} value={draft.temperature} aria-label="Temperature"
-            onChange={(e) => set({ temperature: Number(e.target.value) })} className="w-full accent-ink" />
+          <Slider min={0} max={1.5} step={0.05} value={draft.temperature} label="Temperature"
+            valueText={draft.temperature.toFixed(2)} onChange={(v) => set({ temperature: v })} />
           <div className="flex justify-between text-[11px] text-muted"><span>Precise</span><span>Adventurous</span></div>
         </div>
 

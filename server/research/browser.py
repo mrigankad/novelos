@@ -149,9 +149,9 @@ def is_public_ip(ip: str) -> bool:
                 or addr.is_reserved or addr.is_unspecified or not addr.is_global)
 
 
-def check_url(url: str) -> None:
-    """Refuse anything that is not http(s) to a public address. Resolves DNS and
-    requires every returned address to be public. Raises FetchError."""
+def _resolve_checked(url: str) -> tuple[str, list[str]]:
+    """Validate a URL and resolve its host once. Returns (host, addresses). Every
+    resolved address must be public; anything else raises FetchError."""
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         raise FetchError(f"Unsupported URL: {url}")
@@ -160,12 +160,43 @@ def check_url(url: str) -> None:
         infos = socket.getaddrinfo(u.hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError) as e:
         raise FetchError(f"Could not resolve {u.hostname}") from e
-    addrs = {info[4][0] for info in infos}
+    addrs = list(dict.fromkeys(info[4][0] for info in infos))
     if not addrs:
         raise FetchError(f"Could not resolve {u.hostname}")
     for a in addrs:
         if not is_public_ip(a):
             raise FetchError(f"Refusing to fetch a non-public address ({u.hostname})")
+    return u.hostname, addrs
+
+
+def check_url(url: str) -> None:
+    """Refuse anything that is not http(s) to a public address. Resolves DNS and
+    requires every returned address to be public. Raises FetchError."""
+    _resolve_checked(url)
+
+
+class _PinnedTransport(httpx.BaseTransport):
+    """Send a request to one address that was already validated (DNS rebinding guard).
+
+    The URL is rewritten to the IP so the socket connects there, while the Host header
+    (set by httpx from the original URL) and the TLS SNI name keep the original host, so
+    certificate checks and virtual hosting still work. A request for any other host is
+    refused, so a redirect can never slip past the pin."""
+
+    def __init__(self, host: str, ip: str, inner: httpx.BaseTransport | None = None):
+        self._host = host.lower()
+        self._ip = ip
+        self._inner = inner if inner is not None else httpx.HTTPTransport()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if (request.url.host or "").lower() != self._host:
+            raise FetchError("Refusing to connect to a host other than the validated one")
+        request.url = request.url.copy_with(host=self._ip)
+        request.extensions["sni_hostname"] = self._host
+        return self._inner.handle_request(request)
+
+    def close(self) -> None:
+        self._inner.close()
 
 
 @dataclass
@@ -174,30 +205,41 @@ class _Raw:
     status: int
     headers: httpx.Headers
     body: bytes
+    truncated: bool = False  # body was longer than the cap; body holds the first max_bytes
 
 
-def _get_checked(url: str, headers: dict[str, str]) -> _Raw:
-    """GET with redirects followed by hand: every hop is checked by check_url, at most
-    MAX_REDIRECTS hops. Body is read up to MAX_BYTES (+1 to detect overflow)."""
-    current = url
+def _get_once(url: str, headers: dict[str, str], max_bytes: int = MAX_BYTES) -> _Raw:
+    """One GET, no redirects followed. The host is validated and resolved once, and the
+    connection is pinned to that address. Body is read up to max_bytes; overflow is cut
+    and flagged in ``truncated``."""
+    host, addrs = _resolve_checked(url)
+    transport = _PinnedTransport(host, addrs[0], _transport)
     with httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers=headers,
-                      transport=_transport) as c:
-        for _hop in range(MAX_REDIRECTS + 1):
-            check_url(current)
-            with c.stream("GET", current) as r:
-                if r.status_code in _REDIRECT_CODES and r.headers.get("location"):
-                    location = urljoin(current, r.headers["location"])
-                    if _hop == MAX_REDIRECTS:
-                        raise FetchError(f"Too many redirects (more than {MAX_REDIRECTS})")
-                    current = location
-                    continue
-                chunks, size = [], 0
-                for chunk in r.iter_bytes():
-                    size += len(chunk)
-                    if size > MAX_BYTES:
-                        break  # keep what we have
-                    chunks.append(chunk)
-                return _Raw(url=current, status=r.status_code, headers=r.headers, body=b"".join(chunks))
+                      transport=transport) as c:
+        with c.stream("GET", url) as r:
+            chunks, size, truncated = [], 0, False
+            for chunk in r.iter_bytes():
+                size += len(chunk)
+                if size > max_bytes:
+                    truncated = True
+                    break
+                chunks.append(chunk)
+            return _Raw(url=url, status=r.status_code, headers=r.headers, body=b"".join(chunks),
+                        truncated=truncated)
+
+
+def _get_checked(url: str, headers: dict[str, str], max_bytes: int = MAX_BYTES) -> _Raw:
+    """GET with redirects followed by hand: every hop is validated and pinned by
+    _get_once, at most MAX_REDIRECTS hops."""
+    current = url
+    for _hop in range(MAX_REDIRECTS + 1):
+        r = _get_once(current, headers, max_bytes)
+        if r.status in _REDIRECT_CODES and r.headers.get("location"):
+            if _hop == MAX_REDIRECTS:
+                raise FetchError(f"Too many redirects (more than {MAX_REDIRECTS})")
+            current = urljoin(current, r.headers["location"])
+            continue
+        return r
     raise FetchError(f"Too many redirects (more than {MAX_REDIRECTS})")
 
 
@@ -328,17 +370,20 @@ atexit.register(_close_browsers)
 
 def route_guard(route, request) -> None:  # noqa: ANN001 - Playwright Route / Request
     """Playwright request hook. Only top-level documents go out, and only to public
-    addresses; scripts, images, XHR and everything else are aborted. A redirect hop
-    is a new request, so it is checked too."""
+    addresses; scripts, images, XHR and everything else are aborted. The document is
+    fetched here through the pinned client (not by Chromium, which would resolve DNS a
+    second time), and the result is handed back to the page. A redirect comes back as a
+    3xx for Chromium to follow, which is a new request and so passes through this hook."""
     if request.resource_type != "document":
         route.abort()
         return
     try:
-        check_url(request.url)
-    except FetchError:
+        r = _get_once(request.url, {"User-Agent": USER_AGENT})
+    except (FetchError, httpx.HTTPError):
         route.abort()
         return
-    route.continue_()
+    keep = {k: v for k, v in r.headers.items() if k.lower() in ("content-type", "location")}
+    route.fulfill(status=r.status, headers=keep, body=r.body)
 
 
 def _fetch_playwright(url: str) -> Page:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, Index
 from sqlmodel import Field, SQLModel
 
 from .base import created_field, fk, id_field, json_field, now
@@ -39,10 +39,14 @@ class Memory(SQLModel, table=True):
     style (voice observation), research (cited finding).
     """
 
+    # Recall and the rulings query order by pinned, importance, created_at within a project.
+    __table_args__ = (Index("ix_memory_project_rank", "project_id", "pinned", "importance", "created_at"),)
+
     id: str = id_field()
     project_id: str = fk("project")
+    # Deleting an agent keeps its memories: they become shared project memory (agent_id NULL).
     agent_id: Optional[str] = Field(default=None, foreign_key="agent.id", index=True, nullable=True,
-                                    ondelete="CASCADE")
+                                    ondelete="SET NULL")
     kind: str = Field(index=True)
     content: str
     chapter: Optional[int] = Field(default=None, index=True)
@@ -74,6 +78,8 @@ class Thread(SQLModel, table=True):
 
 
 class Message(SQLModel, table=True):
+    __table_args__ = (Index("ix_message_thread_created", "thread_id", "created_at"),)
+
     id: str = id_field()
     thread_id: str = fk("thread")
     # author | agent:<id> | system
@@ -100,6 +106,9 @@ class Run(SQLModel, table=True):
     status: str = "queued"  # queued | running | done | failed | cancelled
     input: dict = json_field()
     output: dict = json_field()
+    # Progress saved mid-job (beats drafted, chapters written). Survives a restart.
+    checkpoint: dict = json_field()
+    resume_count: int = 0  # times the boot recovery re-queued this run
     error: str = ""
     provider: str = ""
     model: str = ""

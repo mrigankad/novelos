@@ -71,7 +71,7 @@ def test_complete_claude_cli_parses_result(clean_env):
     client = _make_cli_client(clean_env)
     captured = {}
 
-    def fake_run(cmd, input=None, capture_output=None, text=None, encoding=None, timeout=None):
+    def fake_run(cmd, input=None, capture_output=None, text=None, encoding=None, timeout=None, env=None):
         captured["cmd"] = cmd
         captured["input"] = input
         return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"result": "Hello world"}), stderr="")

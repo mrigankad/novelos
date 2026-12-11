@@ -36,10 +36,51 @@ def test_password_mode_requires_sign_in(client, project, monkeypatch):
 def test_tampered_or_expired_sessions_fail(monkeypatch):
     token = auth.issue()
     assert auth.valid(token)
-    v, exp, sig = token.split(".")
-    assert not auth.valid(f"{v}.{int(exp) + 999}.{sig}")
-    assert not auth.valid(f"{v}.{exp}.{'0' * len(sig)}")
+    v, exp, ver, sig = token.split(".")
+    assert not auth.valid(f"{v}.{int(exp) + 999}.{ver}.{sig}")
+    assert not auth.valid(f"{v}.{exp}.{ver}.{'0' * len(sig)}")
     assert not auth.valid("garbage")
+    assert not auth.valid(f"v1.{exp}.{sig}")  # old format, issued before the version field
+
+
+def test_changing_the_password_ends_existing_sessions(monkeypatch):
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    token = auth.issue()
+    assert auth.valid(token)
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "a-new-password")
+    assert not auth.valid(token)
+
+
+def test_bumping_the_session_version_ends_existing_sessions(monkeypatch):
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    token = auth.issue()
+    assert auth.valid(token)
+    auth.bump_session_version()
+    assert not auth.valid(token)
+    assert auth.valid(auth.issue())
+
+
+def test_logout_all_signs_out_every_device(client, project, monkeypatch):
+    from server.routers import auth as auth_router
+    auth_router._attempts.clear()
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    assert client.post("/api/auth/login", json={"password": "orchard"}).status_code == 200
+    other_device = auth.issue()  # a cookie from another browser, issued before the logout
+    assert client.get("/api/projects").status_code == 200
+    assert client.post("/api/auth/logout-all").status_code == 200
+    client.cookies.clear()
+    assert client.get("/api/projects").status_code == 401
+    assert not auth.valid(other_device)
+
+
+def test_login_rate_limit_drops_expired_buckets(monkeypatch):
+    from server.routers import auth as auth_router
+    auth_router._attempts.clear()
+    auth_router._attempts["stale.example"] = [1.0, 2.0]  # long expired
+    auth_router._count_attempt("fresh.example", 10_000.0)
+    assert "stale.example" not in auth_router._attempts
+    assert auth_router._attempts == {"fresh.example": [10_000.0]}
 
 
 def test_login_is_rate_limited(client, monkeypatch):

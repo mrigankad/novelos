@@ -40,8 +40,11 @@ def served(monkeypatch):
     routes: dict[str, httpx.Response] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(str(request.url))
-        resp = routes.get(str(request.url))
+        # The pinned transport connects to the IP; rebuild the URL the caller asked for
+        # from the Host header so assertions stay about host names.
+        original = f"{request.url.scheme}://{request.headers['host']}{request.url.raw_path.decode()}"
+        seen.append(original)
+        resp = routes.get(original)
         if resp is None:
             return httpx.Response(404, text="not found")
         return resp
@@ -165,8 +168,9 @@ class _FakeRoute:
     def abort(self):
         self.outcome = "abort"
 
-    def continue_(self):
-        self.outcome = "continue"
+    def fulfill(self, **kw):
+        self.outcome = "fulfill"
+        self.kw = kw
 
 
 class _FakeRequest:
@@ -187,7 +191,48 @@ def test_playwright_guard_blocks_private_document():
     assert r.outcome == "abort"
 
 
-def test_playwright_guard_allows_public_document():
+def test_playwright_guard_allows_public_document(monkeypatch):
+    monkeypatch.setattr(browser, "_transport", httpx.MockTransport(
+        lambda req: httpx.Response(200, headers={"content-type": "text/html"}, text="<p>x</p>")))
     r = _FakeRoute()
     browser.route_guard(r, _FakeRequest("https://example.com/", "document"))
-    assert r.outcome == "continue"
+    assert r.outcome == "fulfill" and r.kw["status"] == 200
+
+
+def test_connection_is_pinned_to_the_validated_address(monkeypatch):
+    """The socket goes to the validated IP; Host and SNI keep the original name."""
+    pinned: list[tuple[str, str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        pinned.append((request.url.host, request.headers["host"],
+                       request.extensions.get("sni_hostname", "")))
+        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>hi</p>")
+
+    monkeypatch.setattr(browser, "_transport", httpx.MockTransport(handler))
+    browser._get_once("https://example.com/a", {})
+    assert pinned == [(PUBLIC, "example.com", "example.com")]
+
+
+def test_dns_rebinding_between_check_and_connect_is_not_possible(monkeypatch):
+    """Resolution happens once per hop. A second answer that is private is never used."""
+    answers = iter([[PUBLIC], ["127.0.0.1"], ["127.0.0.1"]])
+    lookups: list[str] = []
+
+    def rebinding_getaddrinfo(host, port, *a, **kw):  # noqa: ANN001
+        lookups.append(host)
+        ips = next(answers)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
+
+    seen_hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_hosts.append(request.url.host)
+        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>ok</p>")
+
+    monkeypatch.setattr(browser.socket, "getaddrinfo", rebinding_getaddrinfo)
+    monkeypatch.setattr(browser, "_transport", httpx.MockTransport(handler))
+    r = browser._get_checked("https://example.com/x", {})
+    assert r.status == 200
+    assert lookups == ["example.com"]
+    assert seen_hosts == [PUBLIC]
+

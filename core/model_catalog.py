@@ -17,6 +17,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -70,6 +71,8 @@ def check_base_url(url: Optional[str]) -> str:
             raise ValueError("Endpoints on link-local or cloud metadata addresses aren't allowed.")
     if host in _BLOCKED_HOSTS:
         raise ValueError("Endpoints on cloud metadata hosts aren't allowed.")
+    if not loopback:
+        _require_public(host, ip)
     if parts.scheme == "https":
         return value
     if parts.scheme == "http" and loopback:
@@ -77,9 +80,42 @@ def check_base_url(url: Optional[str]) -> str:
     raise ValueError("Endpoints must use https (http is only allowed for this computer, e.g. localhost).")
 
 
+def _require_public(host: str, literal: Any) -> None:
+    """Non-loopback endpoints must resolve only to public addresses. A name that does not
+    resolve is let through: nothing can be reached there anyway."""
+    if literal is not None:
+        addrs = [str(literal)]
+    else:
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        except (socket.gaierror, UnicodeError, OSError):
+            return
+        addrs = [info[4][0] for info in infos]
+    for a in addrs:
+        try:
+            addr = ipaddress.ip_address(a.split("%", 1)[0])
+        except ValueError:
+            continue
+        if addr.version == 6 and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        if addr.is_loopback:
+            continue
+        if (addr.is_private or addr.is_link_local or addr.is_multicast or addr.is_reserved
+                or addr.is_unspecified or not addr.is_global):
+            raise ValueError("Endpoints on private network addresses aren't allowed. Use https with a public host, or localhost.")
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: a redirect could move the request (and its Bearer key) to another host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+
 def _http_json(url: str, headers: dict[str, str]) -> Any:
     req = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - user-configured endpoint
+    opener = urllib.request.build_opener(_NoRedirects)
+    with opener.open(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - user-configured endpoint
         return json.loads(resp.read().decode("utf-8"))
 
 
