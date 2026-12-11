@@ -122,7 +122,7 @@ export function FirstRunImport({ onSample, sampling }: { onSample: () => void; s
         </div>
         <ol className="mt-6 max-h-72 overflow-y-auto">
           {report.chapters.map((c) => (
-            <li key={c.number} className="flex items-baseline gap-3 border-b border-rule py-2">
+            <li key={c.number} className="flex h-8 items-center gap-3 border-b border-rule">
               <span className="w-6 shrink-0 text-right text-[12px] tabular-nums text-muted">{c.number}</span>
               <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{c.title}</span>
               <span className="shrink-0 text-[12px] tabular-nums text-body">{fmt(c.words)}</span>

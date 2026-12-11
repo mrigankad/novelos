@@ -180,7 +180,7 @@ function Group({ title, items, pathname, rail, onNavigate }: {
             aria-label={rail ? label : undefined}
             title={rail ? label : undefined}
             className={clsx(
-              "flex h-9 items-center gap-2.5 rounded-[8px] text-[14px] transition-colors",
+              "flex h-10 items-center gap-2.5 rounded-[8px] text-[14px] transition-colors",
               rail ? "justify-center" : "px-2.5",
               active ? "bg-paper font-semibold text-ink shadow-[0_0_0_1px_var(--color-rule)]" : "text-body hover:bg-paper hover:text-ink",
             )}

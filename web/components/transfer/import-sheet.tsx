@@ -142,7 +142,7 @@ export function ImportSheet({ open, onClose, onDone }: {
               return (
                 <li key={c.number}>
                   {newAct && <p className="label mb-1 mt-5">Act {c.act}</p>}
-                  <div className="flex items-baseline gap-3 border-b border-rule py-2.5">
+                  <div className="flex h-8 items-center gap-3 border-b border-rule">
                     <span className="w-6 shrink-0 text-right text-[12px] tabular-nums text-muted">{c.number}</span>
                     <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{c.title}</span>
                     <span className="shrink-0 text-[12px] tabular-nums text-body">{fmt(c.words)}</span>

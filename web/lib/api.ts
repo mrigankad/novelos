@@ -117,6 +117,8 @@ export const projectsApi = {
   create: (body: Pick<Project, "title"> & Partial<Project>) => api.post<Project>("/projects", body),
   update: (id: string, body: Partial<Project>) => api.patch<Project>(`/projects/${id}`, body),
   remove: (id: string) => api.del(`/projects/${id}`),
+  /** Best-of-N drafting: candidates per beat, 1 (no rerank) to 4. */
+  setDraftCandidates: (id: string, n: number) => api.put<Project>(`/projects/${id}/draft-candidates`, { n }),
 };
 
 /** Query keys. Feature modules add their own under ["p", id, ...]. */

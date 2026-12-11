@@ -9,6 +9,7 @@ import { PlotThreads } from "@/components/manuscript/plot-threads";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import { DraftCandidates } from "@/components/manuscript/draft-candidates";
 import { EmptyState, Page, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
@@ -53,6 +54,8 @@ export default function ManuscriptPage({ params }: { params: Promise<{ id: strin
           <Stat n={counts.final} label="final" status="final" />
         </section>
       )}
+
+      {p && <DraftCandidates id={id} project={p} />}
 
       {chapters.isLoading && <div className="mt-10 space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>}
       {chapters.data && rows.length === 0 && (

@@ -51,6 +51,8 @@ export interface Version {
   model: string;
   note: string;
   created_at: string;
+  /** For a best-of-N alternate: the draft version it lost to. */
+  draft_id: string | null;
 }
 
 export type CodexKind = "character" | "location" | "item" | "lore" | "faction" | "event" | "theme";
@@ -133,6 +135,8 @@ export const bookApi = {
   versions: (id: string, n: number) => api.get<Version[]>(`${P(id)}/chapters/${n}/versions`),
   snapshot: (id: string, n: number, note = "") => api.post<Version>(`${P(id)}/chapters/${n}/versions`, { note }),
   restore: (id: string, versionId: string) => api.post<Chapter>(`${P(id)}/versions/${versionId}/restore`),
+  /** Make a best-of-N alternate the current text (recorded as a new draft version). */
+  useAlternate: (id: string, versionId: string) => api.post<Chapter>(`${P(id)}/versions/${versionId}/use`),
 
   codex: (id: string, params: { kind?: string; q?: string } = {}) => {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();

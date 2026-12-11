@@ -172,7 +172,8 @@ export function Select<V extends string | number = string>({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(i)}
                 className={clsx(
-                  "flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-[14px]",
+                  "flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-[14px]",
+                  o.hint ? "py-2" : "h-10",
                   i === active && !o.disabled && "bg-sheet",
                   o.disabled ? "cursor-not-allowed text-muted" : "text-ink",
                 )}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -211,6 +212,8 @@ class VersionOut(BaseModel):
     model: str
     note: str
     created_at: str
+    # For a candidate (best-of-N alternate): the id of the draft it lost to. Parsed from the note.
+    draft_id: Optional[str] = None
 
 
 class SnapshotIn(BaseModel):
@@ -218,8 +221,14 @@ class SnapshotIn(BaseModel):
     kind: str = "snapshot"
 
 
+# Written by runtime._version for each losing candidate: "... alternate 2 of draft <id>".
+_DRAFT_REF = re.compile(r"of draft (\w+)\s*$")
+
+
 def _vout(v: ChapterVersion) -> VersionOut:
-    return VersionOut(**v.model_dump(exclude={"created_at"}), created_at=v.created_at.isoformat())
+    m = _DRAFT_REF.search(v.note or "") if v.kind == "candidate" else None
+    return VersionOut(**v.model_dump(exclude={"created_at"}), created_at=v.created_at.isoformat(),
+                      draft_id=m.group(1) if m else None)
 
 
 @router.get(P + "/chapters/{n}/versions", response_model=list[VersionOut])
@@ -257,6 +266,31 @@ def restore_version(project_id: str, version_id: str, session: Session = Depends
     session.commit()
     session.refresh(c)
     events.publish(project_id, "chapter.updated", {"number": c.number, "id": c.id, "restored": version_id})
+    return _row(c, _agent_names(session, project_id), full=True)
+
+
+@router.post(P + "/versions/{version_id}/use", response_model=ChapterOut)
+def use_alternate(project_id: str, version_id: str, session: Session = Depends(get_session)):
+    """Make a best-of-N alternate the current text. Recorded as a new draft version, not a restore."""
+    v = session.get(ChapterVersion, version_id)
+    c = session.get(Chapter, v.chapter_id) if v else None
+    if not v or not c or c.project_id != project_id:
+        raise HTTPException(404, "Version not found")
+    if v.kind != "candidate":
+        raise HTTPException(400, "Only alternates can be chosen")
+    if c.text != v.text:
+        svc.snapshot(session, c, kind="snapshot", note="Before choosing an alternate")
+    session.add(ChapterVersion(chapter_id=c.id, kind="draft", text=v.text, word_count=svc.word_count(v.text),
+                               produced_by="author", note="chosen from alternates"))
+    c.text = v.text
+    c.word_count = svc.word_count(v.text)
+    c.doc = {}  # the editor rebuilds its document from the new text
+    c.updated_at = now()
+    session.add(c)
+    _touch(session, project_id)
+    session.commit()
+    session.refresh(c)
+    events.publish(project_id, "chapter.updated", {"number": c.number, "id": c.id, "chosen": version_id})
     return _row(c, _agent_names(session, project_id), full=True)
 
 

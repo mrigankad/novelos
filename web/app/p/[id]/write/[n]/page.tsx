@@ -326,7 +326,7 @@ function BeatCheck({ report }: { report: BeatReport }) {
       <p className="label">Beat check · {pct(report.mean_coverage)} covered · {report.words} of {report.target_words} words</p>
       <ol className="mt-2 space-y-1.5">
         {report.beats.map((b) => (
-          <li key={b.beat} className="grid grid-cols-[24px_1fr_auto] items-baseline gap-3 text-[13px]">
+          <li key={b.beat} className="grid h-8 grid-cols-[24px_1fr_auto] items-center gap-3 text-[13px]">
             <span className="text-muted">{b.beat}</span>
             <span className="truncate text-body">{b.text}</span>
             <span className={clsx("whitespace-nowrap", b.coverage < 0.5 ? "text-fail" : "text-body")}>

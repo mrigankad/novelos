@@ -89,7 +89,7 @@ export function LocalModels({ conn }: { conn?: Connection }) {
           {data.models.length === 0 && <p className="text-[13px] text-muted">No models yet. Pull one below.</p>}
           <ul className="divide-y divide-rule">
             {data.models.map((m) => (
-              <li key={m.name} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+              <li key={m.name} className="flex h-10 items-center gap-4">
                 <span className="flex min-w-0 flex-1 items-center gap-2 text-[14px] font-medium text-ink">
                   {m.loaded && <span title="Loaded in memory" className="h-1.5 w-1.5 shrink-0 rounded-full bg-pass" />}
                   <span className="truncate">{m.name}</span>
@@ -176,7 +176,7 @@ export function CloudModels({ conn }: { conn?: Connection }) {
       <p className="label mb-1">Cloud models · {models.length}</p>
       <ul className="divide-y divide-rule">
         {models.map((m) => (
-          <li key={m.id} className="flex items-center gap-4 py-2.5">
+          <li key={m.id} className="flex h-10 items-center gap-4">
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{m.id}</span>
             {m.parameters && <span className="text-[13px] text-body">{m.parameters}</span>}
             {m.id === current ? (

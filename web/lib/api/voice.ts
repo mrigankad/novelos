@@ -62,6 +62,19 @@ export interface VoiceDelta {
   reason?: string;
 }
 
+/** Calibration of the pairwise judge against the author's accept and reject (server/agents/judge.py). */
+export interface JudgeAgreement {
+  proposals: number;
+  pending: number;
+  decided: number;
+  /** Decisions where the judge named a side. The agreement rate is over these. */
+  judged: number;
+  agreements: number;
+  agreement_rate: number | null;
+  accepted_when_judge_proposed: number | null;
+  rejected_when_judge_kept_current: number | null;
+}
+
 export interface ChapterScore {
   chapter: number;
   title: string;
@@ -88,6 +101,7 @@ export const voiceApi = {
   match: (id: string, chapter: number) => api.get<VoiceMatch>(`${base(id)}/match?chapter=${chapter}`),
   matchAll: (id: string) => api.get<ChapterScore[]>(`${base(id)}/match/all`),
   delta: (id: string, chapter: number) => api.get<VoiceDelta>(`${base(id)}/delta?chapter=${chapter}`),
+  judgeAgreement: (id: string) => api.get<JudgeAgreement>(`/projects/${id}/judge/agreement`),
 };
 
 export const voiceKeys = {
@@ -97,4 +111,5 @@ export const voiceKeys = {
   match: (id: string, n: number) => ["p", id, "voice", "match", n] as const,
   matchAll: (id: string) => ["p", id, "voice", "match", "all"] as const,
   delta: (id: string, n: number) => ["p", id, "voice", "delta", n] as const,
+  judge: (id: string) => ["p", id, "voice", "judge"] as const,
 };

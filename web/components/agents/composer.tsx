@@ -67,7 +67,7 @@ export function Composer({ agents, onSend, disabled }: {
               <button
                 type="button"
                 onMouseDown={(e) => { e.preventDefault(); pick(a); }}
-                className={clsx("flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px]", i === active ? "bg-sheet" : "")}
+                className={clsx("flex h-8 w-full items-center gap-2.5 px-3 text-left text-[13px]", i === active ? "bg-sheet" : "")}
               >
                 <AgentGlyph role={a.role} size="sm" />
                 <span className="font-semibold text-ink">{a.name}</span>

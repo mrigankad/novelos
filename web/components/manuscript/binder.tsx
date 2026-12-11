@@ -146,7 +146,7 @@ function ChapterItem({
   return (
     <div className="group flex items-center gap-1">
       <Link href={`/p/${projectId}/write/${c.number}`}
-        className={clsx("flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-[13px]",
+        className={clsx("flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-2 text-[13px]",
           active ? "bg-sheet font-semibold text-ink" : "text-body hover:bg-sheet hover:text-ink")}>
         <StatusDot status={c.status} />
         <span className="w-4 shrink-0 text-muted">{c.number}</span>
