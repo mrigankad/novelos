@@ -170,7 +170,7 @@ def test_backup_restore_round_trip(client, project, monkeypatch):
     assert r.status_code == 200 and "novelos.zip" in r.headers["content-disposition"]
     z = zipfile.ZipFile(io.BytesIO(r.content))
     book = json.loads(z.read("book.json"))
-    assert book["format_version"] == 1
+    assert book["format_version"] == 2
     raw = z.read("book.json").decode()
     assert "sk-secret-123" not in raw and "api_key" not in raw and "connection" not in book
     assert any(n.startswith("media/") for n in z.namelist())
