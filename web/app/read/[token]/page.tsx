@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
-import Reader from "@/components/beta/reader";
+import { ReaderRoute } from "@/components/beta/reader-route";
+import { desktopStaticParams, STATIC_PLACEHOLDER } from "@/lib/desktop-build";
 
 export const metadata: Metadata = { title: "Reading copy", robots: { index: false, follow: false } };
 
-export default async function ReadPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  return <Reader token={token} />;
+/** Desktop export: /read/<token> is generated once; the real token is read from the URL. */
+export function generateStaticParams() {
+  return desktopStaticParams([{ token: STATIC_PLACEHOLDER }]);
+}
+
+export default function ReadPage({ params }: { params: Promise<{ token: string }> }) {
+  return <ReaderRoute params={params} />;
 }

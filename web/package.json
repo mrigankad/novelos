@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test -c e2e/playwright.config.ts"
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "build:desktop": "node scripts/build-desktop.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",

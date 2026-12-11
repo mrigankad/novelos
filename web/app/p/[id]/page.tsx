@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, ChevronDown, ChevronUp, GripVertical, Plus } from "lucide-react";
 import Link from "next/link";
-import { use, useState } from "react";
+import { useState } from "react";
 import { fmt, ProgressBar, StatusDot } from "@/components/manuscript/bits";
 import { PlotThreads } from "@/components/manuscript/plot-threads";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,10 @@ import { EmptyState, Page, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { projectsApi, qk } from "@/lib/api";
 import { actLabel, bk, bookApi, type ChapterRow } from "@/lib/api/book";
+import { useRouteParams } from "@/lib/route-params";
 
 export default function ManuscriptPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+  const { id } = useRouteParams("/p/[id]", params);
   const project = useQuery({ queryKey: qk.project(id), queryFn: () => projectsApi.get(id) });
   const chapters = useQuery({ queryKey: bk.chapters(id), queryFn: () => bookApi.chapters(id) });
   const rows = chapters.data ?? [];

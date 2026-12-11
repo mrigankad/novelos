@@ -5,7 +5,7 @@ import { clsx } from "clsx";
 import { Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, use, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProposalsStrip } from "@/components/transfer/proposals-strip";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -15,6 +15,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { tabPanelProps, Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { bk, bookApi, type CodexEntry } from "@/lib/api/book";
+import { useRouteParams } from "@/lib/route-params";
 
 const TABS = [
   { kind: "", label: "All" },
@@ -29,7 +30,7 @@ const TABS = [
 const kindLabel = (k: string) => TABS.find((t) => t.kind === k)?.label.replace(/s$/, "") ?? k;
 
 export default function CodexPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+  const { id } = useRouteParams("/p/[id]", params);
   return <Suspense><Codex id={id} /></Suspense>;
 }
 

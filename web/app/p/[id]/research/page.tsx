@@ -1,16 +1,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { use, useState } from "react";
+import { useState } from "react";
 import { ResearchComposer } from "@/components/research/composer";
 import { TaskDetail } from "@/components/research/task-detail";
 import { TaskList } from "@/components/research/task-list";
 import { EmptyState, Page, PageHeader, SectionLabel, Skeleton } from "@/components/ui/page";
 import { isRunning, researchApi, researchKeys } from "@/lib/api/research";
+import { useRouteParams } from "@/lib/route-params";
 
 // Owner: research agent. Live via useProjectEvents (research.updated -> ["p", id, "research"]).
 export default function ResearchPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+  const { id } = useRouteParams("/p/[id]", params);
   const [picked, setPicked] = useState<string | undefined>();
   const { data, isLoading, error } = useQuery({ queryKey: researchKeys.list(id), queryFn: () => researchApi.list(id) });
   const tasks = data?.tasks ?? [];

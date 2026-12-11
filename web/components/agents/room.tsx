@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { ChevronLeft, ChevronRight, Globe, Pencil, Play, Plus, Square, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouteParams } from "@/lib/route-params";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
@@ -88,7 +89,7 @@ function Segmented({ value, onChange }: { value: Autonomy | "mixed"; onChange: (
 }
 
 export default function Room() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useRouteParams("/p/[id]", useParams<{ id: string }>());
   const search = useSearchParams();
   const router = useRouter();
   const qc = useQueryClient();

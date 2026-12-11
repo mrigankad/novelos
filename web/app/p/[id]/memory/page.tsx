@@ -1,6 +1,9 @@
-import MemoryScreen from "@/components/agents/memory-screen";
+"use client";
 
-export default async function MemoryPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+import MemoryScreen from "@/components/agents/memory-screen";
+import { useRouteParams } from "@/lib/route-params";
+
+export default function MemoryPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = useRouteParams("/p/[id]", params);
   return <MemoryScreen projectId={id} />;
 }

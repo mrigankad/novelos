@@ -8,6 +8,7 @@ import { BrandLogo } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { api, ApiError } from "@/lib/api";
+import { IS_DESKTOP } from "@/lib/desktop-build";
 
 type Status = { password_required: boolean; signed_in: boolean };
 
@@ -21,12 +22,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const status = useQuery({
     queryKey: ["auth", "status"],
     queryFn: () => api.get<Status>("/auth/status"),
-    enabled: !isReader,
+    enabled: !isReader && !IS_DESKTOP,
     staleTime: 60_000,
     retry: false,
   });
 
-  if (isReader || status.isLoading || status.isError) return <>{children}</>;
+  // The desktop app is gated by its engine token instead (see server/desktop_auth.py).
+  if (IS_DESKTOP || isReader || status.isLoading || status.isError) return <>{children}</>;
   const s = status.data!;
   if (s.signed_in) return <>{children}</>;
   if (s.password_required) return <SignIn />;

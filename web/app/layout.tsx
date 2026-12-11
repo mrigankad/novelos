@@ -6,6 +6,7 @@ import Sidebar from "@/components/sidebar";
 import MobileNav from "@/components/mobile-nav";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import CommandPalette from "@/components/command-palette";
+import { DesktopMountGate } from "@/components/desktop-mount-gate";
 import "./globals.css";
 
 const inter = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tight", display: "swap" });
@@ -36,16 +37,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <Providers>
-          <a href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-[10px] focus:bg-inverse focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-on-inverse">
-            Skip to content
-          </a>
-          <CommandPalette />
-          <div className="flex h-full flex-col md:flex-row">
-            <MobileNav />
-            <Sidebar />
-            <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none">{children}</main>
-          </div>
+          <DesktopMountGate>
+            <a href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-[10px] focus:bg-inverse focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-on-inverse">
+              Skip to content
+            </a>
+            <CommandPalette />
+            <div className="flex h-full flex-col md:flex-row">
+              <MobileNav />
+              <Sidebar />
+              <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none">{children}</main>
+            </div>
+          </DesktopMountGate>
         </Providers>
       </body>
     </html>

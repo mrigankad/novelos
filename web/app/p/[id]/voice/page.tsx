@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,9 +17,10 @@ import { VoiceRules } from "@/components/voice/voice-rules";
 import { TraitBars } from "@/components/voice/trait-bars";
 import { voiceApi, voiceKeys, type Lift } from "@/lib/api/voice";
 import { useProjectEvents, type ServerEvent } from "@/lib/events";
+import { useRouteParams } from "@/lib/route-params";
 
 export default function VoiceLabPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+  const { id } = useRouteParams("/p/[id]", params);
   const qc = useQueryClient();
   const toast = useToast();
   const [adding, setAdding] = useState(false);

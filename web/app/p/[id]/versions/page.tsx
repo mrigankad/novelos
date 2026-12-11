@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Camera, ChevronDown, RotateCcw } from "lucide-react";
-import { use, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { fmt } from "@/components/manuscript/bits";
 import { alternatesLabel, groupVersions, versionLabel } from "@/components/manuscript/version-groups";
 import { diffStats, wordDiff } from "@/components/manuscript/word-diff";
@@ -12,12 +12,13 @@ import { Select } from "@/components/ui/select";
 import { EmptyState, Page, PageHeader, Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { bk, bookApi, type Version } from "@/lib/api/book";
+import { useRouteParams } from "@/lib/route-params";
 
 const when = (iso: string) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`)
   .toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export default function VersionsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+  const { id } = useRouteParams("/p/[id]", params);
   const qc = useQueryClient();
   const toast = useToast();
   const chapters = useQuery({ queryKey: bk.chapters(id), queryFn: () => bookApi.chapters(id) });

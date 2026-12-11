@@ -11,13 +11,14 @@ import asyncio
 import importlib
 import pkgutil
 from contextlib import asynccontextmanager
+from typing import Callable, Optional
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
-from . import auth, events, routers
+from . import auth, desktop_auth, events, routers
 from .config import settings
 from .db import init_db
 from .recovery import recover_interrupted
@@ -54,16 +55,22 @@ def _static_routes_first(app: FastAPI) -> None:
     app.router.routes.sort(key=key)
 
 
-def create_app() -> FastAPI:
+def create_app(*, desktop_token: Optional[str] = None,
+               on_shutdown: Optional[Callable[[], None]] = None) -> FastAPI:
+    """The API. With `desktop_token` (the desktop engine), /api needs that token and the
+    web/Docker access rules (password, local-only) are not used at all."""
     app = FastAPI(title="Novel OS", version=VERSION, lifespan=lifespan)
-    @app.middleware("http")
-    async def access_control(request: Request, call_next):
-        ok, code, message = auth.allowed(
-            request.url.path, request.client.host if request.client else None,
-            request.headers.get("x-forwarded-for"), request.cookies.get(auth.COOKIE))
-        if not ok:
-            return JSONResponse({"detail": message}, status_code=code)
-        return await call_next(request)
+    if desktop_token is None:
+        @app.middleware("http")
+        async def access_control(request: Request, call_next):
+            ok, code, message = auth.allowed(
+                request.url.path, request.client.host if request.client else None,
+                request.headers.get("x-forwarded-for"), request.cookies.get(auth.COOKIE))
+            if not ok:
+                return JSONResponse({"detail": message}, status_code=code)
+            return await call_next(request)
+    else:
+        _install_desktop(app, desktop_token, on_shutdown)
 
     app.add_middleware(_GZipExceptStreams, minimum_size=1024)
     app.add_middleware(
@@ -82,9 +89,35 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "version": VERSION}
+        return {"status": "ok", "ok": True, "version": VERSION}
 
     return app
+
+
+def _install_desktop(app: FastAPI, token: str, on_shutdown: Optional[Callable[[], None]]) -> None:
+    @app.middleware("http")
+    async def desktop_token_gate(request: Request, call_next):
+        path = request.url.path
+        if path == "/api" or path.startswith("/api/"):
+            if not desktop_auth.request_authorised(
+                    token, request.headers.get(desktop_auth.HEADER), request.cookies.get(desktop_auth.COOKIE)):
+                return JSONResponse({"detail": "Missing or wrong desktop token."}, status_code=401)
+        return await call_next(request)
+
+    @app.get("/desktop/session")
+    def desktop_session(given: str = Query("", alias="token")):  # noqa: ANN202
+        """The shell opens this once with ?token=...; it sets the session cookie and goes to /."""
+        if not desktop_auth.matches(token, given):
+            return PlainTextResponse("Wrong desktop token.", status_code=403)
+        response = RedirectResponse("/", status_code=302)
+        response.set_cookie(desktop_auth.COOKIE, token, httponly=True, samesite="strict", path="/")
+        return response
+
+    @app.post("/api/desktop/shutdown")
+    def desktop_shutdown() -> dict:
+        if on_shutdown is not None:
+            on_shutdown()
+        return {"ok": True}
 
 
 app = create_app()

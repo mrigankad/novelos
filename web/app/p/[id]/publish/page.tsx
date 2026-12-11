@@ -1,9 +1,9 @@
 "use client";
 
-import { use } from "react";
 import { Launch } from "@/components/publish/launch";
+import { useRouteParams } from "@/lib/route-params";
 
 export default function PublishPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+  const { id } = useRouteParams("/p/[id]", params);
   return <Launch projectId={id} />;
 }

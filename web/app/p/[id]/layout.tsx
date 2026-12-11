@@ -1,11 +1,12 @@
-"use client";
+import type { ReactNode } from "react";
+import { ProjectShell } from "@/components/project/project-shell";
+import { desktopStaticParams, STATIC_PLACEHOLDER } from "@/lib/desktop-build";
 
-import { use, type ReactNode } from "react";
-import { useProjectEvents } from "@/lib/events";
+/** Desktop export: every /p/<id>/... page is generated once under the placeholder id. */
+export function generateStaticParams() {
+  return desktopStaticParams([{ id: STATIC_PLACEHOLDER }]);
+}
 
-/** Everything under /p/[id] stays live: server events invalidate cached queries. */
 export default function ProjectLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
-  const { id } = use(params);
-  useProjectEvents(id);
-  return children;
+  return <ProjectShell params={params}>{children}</ProjectShell>;
 }
