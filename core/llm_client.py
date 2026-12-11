@@ -10,6 +10,7 @@ Supports any LLM provider via these backend types:
   - azure_foundry  Azure AI Foundry models endpoint (Llama, Mistral, DeepSeek, Phi, Grok...):
                    OpenAI-compatible; api-key header, or Entra ID via azure-identity
   - gemini       Google Gemini (google-genai SDK)
+  - vertex       Gemini on Google Cloud Vertex AI (google-genai, vertexai=True; ADC sign-in)
   - openai_compatible  ANY endpoint that speaks OpenAI's /v1/chat/completions:
                        Kimi/Moonshot, Together, Groq, OpenRouter, DeepSeek,
                        Mistral, Fireworks, Ollama, vLLM, LM Studio, etc.
@@ -316,6 +317,8 @@ class LLMClient:
             return self._build_azure_foundry(), self._require_model(model or env_model, "Azure AI Foundry")
         if name == "gemini":
             return self._build_gemini(), model or env_model or DEFAULT_GEMINI_MODEL
+        if name == "vertex":
+            return self._build_vertex(), model or env_model or DEFAULT_GEMINI_MODEL
         if name == "bedrock":
             if not (model or env_model):
                 raise LLMError("Bedrock needs a model id, e.g. us.anthropic.claude-sonnet-4-5-20250929-v1:0.")
@@ -691,6 +694,25 @@ class LLMClient:
                 return [evt["result"]]
         return []
 
+    def _build_vertex(self):
+        """Gemini on Google Cloud Vertex AI through google-genai (vertexai=True).
+
+        Auth is Application Default Credentials (gcloud auth application-default login,
+        a service account, or workload identity). Project: the connection's base_url field,
+        else GOOGLE_CLOUD_PROJECT or VERTEX_PROJECT. Location: GOOGLE_CLOUD_LOCATION or VERTEX_LOCATION (default us-central1)."""
+        try:
+            from google import genai  # type: ignore
+            from google.genai import types  # type: ignore
+        except ImportError as e:
+            raise LLMError("Install: pip install google-genai") from e
+        project = (self._explicit_base_url or os.environ.get("GOOGLE_CLOUD_PROJECT")
+                   or os.environ.get("VERTEX_PROJECT"))
+        if not project:
+            raise LLMError("Vertex AI needs GOOGLE_CLOUD_PROJECT (or VERTEX_PROJECT) set to your project id.")
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION") or os.environ.get("VERTEX_LOCATION") or "us-central1"
+        return genai.Client(vertexai=True, project=project, location=location,
+                            http_options=types.HttpOptions(timeout=int(self.timeout * 1000)))
+
     # ----- public API
 
     @property
@@ -716,7 +738,7 @@ class LLMClient:
             return self._complete_bedrock(system, user)
         if self.provider_name == "anthropic":
             return self._complete_anthropic(system, user)
-        if self.provider_name == "gemini":
+        if self.provider_name in ("gemini", "vertex"):
             return self._complete_gemini(system, user)
         # openai, azure, openai_compatible, and all aliases share the chat-completions shape
         return self._complete_openai_shape(system, user)
@@ -743,7 +765,7 @@ class LLMClient:
         if self.provider_name in CLI_BINARIES:
             yield from self._stream_cli(self.provider_name, system, user)
             return
-        if self.provider_name == "gemini":
+        if self.provider_name in ("gemini", "vertex"):
             yield self.complete(system, user, max_tokens=limit)
             return
         stream = self._backend.chat.completions.create(
