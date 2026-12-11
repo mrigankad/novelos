@@ -12,7 +12,10 @@ state, with no return or recovery before that chapter, is flagged.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import threading
+from collections import OrderedDict
 from typing import Optional
 
 from sqlmodel import Session, select
@@ -67,6 +70,58 @@ def _pattern(e: CodexEntry) -> re.Pattern:
     return re.compile(r"(?<![\w])(" + "|".join(alts) + r")(?![\w])", re.IGNORECASE)
 
 
+_WORD_RUN = re.compile(r"\w+")
+
+
+class _Mentions:
+    """Which entries a text names, without running every entry's pattern on every sentence.
+
+    A match of a name is a substring match, and a casefolded substring of the text. So an entry
+    can only match when one of its names is a casefolded substring of the text, and the text has
+    the token of that name's longest word run (each maximal word run of a name is a whole token
+    of any text it matches, by the lookarounds in `_pattern`). Both checks are cheap, and only
+    the entries that pass both run the exact pattern. An entry with a name that has no word
+    characters always runs the pattern. Results equal running `_pattern(e).search(text)` for
+    every entry; it is only much cheaper.
+    """
+
+    def __init__(self, entries: list[CodexEntry]):
+        self.entries = list(entries)
+        self.pats = [_pattern(e) for e in self.entries]
+        self.folded: list[list[str]] = []  # per entry: its names, casefolded
+        self.by_token: dict[str, list[int]] = {}
+        self.always: list[int] = []
+        for i, e in enumerate(self.entries):
+            names = [n.casefold() for n in _names(e)]
+            self.folded.append(names)
+            keys: set[str] = set()
+            unindexable = False
+            for n in _names(e):
+                runs = _WORD_RUN.findall(n)
+                if not runs:
+                    unindexable = True
+                    break
+                keys.add(max(runs, key=len).casefold())
+            if unindexable:
+                self.always.append(i)
+            else:
+                for k in keys:
+                    self.by_token.setdefault(k, []).append(i)
+
+    def matches(self, text: str) -> list[CodexEntry]:
+        """The entries whose pattern matches somewhere in text, in entry order."""
+        if not text:
+            return []
+        folded = text.casefold()
+        toks = set(_WORD_RUN.findall(folded))
+        idx = set(self.always)
+        for tok in toks:
+            for i in self.by_token.get(tok, ()):
+                if i not in idx and any(n in folded for n in self.folded[i]):
+                    idx.add(i)
+        return [self.entries[i] for i in sorted(idx) if self.pats[i].search(text)]
+
+
 def _int(v) -> Optional[int]:
     try:
         return int(str(v).strip().lstrip("ch").strip())
@@ -93,23 +148,69 @@ def state_cue(sentence: str, kind: str) -> Optional[str]:
     return None  # both or neither: ambiguous, so say nothing
 
 
+# ---- per-chapter scan cache ---------------------------------------------------------------
+# The scan of one chapter (which entries it names, and the state cues in it) depends only on
+# the chapter's text and number and on the Codex names. It is memoised under a content hash of
+# those inputs, so an edit to one chapter rescans that chapter alone and a hit can never be
+# stale. Bounded and process-local.
+_SCAN_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
+_SCAN_CACHE_MAX = 4096
+_SCAN_LOCK = threading.Lock()
+
+
+def _digest(raw: bytes) -> bytes:
+    return hashlib.blake2b(raw, digest_size=16).digest()
+
+
+def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter]) -> list[tuple[int, tuple, tuple]]:
+    """Per chapter, in order: (number, named entity ids it mentions, state events it implies).
+    A state event is (entity id, {"state", "chapter", "source": "inferred", "quote"})."""
+    named = [e for e in entries if _names(e)]
+    sig = _digest(repr([(e.id, e.kind, _names(e)) for e in named]).encode("utf-8", "surrogatepass"))
+    stateful = [e for e in named if e.kind in STATE_KINDS]
+    mentions_named: Optional[_Mentions] = None
+    mentions_stateful: Optional[_Mentions] = None
+    records: list[tuple[int, tuple, tuple]] = []
+    for c in chapters:
+        text = c.text or ""
+        key = (_digest(text.encode("utf-8", "surrogatepass")), c.number, sig)
+        with _SCAN_LOCK:
+            hit = _SCAN_CACHE.get(key)
+            if hit is not None:
+                _SCAN_CACHE.move_to_end(key)
+        if hit is None:
+            if mentions_named is None:
+                mentions_named = _Mentions(named)
+                mentions_stateful = _Mentions(stateful)
+            matched = tuple(e.id for e in mentions_named.matches(text))
+            events = []
+            for sent in _sentences(text):
+                cues: dict[str, Optional[str]] = {}  # state_cue depends only on the sentence and the kind
+                for e in mentions_stateful.matches(sent):
+                    if e.kind not in cues:
+                        cues[e.kind] = state_cue(sent, e.kind)
+                    st = cues[e.kind]
+                    if st:
+                        events.append((e.id, {"state": st, "chapter": c.number, "source": "inferred",
+                                              "quote": sent}))
+            hit = (matched, tuple(events))
+            with _SCAN_LOCK:
+                _SCAN_CACHE[key] = hit
+                while len(_SCAN_CACHE) > _SCAN_CACHE_MAX:
+                    _SCAN_CACHE.popitem(last=False)
+        records.append((c.number, hit[0], hit[1]))
+    return records
+
+
 def infer_states(entries: list[CodexEntry], chapters: list[Chapter]) -> dict[str, list[dict]]:
     """Deterministic state events per entity id, from sentences that name the entity and
     state the change plainly. Each event: state, chapter, source="inferred", quote (verbatim)."""
-    out: dict[str, list[dict]] = {}
-    for e in entries:
-        if e.kind not in STATE_KINDS or not _names(e):
-            continue
-        pat = _pattern(e)
-        for c in chapters:
-            for sent in _sentences(c.text):
-                if not pat.search(sent):
-                    continue
-                st = state_cue(sent, e.kind)
-                if st:
-                    out.setdefault(e.id, []).append({"state": st, "chapter": c.number, "source": "inferred",
-                                                     "quote": sent})
-    return out
+    found: dict[str, list[dict]] = {}
+    for _number, _matched, events in _scan_chapters(entries, chapters):
+        for eid, ev in events:
+            found.setdefault(eid, []).append(dict(ev))
+    # Keyed in entry order, so callers see the same ordering as a per-entry scan would give.
+    return {e.id: found[e.id] for e in entries if e.kind in STATE_KINDS and _names(e) and e.id in found}
 
 
 def _timeline(events: list[dict]) -> list[dict]:
@@ -173,12 +274,12 @@ def all_findings(session: Session, project_id: str, as_of: Optional[int] = None)
     out: list[dict] = []
 
     # Which entries are named in which written chapters.
-    appearances: dict[str, list[int]] = {}
-    for e in entries:
-        if not _names(e):
-            continue
-        pat = _pattern(e)
-        appearances[e.id] = [c.number for c in in_scope if pat.search(c.text)]
+    appearances: dict[str, list[int]] = {e.id: [] for e in entries if _names(e)}
+    in_scope_numbers = {c.number for c in in_scope}
+    for number, matched, _events in _scan_chapters(entries, chapters):
+        if number in in_scope_numbers:
+            for eid in matched:
+                appearances[eid].append(number)
 
     # Plot threads ------------------------------------------------------------
     for t in threads:

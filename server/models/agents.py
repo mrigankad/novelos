@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, Index
 from sqlmodel import Field, SQLModel
 
 from .base import created_field, fk, id_field, json_field, now
@@ -38,6 +38,9 @@ class Memory(SQLModel, table=True):
     likes things), episode (what happened in a run), summary (chapter recap),
     style (voice observation), research (cited finding).
     """
+
+    # Recall and the rulings query order by pinned, importance, created_at within a project.
+    __table_args__ = (Index("ix_memory_project_rank", "project_id", "pinned", "importance", "created_at"),)
 
     id: str = id_field()
     project_id: str = fk("project")
@@ -74,6 +77,8 @@ class Thread(SQLModel, table=True):
 
 
 class Message(SQLModel, table=True):
+    __table_args__ = (Index("ix_message_thread_created", "thread_id", "created_at"),)
+
     id: str = id_field()
     thread_id: str = fk("thread")
     # author | agent:<id> | system

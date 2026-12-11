@@ -52,6 +52,8 @@ class Chapter(SQLModel, table=True):
 class ChapterVersion(SQLModel, table=True):
     """Immutable history: every agent pass and every manual snapshot."""
 
+    __table_args__ = (sa.Index("ix_chapterversion_chapter_created", "chapter_id", "created_at"),)
+
     id: str = id_field()
     chapter_id: str = fk("chapter")
     # outline | draft | revision | edit | snapshot | final
@@ -68,6 +70,8 @@ class ChapterVersion(SQLModel, table=True):
 
 class CodexEntry(SQLModel, table=True):
     """Characters, places, items, lore, factions, events: the book's facts."""
+
+    __table_args__ = (sa.Index("ix_codexentry_project_kind_name", "project_id", "kind", "name"),)
 
     id: str = id_field()
     project_id: str = fk("project")
