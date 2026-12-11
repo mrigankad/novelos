@@ -107,6 +107,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # value inherited from the environment cannot widen the bind address.
         os.environ["NOVEL_OS_BIND_HOST"] = "127.0.0.1"
         os.environ.pop("NOVEL_OS_PUBLISH_ADDRESS", None)
+        # Provider keys come from the OS keychain through the shell and stay in memory (server/keystore.py).
+        os.environ["NOVEL_OS_DESKTOP"] = "1"
 
         from server.db import init_db  # noqa: E402  (after the env is set)
 
