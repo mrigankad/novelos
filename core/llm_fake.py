@@ -48,7 +48,11 @@ SENTENCES = (
     "Each answer raised two new questions, and neither of them was kind.",
     "The clock in the hall kept time for them both, patient and unhurried.",
     "They agreed to say nothing until morning, and both knew it would not hold.",
+    "The old door was very heavy, and it groaned when she leaned on it.",
 )
+
+# Filler words the stub's editor cuts from a chapter.
+FILLERS = ("very", "really", "quite")
 
 FACT_LINES = (
     "The chapter fixes the setting and the time of day.",
@@ -171,9 +175,15 @@ def _current_text(u: str) -> str:
 
 def _revise(u: str) -> str:
     text = _current_text(u)
+    cut = 0
+    for word in FILLERS:
+        text, n = re.subn(rf"\b{word} ", "", text)
+        cut += n
+    notes = ["  - Kept every stated fact as it was"]
+    if cut:
+        notes.insert(0, f"  - Cut {cut} filler word{'s' if cut != 1 else ''}")
     return (f"[REVISED_CHAPTER]\n{text}\n[/REVISED_CHAPTER]\n"
-            "[EDITOR_STATE_UPDATE]\nImprovements_Made:\n  - Read through for rhythm and clarity\n"
-            "  - Kept every stated fact as it was\n[/EDITOR_STATE_UPDATE]")
+            "[EDITOR_STATE_UPDATE]\nImprovements_Made:\n" + "\n".join(notes) + "\n[/EDITOR_STATE_UPDATE]")
 
 
 def _check() -> str:

@@ -144,14 +144,19 @@ function Book({ token, view }: { token: string; view: ReaderView }) {
     if (window.innerWidth >= 768) return;
     if (window.getSelection()?.toString()) return;
     if ((e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return;
+    // The studio scrolls inside <main id="main">, not the window, so measure and scroll that box.
+    const box = document.getElementById("main");
     const act = tapAction(tapZone(e.clientX, window.innerWidth), {
-      scrollY: window.scrollY,
-      viewport: window.innerHeight,
-      docHeight: document.documentElement.scrollHeight,
+      scrollY: box ? box.scrollTop : window.scrollY,
+      viewport: box ? box.clientHeight : window.innerHeight,
+      docHeight: box ? box.scrollHeight : document.documentElement.scrollHeight,
       hasPrev: idx > 0,
       hasNext: !isLast,
     });
-    if (act.kind === "scroll") window.scrollBy({ top: act.delta, behavior: "smooth" });
+    if (act.kind === "scroll") {
+      if (box) box.scrollBy({ top: act.delta, behavior: "smooth" });
+      else window.scrollBy({ top: act.delta, behavior: "smooth" });
+    }
     if (act.kind === "chapter") {
       if (act.dir > 0) { seen.current = 100; flush(true); }
       go(idx + act.dir);

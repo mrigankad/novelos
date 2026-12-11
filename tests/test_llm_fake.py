@@ -222,3 +222,13 @@ def test_client_streams_the_same_text_as_complete(monkeypatch):
     streamed = list(client.complete_stream("Editor", _chapter_user("Revise this chapter. [REVISED_CHAPTER]")))
     assert len(streamed) > 1
     assert "".join(streamed) == whole
+
+
+def test_revision_cuts_filler_words_from_the_chapter():
+    spec = "Edit this chapter. Return the FULL edited chapter inside [REVISED_CHAPTER] ... [/REVISED_CHAPTER]"
+    text = CHAPTER + " It was very late, and the door was really shut."
+    raw = llm_fake.reply("Editor", _user("## Current chapter text\n" + text, f"## Your task\n{spec}"))
+    revised = re.search(r"\[REVISED_CHAPTER\](.*?)\[/REVISED_CHAPTER\]", raw, re.S).group(1).strip()
+    assert "very " not in revised
+    assert "It was late, and the door was shut." in revised
+    assert mem.parse_block_fields(raw, "EDITOR_STATE_UPDATE")["Improvements_Made"][0].startswith("Cut 2 filler words")

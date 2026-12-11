@@ -4,3 +4,7 @@ out
 *.tsbuildinfo
 .env*.local
 .next-prod
+
+# Playwright E2E output
+test-results/
+playwright-report/
