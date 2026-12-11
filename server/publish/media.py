@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
+import httpx
 from sqlmodel import Session, select
 
 from ..config import settings
@@ -139,30 +140,31 @@ def remove(session: Session, m: Media) -> None:
         pass
 
 
+GENERIC_FETCH_ERROR = "Could not fetch that image URL."
+
+
 def fetch_url(url: str) -> tuple[bytes, str, str]:
-    """Download an image with a hard 15 MB cap. Returns (data, content_type, filename)."""
-    import httpx
+    """Download an image with a hard 15 MB cap. Returns (data, content_type, filename).
+
+    Goes through the research fetcher's guard: only public http(s) addresses, every
+    redirect hop validated and pinned to the checked IP. Every network or HTTP failure
+    gets the same message, so the response does not reveal what the server answered."""
+    from ..research import browser
 
     if not re.match(r"^https?://", url or "", re.I):
         raise MediaError(400, "Use an http(s) URL.")
     try:
-        with httpx.Client(follow_redirects=True, timeout=20.0,
-                          headers={"User-Agent": "NovelOS-media-import/2"}) as c:
-            with c.stream("GET", url) as r:
-                if r.status_code >= 400:
-                    raise MediaError(400, f"The server answered {r.status_code}.")
-                ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
-                if not ctype.startswith("image/") or ctype not in TYPE_EXT:
-                    raise MediaError(415, "That URL is not a png, jpg, webp, gif or svg image.")
-                declared_len = int(r.headers.get("content-length") or 0)
-                if declared_len > MAX_BYTES:
-                    raise MediaError(413, "Images are limited to 15 MB each.")
-                buf = bytearray()
-                for chunk in r.iter_bytes():
-                    buf.extend(chunk)
-                    if len(buf) > MAX_BYTES:
-                        raise MediaError(413, "Images are limited to 15 MB each.")
-    except httpx.HTTPError as e:
-        raise MediaError(400, f"Could not fetch that URL: {e}")
+        r = browser._get_checked(url, {"User-Agent": "NovelOS-media-import/2",
+                                       "Accept": "image/png,image/jpeg,image/webp,image/gif,image/svg+xml"},
+                                 max_bytes=MAX_BYTES)
+    except (browser.FetchError, httpx.HTTPError):
+        raise MediaError(400, GENERIC_FETCH_ERROR) from None
+    if r.status >= 400:
+        raise MediaError(400, GENERIC_FETCH_ERROR)
+    if r.truncated:
+        raise MediaError(413, "Images are limited to 15 MB each.")
+    ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+    if ctype not in TYPE_EXT:
+        raise MediaError(415, "That URL is not a png, jpg, webp, gif or svg image.")
     name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or f"import.{TYPE_EXT[ctype]}"
-    return bytes(buf), ctype, name
+    return r.body, ctype, name

@@ -143,6 +143,7 @@ def run_dev(args: argparse.Namespace) -> int:
     web_url = f"http://localhost:{args.web_port}"
     env = os.environ.copy()
     env.setdefault("PYTHONUNBUFFERED", "1")
+    env["NOVEL_OS_BIND_HOST"] = args.host  # the API refuses non-loopback without NOVEL_OS_PASSWORD
     env["NOVEL_OS_API_URL"] = api_url  # read by web/next.config.ts for the /api rewrite
     origins = env.get("NOVEL_OS_CORS_ORIGINS", "")
     if web_url not in origins:

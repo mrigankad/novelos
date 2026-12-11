@@ -87,6 +87,7 @@ VOLUME ["/app/data"]
 # ---------------------------------------------------------------- api
 FROM py AS api
 EXPOSE 8000
+ENV NOVEL_OS_BIND_HOST=0.0.0.0
 USER 10001:10001
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=4).status==200 else 1)"
@@ -111,7 +112,8 @@ CMD ["node", "server.js"]
 FROM py AS all
 COPY --from=web-build /usr/local/bin/node /usr/local/bin/node
 COPY --from=web-build --chown=10001:10001 /out/ /app/web/
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 \
+    NOVEL_OS_API_HOST=0.0.0.0 NOVEL_OS_WEB_HOST=0.0.0.0
 USER 10001:10001
 EXPOSE 3000 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \

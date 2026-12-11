@@ -39,7 +39,7 @@ class FakeProc:
 
 
 def _popen_factory(lines, returncode=0, stderr="", seen=None):
-    def factory(cmd, stdin=None, stdout=None, stderr=None, text=None, encoding=None):
+    def factory(cmd, stdin=None, stdout=None, stderr=None, text=None, encoding=None, env=None, **kw):
         if seen is not None:
             seen["cmd"] = cmd
         if stderr is not None and stderr is not subprocess.PIPE:
@@ -82,7 +82,7 @@ def test_cli_offers_only_when_binary_present(cli_env):
 def test_codex_complete_reads_last_message_file(cli_env):
     seen = {}
 
-    def fake_run(cmd, input=None, capture_output=None, text=None, encoding=None, timeout=None):
+    def fake_run(cmd, input=None, capture_output=None, text=None, encoding=None, timeout=None, env=None):
         seen["cmd"], seen["input"], seen["timeout"] = cmd, input, timeout
         out_path = cmd[cmd.index("--output-last-message") + 1]
         with open(out_path, "w", encoding="utf-8") as fh:

@@ -400,12 +400,30 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+# An EPUB whose parts unpack to more than this is refused (zip bombs).
+MAX_EPUB_UNPACKED = 200 * 1024 * 1024
+
+
+def _member(z: zipfile.ZipFile, name: str, limit: int) -> bytes:
+    """Read one archive member, stopping one byte past ``limit`` so a lying size header
+    cannot make the read unbounded."""
+    with z.open(name) as f:
+        data = f.read(limit + 1)
+    if len(data) > limit:
+        raise ImportError_("That .epub is too large once unpacked.")
+    return data
+
+
 def parse_epub(data: bytes) -> ParsedBook:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-        container = _xml(z.read("META-INF/container.xml"))
+        if sum(info.file_size for info in z.infolist()) > MAX_EPUB_UNPACKED:
+            raise ImportError_("That .epub is too large once unpacked.")
+        container = _xml(_member(z, "META-INF/container.xml", MAX_EPUB_UNPACKED))
         opf_path = next(e.get("full-path") for e in container.iter() if _local(e.tag) == "rootfile")
-        opf = _xml(z.read(opf_path))
+        opf = _xml(_member(z, opf_path, MAX_EPUB_UNPACKED))
+    except ImportError_:
+        raise
     except Exception as e:  # noqa: BLE001
         raise ImportError_(f"Couldn't read this .epub: {e}") from e
     base = posixpath.dirname(opf_path)
@@ -420,7 +438,7 @@ def parse_epub(data: bytes) -> ParsedBook:
             continue
         href = posixpath.normpath(posixpath.join(base, item.get("href") or ""))
         try:
-            html = z.read(href).decode("utf-8", errors="replace")
+            html = _member(z, href, MAX_EPUB_UNPACKED).decode("utf-8", errors="replace")
         except KeyError:
             continue
         p = _HtmlBlocks()
