@@ -1,0 +1,8 @@
+node_modules/
+ui-staging/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/novel-os-engine-*
+src-tauri/binaries/novel-os-engine
+dev/.pyinstaller/
+dev/build/
