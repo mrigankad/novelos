@@ -1,7 +1,7 @@
 """add project quiet_mode (inline suggestions wait for an idle pause)
 
 Revision ID: e2b9d4f0a611
-Revises: c4e7a2b19d05
+Revises: d81f3a6c0e27
 Create Date: 2026-12-11 12:00:00.000000
 """
 from alembic import op
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 
 
 revision = 'e2b9d4f0a611'
-down_revision = 'c4e7a2b19d05'
+down_revision = 'd81f3a6c0e27'
 branch_labels = None
 depends_on = None
 
