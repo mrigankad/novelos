@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
 from .. import events
+from ..config import settings
 from ..db import get_session
 from ..models import Chapter, CoverDesign, Project
 from ..models.base import now
@@ -137,10 +140,30 @@ def set_draft_candidates(project_id: str, body: DraftCandidatesIn, session: Sess
     return _out(session, p)
 
 
+def project_files_dir(project_id: str) -> Optional[Path]:
+    """The directory holding a project's media, covers and audio (<media_dir>/<project>/, with
+    audio under audio/). None unless it resolves to a folder strictly inside the media dir, which
+    itself sits inside the data dir: a crafted id can never point the delete elsewhere."""
+    cfg = settings()
+    data_root = cfg.data_dir.resolve()
+    media_root = cfg.media_dir.resolve()
+    if not project_id or project_id in (".", ".."):
+        return None
+    target = (media_root / project_id).resolve()
+    if target == media_root or media_root not in target.parents or data_root not in target.parents:
+        return None
+    return target
+
+
 @router.delete("/projects/{project_id}", status_code=204)
 def delete_project(project_id: str, session: Session = Depends(get_session)):
-    session.delete(get_project(session, project_id))
+    project = get_project(session, project_id)
+    session.delete(project)
     session.commit()
+    # Rows are gone; now the files. A failure here leaves orphan files, never a broken book.
+    target = project_files_dir(project_id)
+    if target is not None and target.exists():
+        shutil.rmtree(target, ignore_errors=True)
 
 
 @router.get("/projects/{project_id}/events")
