@@ -6,32 +6,16 @@ versions carry features and may change interfaces.
 
 ---
 
-## [Unreleased]
+## [2.1.0], 2026-12-12
+
+Find and replace, continuity you can check, a native desktop shell and a cleaner studio. This is a
+source release: the desktop installers are not published yet.
 
 ### Added
 - **Find and replace.** Search every chapter, see each change in its sentence, and replace only the
   matches you keep ticked. The earlier text of each chapter is kept as a version, the whole replace
   can be undone, and nothing is written if a chapter changed after the preview. Renaming a Codex
   entry offers to replace the old name in the manuscript.
-
-### Fixed
-- **Desktop app.** Pages inside a book (Codex, Voice Lab and the rest) asked the engine for a book that
-  doesn't exist, so they could not load. They now use the open book.
-
-### Changed
-- **Next.js 16.** The studio moved from Next.js 15 to 16.5. Node 20.9 or newer is required.
-- **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
-  app settings and theme at the bottom while the book's pages scroll between them.
-- **Arrows** are one drawn set with the same line thickness at every size.
-- **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.
-
----
-
-## [2.1.0], 2026-12-11 (unreleased)
-
-Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or published yet.
-
-### Added
 - **Continuity, evidence first.** A three-stage Guardian pass: deterministic findings, a model
   check, and adjudication. Every finding quotes the sentences it rests on, and the Continuity screen
   shows them under each finding. The entity state machine tracks active, lost, destroyed, dead and
@@ -77,6 +61,11 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
   deterministic stub. It is refused anywhere else.
 
 ### Changed
+- **Next.js 16.** The studio moved from Next.js 15 to 16.5. Node 20.9 or newer is required.
+- **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
+  app settings and theme at the bottom while the book's pages scroll between them.
+- **Arrows** are one drawn set with the same line thickness at every size.
+- **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.
 - Continuity scans are saved per chapter, so the first check after a restart takes about 55 ms
   instead of 0.9 s, and a Codex rename rescans only chapters that mention the changed names.
 - Oversized uploads are refused from their declared size before the body is read.
@@ -94,6 +83,8 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 - Compact list rows (40 px single line, 32 px compact) and a quieter visual pass across the studio.
 
 ### Fixed
+- **Desktop app.** Pages inside a book (Codex, Voice Lab and the rest) asked the engine for a book that
+  doesn't exist, so they could not load. They now use the open book.
 - The continuity scan crashed when a Codex entry had been added or removed since the last scan.
 - Cancelling a run that had just been deleted returned a 500; it is a 404 now.
 - Desktop: a launch request that could not be read failed silently, and Help > Documentation opened a
@@ -273,6 +264,5 @@ Initial release. Five-agent pipeline (Architect, Scribe, Editor, Continuity
 Guardian, Style Curator), persistent `story_state.json`, and the deterministic
 continuity engine.
 
-[0.3.0]: https://github.com/mrigankad/Novel-OS/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/mrigankad/Novel-OS/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/mrigankad/Novel-OS/releases/tag/v0.1.0
+[2.1.0]: https://github.com/mrigankad/novelos/releases/tag/v2.1.0
+[0.1.0]: https://github.com/mrigankad/novelos/releases/tag/v0.1.0
