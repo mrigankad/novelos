@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel, UniqueConstraint
 
 from .base import created_field, fk, id_field, json_field, now
-
 
 # --------------------------------------------------------------- research swarm
 
@@ -16,12 +14,12 @@ class ResearchTask(SQLModel, table=True):
     id: str = id_field()
     project_id: str = fk("project")
     question: str
-    chapter: Optional[int] = None
+    chapter: int | None = None
     status: str = "queued"  # queued | browsing | synthesizing | done | failed
     progress: str = ""  # human-readable current step
     summary: str = ""
     created_at: datetime = created_field()
-    finished_at: Optional[datetime] = None
+    finished_at: datetime | None = None
 
 
 class ResearchSource(SQLModel, table=True):
@@ -32,7 +30,7 @@ class ResearchSource(SQLModel, table=True):
     excerpt: str = ""  # short quoted passage (<= 300 chars)
     note: str = ""  # what it tells us, in our words
     reliability: float = 0.5
-    filed_to_codex_id: Optional[str] = Field(default=None, foreign_key="codexentry.id", nullable=True)
+    filed_to_codex_id: str | None = Field(default=None, foreign_key="codexentry.id", nullable=True)
     created_at: datetime = created_field()
 
 
@@ -73,7 +71,7 @@ class BookMetadata(SQLModel, table=True):
     project_id: str = Field(foreign_key="project.id", unique=True, ondelete="CASCADE")
     subtitle: str = ""
     series: str = ""
-    series_number: Optional[int] = None
+    series_number: int | None = None
     description: str = ""
     keywords: list = json_field([])
     bisac: list = json_field([])
@@ -91,7 +89,7 @@ class CoverDesign(SQLModel, table=True):
     format: str = "paperback"  # ebook | paperback | hardcover | audiobook
     trim: str = "5.5x8.5"
     paper: str = "cream"  # cream | white | color
-    front_media_id: Optional[str] = Field(default=None, foreign_key="media.id", nullable=True)
+    front_media_id: str | None = Field(default=None, foreign_key="media.id", nullable=True)
     back_copy: str = ""
     spine_text: str = ""
     colors: dict = json_field()

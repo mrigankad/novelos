@@ -15,12 +15,21 @@ if str(_CORE) not in sys.path:
     sys.path.insert(0, str(_CORE))
 
 from compile_book import (  # noqa: E402
-    gather, parse_chapter, render, render_html, render_markdown,
+    gather,
+    parse_chapter,
+    render,
+    render_html,
+    render_markdown,
 )
 from styles import (  # noqa: E402
-    STYLE_ROLES, Style, StyleError, StyleSheet, default_styles, parse, validate,
+    STYLE_ROLES,
+    Style,
+    StyleError,
+    StyleSheet,
+    default_styles,
+    parse,
+    validate,
 )
-
 
 # ------------------------------------------------------------------ styles
 

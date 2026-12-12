@@ -12,7 +12,6 @@ ranking like any other memory (importance, recency, chapter proximity, keywords)
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from sqlmodel import Session, select
 
@@ -59,11 +58,11 @@ def schedule(project_id: str, chapter: int):
         with session_scope() as s:
             return reflect_chapter(s, project_id, chapter, run_id)
 
-    return runtime._submit(project_id, "reflect", fn, agent_id=None, chapter=chapter,  # noqa: SLF001
+    return runtime._submit(project_id, "reflect", fn, agent_id=None, chapter=chapter,
                            input={"chapter": chapter})
 
 
-def reflect_chapter(s: Session, project_id: str, chapter: int, run_id: Optional[str] = None) -> dict:
+def reflect_chapter(s: Session, project_id: str, chapter: int, run_id: str | None = None) -> dict:
     ch = runtime.get_chapter(s, project_id, chapter)
     if ch is None or not (ch.text or "").strip():
         return {"reflections": [], "skipped": "chapter has no text"}

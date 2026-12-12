@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, llm
 from ..db import session_scope
@@ -51,13 +51,10 @@ def book_context(session: Session, project: Project, excerpt_words: int = 900) -
     if meta.comps:
         lines.append("Comparable titles: " + "; ".join(str(c) for c in meta.comps))
     bible = project.bible or {}
-    for k in ("tone", "themes", "setting"):
-        if bible.get(k):
-            lines.append(f"{k.title()}: {bible[k]}")
+    lines.extend(f"{k.title()}: {bible[k]}" for k in ("tone", "themes", "setting") if bible.get(k))
     if codex:
         lines.append("Codex:")
-        for e in codex:
-            lines.append(f"- {e.name} ({e.kind}{', ' + e.role if e.role else ''}): {e.summary[:200]}")
+        lines.extend(f"- {e.name} ({e.kind}{', ' + e.role if e.role else ''}): {e.summary[:200]}" for e in codex)
     words = " ".join(c["text"] for c in chapter_texts(session, project.id) if c["text"]).split()
     if words:
         lines.append("Opening excerpt: " + " ".join(words[:excerpt_words]))
@@ -70,6 +67,8 @@ def generate_marketing(project_id: str, kinds: list[str]):
         for kind in kinds:
             with session_scope() as s:
                 project = s.get(Project, project_id)
+                if project is None:
+                    raise ValueError("Project not found")
                 ctx = book_context(s, project)
                 text, _route, model = llm.complete(s, SYSTEM, f"{ctx}\n\nTask: {KINDS[kind]}")
                 a = MarketingAsset(project_id=project_id, kind=kind, content=text.strip(), model=model or "")
@@ -117,6 +116,8 @@ def generate_concepts(project_id: str):
     def fn(run_id: str) -> dict:
         with session_scope() as s:
             project = s.get(Project, project_id)
+            if project is None:
+                raise ValueError("Project not found")
             ctx = book_context(s, project, excerpt_words=400)
             text, _route, model = llm.complete(
                 s, "You are an award-winning book cover art director.", f"{ctx}\n\n{CONCEPT_TASK}")
@@ -134,7 +135,7 @@ def latest_concepts(session: Session, project_id: str) -> list[dict]:
     a = session.exec(
         select(MarketingAsset).where(MarketingAsset.project_id == project_id,
                                      MarketingAsset.kind == "cover_concepts")
-        .order_by(MarketingAsset.created_at.desc())
+        .order_by(col(MarketingAsset.created_at).desc())
     ).first()
     if not a:
         return []

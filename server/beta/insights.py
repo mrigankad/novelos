@@ -6,21 +6,22 @@ All pure functions over rows so the math is easy to test.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from typing import Iterable, Optional
+from collections.abc import Iterable
+from typing import Any
 
 BUCKETS = 10
 FINISHED_AT = 95  # percent at which a chapter counts as finished
 REACTIONS = ("none", "love", "confused", "bored", "hooked")
 
 
-def bucket(offset: Optional[int], length: int) -> int:
+def bucket(offset: int | None, length: int) -> int:
     """0..9: which tenth of the chapter an offset falls in."""
     if offset is None or length <= 0:
         return 0
     return max(0, min(BUCKETS - 1, int(offset * BUCKETS / length)))
 
 
-def comment_offset(c, text: str) -> Optional[int]:
+def comment_offset(c, text: str) -> int | None:
     if c.from_offset is not None:
         return c.from_offset
     if c.quote:
@@ -41,7 +42,7 @@ def dropoff(chapters: list[int], progress: Iterable) -> list[dict]:
 
 
 def heat(chapters: list[int], texts: dict[int, str], comments: Iterable) -> list[dict]:
-    rows = {n: {"chapter": n, "comments": [0] * BUCKETS,
+    rows: dict[int, dict[str, Any]] = {n: {"chapter": n, "comments": [0] * BUCKETS,
                 "reactions": {r: [0] * BUCKETS for r in REACTIONS if r != "none"}} for n in chapters}
     for c in comments:
         row = rows.get(c.chapter)

@@ -10,9 +10,8 @@ import json
 import subprocess
 import threading
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import LLMClient, LLMError
 
 
@@ -50,7 +49,7 @@ def test_each_cli_gets_only_its_own_auth(env):
 def test_non_stream_cli_subprocess_receives_the_allowlisted_env(env):
     seen = {}
 
-    def fake_run(cmd, input=None, **kw):  # noqa: ANN001
+    def fake_run(cmd, input=None, **kw):
         seen["env"] = kw.get("env")
         return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 
@@ -124,7 +123,7 @@ def _claude_lines():
 def test_claude_stream_feeds_prompt_off_thread_and_yields(env):
     procs = []
 
-    def popen(cmd, stdin=None, stdout=None, stderr=None, text=None, encoding=None, env=None, **kw):  # noqa: ANN001
+    def popen(cmd, stdin=None, stdout=None, stderr=None, text=None, encoding=None, env=None, **kw):
         p = _Proc(_claude_lines())
         procs.append((p, env))
         return p
@@ -143,7 +142,7 @@ def test_claude_stream_feeds_prompt_off_thread_and_yields(env):
 def test_claude_stream_timeout_kills_and_raises(env):
     created = []
 
-    def popen(cmd, stdin=None, stdout=None, stderr=None, text=None, encoding=None, env=None, **kw):  # noqa: ANN001
+    def popen(cmd, stdin=None, stdout=None, stderr=None, text=None, encoding=None, env=None, **kw):
         p = _Proc([], returncode=-9)
         created.append(p)
         return p
@@ -151,7 +150,7 @@ def test_claude_stream_timeout_kills_and_raises(env):
     class ImmediateTimer:
         """Fires the expiry callback at once, so the timeout path runs without waiting."""
 
-        def __init__(self, interval, fn):  # noqa: ANN001
+        def __init__(self, interval, fn):
             self.fn = fn
             self.daemon = False
 

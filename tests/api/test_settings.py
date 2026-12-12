@@ -150,6 +150,7 @@ def test_playground_streams_sse(client, monkeypatch):
 
 async def _mcp_round_trip(project_id):
     from mcp.shared.memory import create_connected_server_and_client_session
+
     from server.mcp_server import build_server
 
     server = build_server()
@@ -175,9 +176,10 @@ async def _mcp_round_trip(project_id):
 def test_mcp_round_trip(client, project):
     import anyio
     anyio.run(_mcp_round_trip, project["id"])
+    from sqlmodel import select
+
     from server import db
     from server.models import ChapterVersion, Memory
-    from sqlmodel import select
     with Session(db.engine()) as s:
         v = s.exec(select(ChapterVersion)).one()
         assert v.kind == "draft" and v.produced_by == "mcp"

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..agents import extract as ex
@@ -23,7 +21,7 @@ P = "/projects/{project_id}/codex/proposals"
 
 
 class ProposeIn(BaseModel):
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
 
 class ProposalOut(BaseModel):
@@ -31,7 +29,7 @@ class ProposalOut(BaseModel):
     name: str
     kind: str
     summary: str
-    first_chapter: Optional[int]
+    first_chapter: int | None
     evidence: str
     status: str
     created_at: str
@@ -57,7 +55,7 @@ def list_proposals(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     rows = session.exec(select(CodexProposal).where(CodexProposal.project_id == project_id,
                                                     CodexProposal.status == "open")
-                        .order_by(CodexProposal.first_chapter.asc().nulls_first(), CodexProposal.name)).all()
+                        .order_by(col(CodexProposal.first_chapter).asc().nulls_first(), CodexProposal.name)).all()
     return [_out(x) for x in rows]
 
 

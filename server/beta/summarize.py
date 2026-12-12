@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Callable, Optional
+from collections.abc import Callable
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import jobs, llm
 from ..agents import context
@@ -23,10 +23,10 @@ TASK_SPEC = (
 )
 
 
-def editor(session: Session, project_id: str) -> Optional[Agent]:
+def editor(session: Session, project_id: str) -> Agent | None:
     rt.ensure_cast(session, project_id)
     return session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == "editor")
-                        .order_by(Agent.created_at)).first()
+                        .order_by(col(Agent.created_at))).first()
 
 
 def _feedback(rows: list[tuple[BetaComment, str]]) -> str:
@@ -44,17 +44,19 @@ def _feedback(rows: list[tuple[BetaComment, str]]) -> str:
     return "\n".join(out)
 
 
-def _work(project_id: str, agent_id: str, round_id: Optional[str]) -> Callable[[str], dict]:
+def _work(project_id: str, agent_id: str, round_id: str | None) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         with session_scope() as s:
             agent = s.get(Agent, agent_id)
-            q = (select(BetaComment, BetaReader.name).join(BetaReader, BetaReader.id == BetaComment.reader_id)
-                 .join(BetaRound, BetaRound.id == BetaComment.round_id)
+            if agent is None:
+                raise ValueError("Agent not found")
+            q = (select(BetaComment, BetaReader.name).join(BetaReader, col(BetaReader.id) == BetaComment.reader_id)
+                 .join(BetaRound, col(BetaRound.id) == BetaComment.round_id)
                  .where(BetaRound.project_id == project_id, BetaComment.resolved == False))  # noqa: E712
             if round_id:
                 q = q.where(BetaComment.round_id == round_id)
             by_ch: dict[int, list] = defaultdict(list)
-            for c, name in s.exec(q.order_by(BetaComment.chapter, BetaComment.created_at)).all():
+            for c, name in s.exec(q.order_by(col(BetaComment.chapter), col(BetaComment.created_at))).all():
                 by_ch[c.chapter].append((c, name))
             posted = []
             for n in sorted(by_ch):
@@ -77,7 +79,7 @@ def _work(project_id: str, agent_id: str, round_id: Optional[str]) -> Callable[[
     return fn
 
 
-def submit(project_id: str, round_id: Optional[str] = None) -> Run:
+def submit(project_id: str, round_id: str | None = None) -> Run:
     with Session(engine()) as s:
         agent = editor(s, project_id)
         if agent is None:
@@ -93,5 +95,5 @@ def submit(project_id: str, round_id: Optional[str] = None) -> Run:
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run

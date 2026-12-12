@@ -11,7 +11,7 @@ Jobs run on an in-process thread pool, so an interrupted job lost its thread. Tw
 
 from __future__ import annotations
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from . import jobs
 from .db import engine
@@ -27,12 +27,12 @@ def recover_interrupted(*, inline: bool = False) -> dict:
     """Re-queue resumable runs, fail the rest, fail interrupted research tasks.
 
     inline=True runs the resumed jobs on this thread (tests). Returns counts."""
-    import server.agents.onboard  # noqa: F401 - registers the job builders
+    import server.agents.onboard
     import server.agents.runtime  # noqa: F401
 
     to_resume: list[str] = []
     with Session(engine()) as s:
-        runs = s.exec(select(Run).where(Run.status.in_(("queued", "running")))).all()
+        runs = s.exec(select(Run).where(col(Run.status).in_(("queued", "running")))).all()
         failed = 0
         for r in runs:
             if jobs.resumable(r) and r.resume_count < jobs.MAX_RESUMES:
@@ -50,7 +50,7 @@ def recover_interrupted(*, inline: bool = False) -> dict:
                     project.updated_at = now()
                     s.add(project)
         tasks = s.exec(select(ResearchTask).where(
-            ResearchTask.status.in_(("queued", "browsing", "synthesizing")))).all()
+            col(ResearchTask.status).in_(("queued", "browsing", "synthesizing")))).all()
         for t in tasks:
             t.status, t.progress, t.finished_at = "failed", INTERRUPTED, now()
             s.add(t)

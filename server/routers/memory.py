@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..agents import memory as mem
@@ -19,8 +17,8 @@ router = APIRouter(tags=["memory"])
 class MemoryIn(BaseModel):
     kind: str = "fact"
     content: str
-    agent_id: Optional[str] = None
-    chapter: Optional[int] = None
+    agent_id: str | None = None
+    chapter: int | None = None
     importance: float = 0.5
     pinned: bool = False
     source: str = "author"
@@ -32,29 +30,29 @@ class SupersedeIn(BaseModel):
 
 
 class MemoryPatch(BaseModel):
-    content: Optional[str] = None
-    kind: Optional[str] = None
-    importance: Optional[float] = None
-    pinned: Optional[bool] = None
-    chapter: Optional[int] = None
-    agent_id: Optional[str] = None
+    content: str | None = None
+    kind: str | None = None
+    importance: float | None = None
+    pinned: bool | None = None
+    chapter: int | None = None
+    agent_id: str | None = None
 
 
 class MemoryOut(BaseModel):
     id: str
     kind: str
     content: str
-    agent_id: Optional[str]
-    chapter: Optional[int]
+    agent_id: str | None
+    chapter: int | None
     source: str
     importance: float
     pinned: bool
     recall_count: int
-    last_recalled_at: Optional[str]
+    last_recalled_at: str | None
     created_at: str
     valid_from_chapter: int = 0
-    valid_to_chapter: Optional[int] = None
-    superseded_by: Optional[str] = None
+    valid_to_chapter: int | None = None
+    superseded_by: str | None = None
 
 
 def out(m: Memory) -> MemoryOut:
@@ -73,7 +71,7 @@ def _get(s: Session, pid: str, mid: str) -> Memory:
 
 
 @router.get("/projects/{pid}/memory", response_model=list[MemoryOut])
-def list_memory(pid: str, kind: Optional[str] = None, agent_id: Optional[str] = None, chapter: Optional[int] = None,
+def list_memory(pid: str, kind: str | None = None, agent_id: str | None = None, chapter: int | None = None,
                 q: str = "", limit: int = 300, state: str = "current",
                 s: Session = Depends(get_session)):
     """state: current (default), superseded (retconned history only) or all."""
@@ -94,7 +92,7 @@ def list_memory(pid: str, kind: Optional[str] = None, agent_id: Optional[str] = 
         stmt = stmt.where(Memory.agent_id == agent_id)
     if chapter is not None:
         stmt = stmt.where(Memory.chapter == chapter)
-    rows = list(s.exec(stmt.order_by(Memory.pinned.desc(), Memory.created_at.desc()).limit(mem.MAX_CANDIDATES)).all())
+    rows = list(s.exec(stmt.order_by(col(Memory.pinned).desc(), col(Memory.created_at).desc()).limit(mem.MAX_CANDIDATES)).all())
     if q.strip():
         qt = set(mem.tokens(q))
         low = q.lower().strip()
@@ -122,7 +120,7 @@ def supersede_memory(pid: str, mid: str, body: SupersedeIn, s: Session = Depends
     try:
         new = mem.supersede(s, pid, mid, body.content, body.chapter)
     except ValueError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
     return out(new)
 
 

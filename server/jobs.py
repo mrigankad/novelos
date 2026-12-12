@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import threading
 import traceback
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, Optional
+from typing import Any, cast
 
 from sqlalchemy import update
-from sqlmodel import Session
+from sqlalchemy.engine import CursorResult
+from sqlmodel import Session, col
 
 from . import events
 from .db import engine, session_scope
@@ -100,7 +102,7 @@ def check(run_id: str) -> None:
         raise Cancelled(run_id)
 
 
-def cancel(run_id: str) -> Optional[str]:
+def cancel(run_id: str) -> str | None:
     """Stop a run. Queued runs become cancelled at once; running runs are flagged
     and stop at their next check. Returns the run's status afterwards (None if missing)."""
     with session_scope() as s:
@@ -123,9 +125,9 @@ def cancel(run_id: str) -> Optional[str]:
     return status
 
 
-def submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: Optional[str] = None,
-           chapter: Optional[int] = None, input: Optional[dict] = None,
-           checkpoint: Optional[dict] = None) -> Run:
+def submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: str | None = None,
+           chapter: int | None = None, input: dict | None = None,
+           checkpoint: dict | None = None) -> Run:
     with Session(engine()) as s:
         run = Run(project_id=project_id, agent_id=agent_id, task=task, chapter=chapter, input=input or {},
                   checkpoint=dict(checkpoint or {}))
@@ -161,6 +163,8 @@ def retry(old: Run, *, inline: bool = False) -> Run:
 def _load(run_id: str) -> Run:
     with Session(engine()) as s:
         run = s.get(Run, run_id)
+        if run is None:
+            raise LookupError(f"run {run_id} not found")
         s.expunge(run)
         return run
 
@@ -175,15 +179,17 @@ def claim_for_resume(run_id: str, status: str, resume_count: int) -> bool:
     """Atomic re-queue: succeeds only if the run is still in the state we read and its resume
     count is the one we read. A second recovery pass (or a second worker) loses the race."""
     with session_scope() as s:
-        res = s.execute(update(Run).where(
-            Run.id == run_id, Run.status == status, Run.resume_count == resume_count).values(
-            status="queued", resume_count=resume_count + 1, error="", finished_at=None))
+        res = cast("CursorResult[Any]", s.execute(update(Run).where(
+            col(Run.id) == run_id, col(Run.status) == status, col(Run.resume_count) == resume_count).values(
+            status="queued", resume_count=resume_count + 1, error="", finished_at=None)))
         return res.rowcount == 1
 
 
 def _set(run_id: str, **fields) -> Run:
     with session_scope() as s:
         run = s.get(Run, run_id)
+        if run is None:
+            raise LookupError(f"run {run_id} not found")
         for k, v in fields.items():
             setattr(run, k, v)
         s.add(run)
@@ -196,8 +202,8 @@ def _set(run_id: str, **fields) -> Run:
 def _execute(run_id: str, project_id: str, fn: Callable[[str], dict]) -> None:
     # Claim the run atomically: only one executor may move it from queued to running.
     with session_scope() as s:
-        claimed = s.execute(update(Run).where(Run.id == run_id, Run.status == "queued")
-                            .values(status="running")).rowcount
+        claimed = cast("CursorResult[Any]", s.execute(update(Run).where(
+            col(Run.id) == run_id, col(Run.status) == "queued").values(status="running"))).rowcount
     if not claimed:
         with session_scope() as s:
             run = s.get(Run, run_id)
@@ -215,7 +221,7 @@ def _execute(run_id: str, project_id: str, fn: Callable[[str], dict]) -> None:
     except Cancelled:
         _set(run_id, status="cancelled", error="Stopped by the author", finished_at=now())
         events.publish(project_id, "run.updated", {"id": run_id, "status": "cancelled"})
-    except Exception as e:  # noqa: BLE001 - surface every failure to the UI
+    except Exception as e:
         traceback.print_exc()
         _set(run_id, status="failed", error=f"{type(e).__name__}: {e}", finished_at=now())
         events.publish(project_id, "run.updated", {"id": run_id, "status": "failed", "error": str(e)})

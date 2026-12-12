@@ -15,7 +15,9 @@ if str(_CORE) not in sys.path:
 
 from continuity_engine import run_all  # noqa: E402
 from stall_detector import (  # noqa: E402
-    book_shape, chapter_activity, find_stalls,
+    book_shape,
+    chapter_activity,
+    find_stalls,
 )
 from state_manager import ChapterState, PlotThread, StoryState  # noqa: E402
 

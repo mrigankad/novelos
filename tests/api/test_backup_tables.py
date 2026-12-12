@@ -34,9 +34,7 @@ def _book(**extra) -> dict:
 
 
 def _file(book: dict, media: dict[str, bytes] | None = None) -> bytes:
-    members = {backup.BOOK_JSON: json.dumps(book).encode()}
-    for name, data in (media or {}).items():
-        members[name] = data
+    members = {backup.BOOK_JSON: json.dumps(book).encode(), **(media or {})}
     return _zip(members)
 
 
@@ -175,8 +173,9 @@ def test_format_1_file_still_restores(client):
     assert r.json()["title"] == "Old Book"
     with Session(engine()) as s:
         from sqlmodel import select
-        from server.models.book import Chapter, ChapterVersion
+
         from server.models.agents import Agent
+        from server.models.book import Chapter, ChapterVersion
         ch = s.exec(select(Chapter).where(Chapter.project_id == pid)).one()
         v = s.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == ch.id)).one()
         a = s.exec(select(Agent).where(Agent.project_id == pid)).one()
@@ -193,6 +192,7 @@ def test_audio_track_without_file_is_skipped(client):
     assert r.status_code == 201, r.text
     with Session(engine()) as s:
         from sqlmodel import select
+
         from server.models.audio_extra import AudioTrack
         assert s.exec(select(AudioTrack).where(AudioTrack.project_id == r.json()["id"])).all() == []
 
@@ -206,10 +206,12 @@ def test_audio_file_is_restored_under_the_new_track_id(client):
     assert r.status_code == 201, r.text
     with Session(engine()) as s:
         from sqlmodel import select
+
         from server.models.audio_extra import AudioTrack
         t = s.exec(select(AudioTrack).where(AudioTrack.project_id == r.json()["id"])).one()
         assert "secret" not in t.path and t.id != "t1"
-        assert open(t.path, "rb").read() == b"ID3audio"
+        with open(t.path, "rb") as fh:
+            assert fh.read() == b"ID3audio"
 
 
 def test_export_never_includes_local_audio_paths(client):

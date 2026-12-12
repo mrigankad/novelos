@@ -6,15 +6,14 @@ import io
 import json
 import subprocess
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import CLI_BINARIES, LLMClient, LLMError
 
 
 @pytest.fixture
 def cli_env(monkeypatch):
-    for _, (_, _, key_env) in llm_client.OPENAI_COMPAT_ALIASES.items():
+    for _, _, key_env in llm_client.OPENAI_COMPAT_ALIASES.values():
         monkeypatch.delenv(key_env, raising=False)
     monkeypatch.setattr(llm_client.shutil, "which", lambda name: f"/usr/bin/{name}")
     return monkeypatch

@@ -10,7 +10,7 @@ import httpx
 
 from .browser import TIMEOUT, USER_AGENT
 
-__all__ = ["search", "provider_name", "parse_ddg"]
+__all__ = ["parse_ddg", "provider_name", "search"]
 
 
 def provider_name() -> str:
@@ -27,7 +27,7 @@ class _DDG(HTMLParser):
         self.results: list[dict] = []
         self.mode = ""  # title | snippet
 
-    def handle_starttag(self, tag, attrs):  # noqa: ANN001
+    def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         cls = a.get("class") or ""
         if tag == "a" and "result__a" in cls:
@@ -36,11 +36,11 @@ class _DDG(HTMLParser):
         elif "result__snippet" in cls and self.results:
             self.mode = "snippet"
 
-    def handle_endtag(self, tag):  # noqa: ANN001
+    def handle_endtag(self, tag):
         if tag in ("a", "td", "div") and self.mode:
             self.mode = ""
 
-    def handle_data(self, data):  # noqa: ANN001
+    def handle_data(self, data):
         if self.mode and self.results:
             self.results[-1][self.mode] += data
 

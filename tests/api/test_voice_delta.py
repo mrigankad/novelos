@@ -51,6 +51,7 @@ def test_labels_follow_the_bands():
 
 def _chapter(pid, n, text):
     from sqlmodel import Session
+
     from server.db import engine
     from server.models import Chapter
     with Session(engine()) as s:

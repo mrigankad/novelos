@@ -8,6 +8,7 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 
+
 def _head(cfg) -> str:
     """The single head revision, read from the migration scripts so a new revision needs no edit here."""
     heads = ScriptDirectory.from_config(cfg).get_heads()

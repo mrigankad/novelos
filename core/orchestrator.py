@@ -4,34 +4,35 @@ Novel OS - Workflow Orchestrator
 Central orchestration system that coordinates agents through the novel writing workflow.
 """
 
-import json
 import argparse
+import contextlib
+import json
 import sys
 from pathlib import Path
 
 if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
-from typing import Optional, Dict, Any, List
+    with contextlib.suppress(Exception):
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        sys.stderr.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
 from datetime import datetime
 
-# Import state manager
-from state_manager import StoryState, Character, PlotThread, ChapterState, TimelineEvent, StyleProfile, initialize_project
-from llm_client import LLMClient, LLMError
-from state_parser import ingest_agent_output
-from continuity_engine import run_all as run_continuity_checks, summarize as summarize_findings, to_context_block
-from prose_sanitize import sanitize_manuscript, apply_header_to_chapter, strip_em_dashes
 from context_pack import build_context_pack, format_context_pack, slice_chapter_for_llm
+from continuity_engine import run_all as run_continuity_checks
+from continuity_engine import summarize as summarize_findings
+from continuity_engine import to_context_block
+from llm_client import LLMClient, LLMError
+from prose_sanitize import apply_header_to_chapter, sanitize_manuscript, strip_em_dashes
+
+# Import state manager
+from state_manager import ChapterState, Character, PlotThread, StoryState, initialize_project
+from state_parser import ingest_agent_output
 
 
 class NovelOrchestrator:
     """
     Orchestrates the novel writing workflow across all agents.
     """
-    
+
     def __init__(self, project_path: str = "."):
         self.project_path = Path(project_path)
         self.state = StoryState(project_path)
@@ -40,9 +41,9 @@ class NovelOrchestrator:
         self.outputs_dir = self.project_path / "outputs"
         self.manuscript_dir = self.outputs_dir / "manuscript"
         self.feedback_dir = self.outputs_dir / "feedback"
-        
+
         self._ensure_directories()
-        self._llm: Optional[LLMClient] = None
+        self._llm: LLMClient | None = None
 
     def _get_llm(self) -> LLMClient:
         if self._llm is None:
@@ -57,8 +58,8 @@ class NovelOrchestrator:
         output_path: Path,
         dry_run: bool,
         label: str,
-        chapter_number: Optional[int] = None,
-    ) -> Optional[str]:
+        chapter_number: int | None = None,
+    ) -> str | None:
         """Either save the prompt (dry-run) or call the agent and save its output.
 
         On a successful real call, also ingest any state-update blocks the agent
@@ -111,31 +112,31 @@ class NovelOrchestrator:
         """Create output directories."""
         self.manuscript_dir.mkdir(parents=True, exist_ok=True)
         self.feedback_dir.mkdir(parents=True, exist_ok=True)
-    
+
     # ===== Project Initialization =====
-    
+
     def init_project(self, title: str, genre: str, author: str = "") -> str:
         """Initialize a new novel project."""
         print(f"🎭 Initializing new project: '{title}'")
         print(f"   Genre: {genre}")
-        
+
         # Initialize state
         state = initialize_project(str(self.project_path), title, genre)
-        
+
         if author:
             state.set_metadata('author', author)
-        
+
         # Create project structure
         self._create_project_files(title, genre)
-        
+
         state.save_state()
-        
-        print(f"✅ Project initialized!")
-        print(f"   State file: outputs/state/story_state.json")
-        print(f"   Next step: Define your characters and story bible")
-        
+
+        print("✅ Project initialized!")
+        print("   State file: outputs/state/story_state.json")
+        print("   Next step: Define your characters and story bible")
+
         return str(self.project_path)
-    
+
     def _create_project_files(self, title: str, genre: str):
         """Create initial project template files."""
         # Create story bible template
@@ -181,24 +182,24 @@ class NovelOrchestrator:
 [Any additional world-building notes]
 """
         bible_path.write_text(bible_content, encoding='utf-8')
-        
+
         # Create character template
         char_template_path = self.templates_dir / "character_profile.md"
         char_template_path.parent.mkdir(parents=True, exist_ok=True)
         char_template = """# Character Profile: [Name]
 
 ## Basic Information
-- **Full Name**: 
-- **Age**: 
+- **Full Name**:
+- **Age**:
 - **Role**: [Protagonist/Antagonist/Supporting]
-- **Occupation**: 
+- **Occupation**:
 
 ## Physical Appearance
-- Height: 
-- Build: 
-- Hair: 
-- Eyes: 
-- Distinguishing Features: 
+- Height:
+- Build:
+- Hair:
+- Eyes:
+- Distinguishing Features:
 
 ## Psychology
 - **Internal Desire**: [What do they want emotionally?]
@@ -209,17 +210,17 @@ class NovelOrchestrator:
 - **Secret**: [What are they hiding?]
 
 ## Character Arc
-- **Starting State**: 
-- **Transformation**: 
-- **Ending State**: 
+- **Starting State**:
+- **Transformation**:
+- **Ending State**:
 
 ## Relationships
 - [Character Name]: [Relationship type and dynamics]
 
 ## Voice
-- **Speech Patterns**: 
-- **Vocabulary Level**: 
-- **Common Phrases**: 
+- **Speech Patterns**:
+- **Vocabulary Level**:
+- **Common Phrases**:
 
 ## Background
 [Backstory that shaped them]
@@ -228,34 +229,34 @@ class NovelOrchestrator:
 [Additional details]
 """
         char_template_path.write_text(char_template, encoding='utf-8')
-    
+
     # ===== Character Management =====
-    
+
     def add_character(self, name: str, role: str, **kwargs) -> str:
         """Add a new character to the project."""
         char_id = f"char_{len(self.state.characters) + 1:03d}"
-        
+
         character = Character(
             id=char_id,
             full_name=name,
             role=role,
             **kwargs
         )
-        
+
         self.state.add_character(character)
         self.state.save_state()
-        
+
         print(f"✅ Added character: {name} ({char_id})")
         return char_id
-    
+
     def list_characters(self):
         """List all characters in the project."""
         chars = self.state.get_all_characters()
-        
+
         if not chars:
             print("No characters defined yet.")
             return
-        
+
         print("\n👥 Characters:")
         print("-" * 60)
         for char in chars:
@@ -265,13 +266,13 @@ class NovelOrchestrator:
             if char.current_location:
                 print(f"      Location: {char.current_location}")
             print()
-    
+
     # ===== Plot Management =====
-    
+
     def add_plot_thread(self, name: str, description: str, thread_type: str = "main", priority: int = 3) -> str:
         """Add a new plot thread."""
         thread_id = f"plot_{len(self.state.plot_threads) + 1:03d}"
-        
+
         thread = PlotThread(
             id=thread_id,
             name=name,
@@ -279,21 +280,21 @@ class NovelOrchestrator:
             thread_type=thread_type,
             priority=priority
         )
-        
+
         self.state.add_plot_thread(thread)
         self.state.save_state()
-        
+
         print(f"✅ Added plot thread: {name} ({thread_id})")
         return thread_id
-    
+
     def list_plot_threads(self):
         """List all plot threads."""
         threads = list(self.state.plot_threads.values())
-        
+
         if not threads:
             print("No plot threads defined yet.")
             return
-        
+
         print("\n🔗 Plot Threads:")
         print("-" * 60)
         for thread in sorted(threads, key=lambda t: -t.priority):
@@ -302,17 +303,17 @@ class NovelOrchestrator:
             print(f"      Status: {thread.status}")
             print(f"      {thread.description[:80]}...")
             print()
-    
+
     # ===== Planning Phase =====
-    
+
     def plan_outline(self, num_chapters: int = 32, target_words: int = 80000):
         """Generate a high-level story outline using the Architect agent."""
         print("\n🏗️  ARCHITECT: Creating story outline...")
         print(f"   Target: {num_chapters} chapters, ~{target_words:,} words")
-        
+
         # This would typically call an AI agent
         # For now, we create a template outline
-        
+
         outline = {
             'metadata': {
                 'title': self.state.metadata.get('title', 'Untitled'),
@@ -324,22 +325,22 @@ class NovelOrchestrator:
             'acts': self._generate_act_structure(num_chapters),
             'chapter_summaries': self._generate_chapter_templates(num_chapters)
         }
-        
+
         # Save outline
         outline_path = self.outputs_dir / "outline.json"
         with open(outline_path, 'w', encoding='utf-8') as f:
             json.dump(outline, f, indent=2)
-        
+
         print(f"✅ Outline created: {outline_path}")
-        print(f"\n📝 Next: Review outline.json and run 'plan chapter --number 1'")
-        
+        print("\n📝 Next: Review outline.json and run 'plan chapter --number 1'")
+
         return outline
-    
-    def _generate_act_structure(self, num_chapters: int) -> List[Dict]:
+
+    def _generate_act_structure(self, num_chapters: int) -> list[dict]:
         """Generate a 3-act structure template."""
         act1_end = int(num_chapters * 0.25)
         act2_end = int(num_chapters * 0.75)
-        
+
         return [
             {
                 'act_number': 1,
@@ -381,8 +382,8 @@ class NovelOrchestrator:
                 ]
             }
         ]
-    
-    def _generate_chapter_templates(self, num_chapters: int) -> List[Dict]:
+
+    def _generate_chapter_templates(self, num_chapters: int) -> list[dict]:
         """Generate empty chapter templates."""
         return [
             {
@@ -396,7 +397,7 @@ class NovelOrchestrator:
             }
             for i in range(1, num_chapters + 1)
         ]
-    
+
     def plan_chapter(self, chapter_number: int, summary: str = "", pov: str = "", dry_run: bool = False):
         """Plan a specific chapter in detail (Architect agent expands the outline)."""
         print(f"\n📋 Planning Chapter {chapter_number}...")
@@ -518,9 +519,9 @@ Write the beat-sheet now. Outline only no prose.
 **Write the complete chapter now. Follow all protocols in your system instructions.**
 """
         return prompt
-    
+
     # ===== Writing Phase =====
-    
+
     def write_chapter(self, chapter_number: int, draft_text: str = "", dry_run: bool = False):
         """Call the Scribe agent to draft the chapter, or accept supplied draft text."""
         print(f"\n✍️  Writing Chapter {chapter_number}...")
@@ -565,7 +566,7 @@ Write the beat-sheet now. Outline only no prose.
             chapter.status = 'drafted'
             chapter.word_count = len(result.split())
         self.state.save_state()
-    
+
     def submit_draft(self, chapter_number: int, draft_path: str):
         """Submit a draft file for a chapter (also ingests embedded state-update blocks)."""
         draft_file = Path(draft_path)
@@ -585,9 +586,9 @@ Write the beat-sheet now. Outline only no prose.
 
         print(f"✅ Draft submitted for Chapter {chapter_number}")
         print(f"   Next: Run 'edit chapter --number {chapter_number}'")
-    
+
     # ===== Editing Phase =====
-    
+
     def edit_chapter(self, chapter_number: int, mode: str = "line", dry_run: bool = False):
         """Call the Editor agent to revise the chapter."""
         print(f"\n🔍 EDITING Chapter {chapter_number} (Mode: {mode})")
@@ -626,7 +627,7 @@ Write the beat-sheet now. Outline only no prose.
         if result is not None:
             chapter.status = 'edited'
             self.state.save_state()
-    
+
     def _generate_edit_prompt(self, chapter: ChapterState, draft_text: str, mode: str) -> str:
         """Generate an editing prompt."""
         return f"""# EDITOR PROMPT: Chapter {chapter.number}
@@ -701,7 +702,7 @@ Provide:
 
 **Edit the chapter now. Follow your system instructions.**
 """
-    
+
     def submit_edit(self, chapter_number: int, edited_path: str):
         """Submit an edited chapter (also ingests embedded editor state-updates)."""
         edit_file = Path(edited_path)
@@ -728,9 +729,9 @@ Provide:
 
         print(f"✅ Edit submitted for Chapter {chapter_number}")
         print(f"   Next: Run 'validate chapter --number {chapter_number}'")
-    
+
     # ===== Validation Phase =====
-    
+
     def validate_chapter(self, chapter_number: int, dry_run: bool = False):
         """Call the Continuity Guardian agent to validate the chapter."""
         print(f"\n🛡️  VALIDATING Chapter {chapter_number}...")
@@ -746,7 +747,7 @@ Provide:
                 chapter_text = text_path.read_text(encoding='utf-8')
                 break
         else:
-            print(f"❌ No chapter file found.")
+            print("❌ No chapter file found.")
             return
 
         # Deterministic pre-check runs free, gives the Guardian a head start.
@@ -775,7 +776,7 @@ Provide:
         if result is not None:
             chapter.status = 'validated'
             self.state.save_state()
-    
+
     def _generate_validation_prompt(self, chapter_number: int, chapter_text: str) -> str:
         """Generate a validation prompt."""
         context = self.state.get_continuity_context(chapter_number)
@@ -868,7 +869,7 @@ New_Facts_Established: [List]
 **Validate this chapter now. Follow your system instructions.**
 """
         return prompt
-    
+
     def approve_chapter(self, chapter_number: int):
         """Mark a chapter as complete and surface accumulated state changes."""
         chapter = self.state.get_chapter(chapter_number)
@@ -904,10 +905,10 @@ New_Facts_Established: [List]
         total = len(self.state.chapters)
         if total:
             print(f"\n📊 Progress: {completed}/{total} chapters complete ({completed/total*100:.1f}%)")
-    
+
     # ===== Continuity Engine =====
 
-    def run_checks(self, chapter_number: Optional[int] = None) -> int:
+    def run_checks(self, chapter_number: int | None = None) -> int:
         """Run the deterministic continuity engine. Returns count of critical findings."""
         findings = run_continuity_checks(self.state, self.project_path, as_of_chapter=chapter_number)
         print(summarize_findings(findings))
@@ -915,7 +916,7 @@ New_Facts_Established: [List]
         return critical
 
     # ===== Status and Reporting =====
-    
+
     def status(self):
         """Show project status."""
         print("\n" + "=" * 60)
@@ -923,17 +924,17 @@ New_Facts_Established: [List]
         print(f"   Genre: {self.state.metadata.get('genre', 'Unknown')}")
         print(f"   Created: {self.state.metadata.get('created', 'Unknown')}")
         print("=" * 60)
-        
+
         print("\n👥 Characters:", len(self.state.characters))
         print("🔗 Plot Threads:", len(self.state.plot_threads))
         print("   Active:", len(self.state.get_active_plot_threads()))
-        
+
         print("\n📝 Chapters:")
         chapters_by_status = {}
         for ch in self.state.chapters.values():
             status = ch.status
             chapters_by_status[status] = chapters_by_status.get(status, 0) + 1
-        
+
         for status, count in sorted(chapters_by_status.items()):
             icon = {
                 'planned': '⚪',
@@ -945,23 +946,23 @@ New_Facts_Established: [List]
                 'complete': '✅'
             }.get(status, '⚪')
             print(f"   {icon} {status.capitalize()}: {count}")
-        
+
         completed = len(self.state.get_completed_chapters())
         total = len(self.state.chapters)
         if total > 0:
             print(f"\n📊 Progress: {completed}/{total} ({completed/total*100:.1f}%)")
-        
+
         print("\n" + "=" * 60)
-    
+
     def export(self, format: str = "markdown"):
         """Export the manuscript."""
         print(f"\n📤 Exporting manuscript as {format}...")
-        
+
         completed_chapters = sorted(
             self.state.get_completed_chapters(),
             key=lambda c: c.number
         )
-        
+
         if format == "markdown":
             output_lines = [
                 f"# {self.state.metadata.get('title', 'Untitled')}",
@@ -971,7 +972,7 @@ New_Facts_Established: [List]
                 "---",
                 ""
             ]
-            
+
             for chapter in completed_chapters:
                 # Find the chapter file
                 for suffix in ['_revised', '_draft']:
@@ -981,12 +982,12 @@ New_Facts_Established: [List]
                         output_lines.append(content)
                         output_lines.append("\n\n---\n\n")
                         break
-            
+
             output_path = self.outputs_dir / f"{self.state.metadata.get('title', 'manuscript').replace(' ', '_')}.md"
             output_path.write_text('\n'.join(output_lines), encoding='utf-8')
-            
+
             print(f"✅ Exported: {output_path}")
-        
+
         # TODO: Add other formats (docx, pdf, etc.)
 
 
@@ -1022,45 +1023,45 @@ Examples:
   %(prog)s export --format markdown
         """
     )
-    
+
     subparsers = parser.add_subparsers(dest='command', help='Command to run')
-    
+
     # Init command
     init_parser = subparsers.add_parser('init', help='Initialize a new project')
     init_parser.add_argument('--title', required=True, help='Novel title')
     init_parser.add_argument('--genre', required=True, help='Primary genre')
     init_parser.add_argument('--author', default='', help='Author name')
-    
+
     # Character commands
     char_parser = subparsers.add_parser('character', help='Character management')
     char_subparsers = char_parser.add_subparsers(dest='char_command')
-    
+
     char_add = char_subparsers.add_parser('add', help='Add a character')
     char_add.add_argument('--name', required=True, help='Character full name')
     char_add.add_argument('--role', required=True, choices=['protagonist', 'antagonist', 'supporting', 'minor'])
-    
-    char_list = char_subparsers.add_parser('list', help='List characters')
-    
+
+    char_subparsers.add_parser('list', help='List characters')
+
     # Plot commands
     plot_parser = subparsers.add_parser('plot', help='Plot thread management')
     plot_subparsers = plot_parser.add_subparsers(dest='plot_command')
-    
+
     plot_add = plot_subparsers.add_parser('add', help='Add a plot thread')
     plot_add.add_argument('--name', required=True, help='Thread name')
     plot_add.add_argument('--description', required=True, help='Thread description')
     plot_add.add_argument('--type', default='main', choices=['main', 'subplot', 'character_arc', 'mystery'])
     plot_add.add_argument('--priority', type=int, default=3, help='Priority 1-5')
-    
-    plot_list = plot_subparsers.add_parser('list', help='List plot threads')
-    
+
+    plot_subparsers.add_parser('list', help='List plot threads')
+
     # Plan commands
     plan_parser = subparsers.add_parser('plan', help='Planning phase')
     plan_subparsers = plan_parser.add_subparsers(dest='plan_command')
-    
+
     plan_outline = plan_subparsers.add_parser('outline', help='Create story outline')
     plan_outline.add_argument('--chapters', type=int, default=32, help='Number of chapters')
     plan_outline.add_argument('--words', type=int, default=80000, help='Target word count')
-    
+
     plan_chapter = plan_subparsers.add_parser('chapter', help='Plan specific chapter')
     plan_chapter.add_argument('--number', type=int, required=True, help='Chapter number')
     plan_chapter.add_argument('--summary', default='', help='Chapter summary')
@@ -1086,19 +1087,19 @@ Examples:
     validate_parser = subparsers.add_parser('validate', help='Validation phase')
     validate_parser.add_argument('--chapter', type=int, required=True, help='Chapter number')
     validate_parser.add_argument('--dry-run', action='store_true', help='Save prompt only, do not call LLM')
-    
+
     # Approve command
     approve_parser = subparsers.add_parser('approve', help='Approve chapter')
     approve_parser.add_argument('--chapter', type=int, required=True, help='Chapter number')
-    
+
     # Check command deterministic continuity engine
     check_parser = subparsers.add_parser('check', help='Run deterministic continuity checks (no LLM)')
     check_parser.add_argument('--chapter', type=int, default=None,
                               help='Evaluate as-of this chapter (default: latest drafted)')
 
     # Status command
-    status_parser = subparsers.add_parser('status', help='Show project status')
-    
+    subparsers.add_parser('status', help='Show project status')
+
     # Export command
     export_parser = subparsers.add_parser('export', help='Export manuscript')
     export_parser.add_argument('--format', default='markdown', choices=['markdown', 'docx'],
@@ -1120,17 +1121,16 @@ Examples:
 
     # Commands that need a working LLM. If none resolves, offer the wizard first.
     _LLM_COMMANDS = {'plan', 'write', 'edit', 'validate'}
-    if args.command in _LLM_COMMANDS and not _is_dry_run(args):
-        if not _provider_configured():
-            print("No LLM provider is configured yet.")
-            answer = input("Run the setup wizard now? [Y/n]: ").strip().lower() or "y"
-            if answer == "y":
-                from setup_wizard import run_wizard
-                if run_wizard() != 0:
-                    sys.exit(1)
-            else:
-                print("You can configure later with: python -m core.orchestrator setup")
+    if args.command in _LLM_COMMANDS and not _is_dry_run(args) and not _provider_configured():
+        print("No LLM provider is configured yet.")
+        answer = input("Run the setup wizard now? [Y/n]: ").strip().lower() or "y"
+        if answer == "y":
+            from setup_wizard import run_wizard
+            if run_wizard() != 0:
                 sys.exit(1)
+        else:
+            print("You can configure later with: python -m core.orchestrator setup")
+            sys.exit(1)
 
     # Initialize orchestrator
     orchestrator = NovelOrchestrator()
@@ -1138,7 +1138,7 @@ Examples:
     # Route commands
     if args.command == 'init':
         orchestrator.init_project(args.title, args.genre, args.author)
-    
+
     elif args.command == 'character':
         if args.char_command == 'add':
             orchestrator.add_character(args.name, args.role)
@@ -1146,7 +1146,7 @@ Examples:
             orchestrator.list_characters()
         else:
             char_parser.print_help()
-    
+
     elif args.command == 'plot':
         if args.plot_command == 'add':
             orchestrator.add_plot_thread(args.name, args.description, args.type, args.priority)
@@ -1154,7 +1154,7 @@ Examples:
             orchestrator.list_plot_threads()
         else:
             plot_parser.print_help()
-    
+
     elif args.command == 'plan':
         if args.plan_command == 'outline':
             orchestrator.plan_outline(args.chapters, args.words)
@@ -1177,17 +1177,17 @@ Examples:
 
     elif args.command == 'validate':
         orchestrator.validate_chapter(args.chapter, dry_run=args.dry_run)
-    
+
     elif args.command == 'approve':
         orchestrator.approve_chapter(args.chapter)
-    
+
     elif args.command == 'check':
         critical = orchestrator.run_checks(args.chapter)
         sys.exit(1 if critical else 0)
 
     elif args.command == 'status':
         orchestrator.status()
-    
+
     elif args.command == 'export':
         orchestrator.export(args.format)
 

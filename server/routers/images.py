@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -25,12 +23,12 @@ class GenerateIn(BaseModel):
     model: str = ""
     aspect: str = "2:3"
     kind: str = "image"
-    codex_entry_id: Optional[str] = None  # set as this entry's portrait when done
+    codex_entry_id: str | None = None  # set as this entry's portrait when done
 
 
 class PromptIn(BaseModel):
     kind: str = "cover"
-    codex_entry_id: Optional[str] = None
+    codex_entry_id: str | None = None
 
 
 def _connections(session: Session) -> dict[str, Connection]:
@@ -97,7 +95,8 @@ def generate_image(project_id: str, body: GenerateIn, session: Session = Depends
     model = body.model or (conn.default_model if conn.default_model in imagegen.PROVIDERS[provider].models else "")
 
     def work(run_id: str) -> dict:
-        data = imagegen.generate(provider, body.prompt, aspect=body.aspect, model=model, **creds)
+        data = imagegen.generate(provider, body.prompt, aspect=body.aspect, model=model,
+                                 api_key=creds["api_key"], base_url=creds["base_url"])
         with session_scope() as s:
             m, _ = media_lib.store(s, project_id, data, filename=f"{kind}-{run_id[:6]}.png",
                                    source="generated", kind=kind)

@@ -17,14 +17,20 @@ import logging
 import re
 import threading
 from collections import OrderedDict
-from typing import Optional
+from collections.abc import Sequence
 
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..models import (
-    Chapter, CodexEntry, ContinuityCodexSnapshot, ContinuityExemption, ContinuityScan, EntityState,
-    GuardianFinding, PlotThread,
+    Chapter,
+    CodexEntry,
+    ContinuityCodexSnapshot,
+    ContinuityExemption,
+    ContinuityScan,
+    EntityState,
+    GuardianFinding,
+    PlotThread,
 )
 
 DORMANT_THREAD_GAP_CHAPTERS = 3
@@ -56,9 +62,9 @@ _STATE_KIND = {"dead": "dead_character_activity", "absent": "absent_character_ac
                "lost": "lost_object_activity", "destroyed": "lost_object_activity"}
 
 
-def _finding(key: str, severity: str, kind: str, message: str, *, chapter: Optional[int] = None,
-             entity: Optional[str] = None, suggestion: str = "", fix: Optional[dict] = None,
-             spans: Optional[list] = None) -> dict:
+def _finding(key: str, severity: str, kind: str, message: str, *, chapter: int | None = None,
+             entity: str | None = None, suggestion: str = "", fix: dict | None = None,
+             spans: list | None = None) -> dict:
     return {"key": key, "severity": severity, "kind": kind, "message": message, "chapter": chapter,
             "entity": entity, "suggestion": suggestion, "fix": fix, "spans": spans or []}
 
@@ -127,7 +133,7 @@ class _Mentions:
         return [self.entries[i] for i in sorted(idx) if self.pats[i].search(text)]
 
 
-def _int(v) -> Optional[int]:
+def _int(v) -> int | None:
     try:
         return int(str(v).strip().lstrip("ch").strip())
     except (TypeError, ValueError):
@@ -139,7 +145,7 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_SPLIT.split(text or "") if s and s.strip()]
 
 
-def state_cue(sentence: str, kind: str) -> Optional[str]:
+def state_cue(sentence: str, kind: str) -> str | None:
     """The state a sentence plainly asserts for an entity of this kind: a non-active state,
     "active" for a return or recovery, or None when the sentence says nothing usable."""
     if kind not in STATE_KINDS or _HEDGE_CUE.search(sentence):
@@ -160,7 +166,7 @@ def state_cue(sentence: str, kind: str) -> Optional[str]:
 # stale. The memo is process-local and bounded. Behind it, when a session is given, scans and
 # the Codex inputs they were made under are persisted (ContinuityScan, ContinuityCodexSnapshot),
 # so the first check after a restart, or after a Codex rename, rescans only the changed chapters.
-_SCAN_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
+_SCAN_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
 _SCAN_CACHE_MAX = 4096
 _SCAN_LOCK = threading.Lock()
 _log = logging.getLogger(__name__)
@@ -176,7 +182,7 @@ def _scan_one(text: str, number: int, mentions_named: _Mentions, mentions_statef
     matched = tuple(e.id for e in mentions_named.matches(text))
     events = []
     for sent in _sentences(text):
-        cues: dict[str, Optional[str]] = {}  # state_cue depends only on the sentence and the kind
+        cues: dict[str, str | None] = {}  # state_cue depends only on the sentence and the kind
         for e in mentions_stateful.matches(sent):
             if e.kind not in cues:
                 cues[e.kind] = state_cue(sent, e.kind)
@@ -211,7 +217,10 @@ def _reusable_under(old: dict, new: dict, text: str, matched_ids: tuple, new_pat
         return False
     folded = text.casefold()
     for eid in changed:
-        for _kind, names in (old.get(eid), new.get(eid)):
+        for side in (old.get(eid), new.get(eid)):  # an entry added or removed has no side on one end
+            if side is None:
+                continue
+            _kind, names = side
             if names and any(n.casefold() in folded for n in names):
                 return False
         pat = new_pats.get(eid)
@@ -232,7 +241,7 @@ def _load_store(session: Session, project_id: str) -> tuple[dict, dict]:
     return by_chapter, snaps
 
 
-def _persist(store: Store, sig: str, snapshot: Optional[list], writes: list[dict], rewritten: dict) -> None:
+def _persist(store: Store, sig: str, snapshot: list | None, writes: list[dict], rewritten: dict) -> None:
     """Save new scans and the Codex snapshot, then drop what is stale: older rows of a rewritten
     chapter, and rows and snapshots made under any other signature. Best effort, because a
     failed save only costs a rescan on the next check."""
@@ -252,16 +261,16 @@ def _persist(store: Store, sig: str, snapshot: Optional[list], writes: list[dict
             for old in s.exec(select(ContinuityScan).where(ContinuityScan.project_id == project_id,
                                                            ContinuityScan.codex_sig != sig)).all():
                 s.delete(old)
-            for old in s.exec(select(ContinuityCodexSnapshot).where(
+            for stale in s.exec(select(ContinuityCodexSnapshot).where(
                     ContinuityCodexSnapshot.project_id == project_id,
                     ContinuityCodexSnapshot.codex_sig != sig)).all():
-                s.delete(old)
+                s.delete(stale)
     except SQLAlchemyError as exc:
         _log.warning("continuity scan cache not saved: %s", exc)
 
 
-def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
-                   store: Optional[Store] = None) -> list[tuple[int, tuple, tuple]]:
+def _scan_chapters(entries: Sequence[CodexEntry], chapters: Sequence[Chapter],
+                   store: Store | None = None) -> list[tuple[int, tuple, tuple]]:
     """Per chapter, in order: (number, named entity ids it mentions, state events it implies).
     A state event is (entity id, {"state", "chapter", "source": "inferred", "quote"}).
 
@@ -275,9 +284,9 @@ def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
     new_map = {eid: (kind, tuple(names)) for eid, kind, names in inputs}
     new_pats = {e.id: _pattern(e) for e in named}
     stateful = [e for e in named if e.kind in STATE_KINDS]
-    mentions_named: Optional[_Mentions] = None
-    mentions_stateful: Optional[_Mentions] = None
-    stored: Optional[tuple[dict, dict]] = None
+    mentions_named: _Mentions | None = None
+    mentions_stateful: _Mentions | None = None
+    stored: tuple[dict, dict] | None = None
     writes: list[dict] = []
     rewritten: dict[str, str] = {}
     records: list[tuple[int, tuple, tuple]] = []
@@ -308,7 +317,7 @@ def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
                         rewritten[c.id] = content_hash
                         break
         if hit is None:
-            if mentions_named is None:
+            if mentions_named is None or mentions_stateful is None:  # always set together
                 mentions_named = _Mentions(named)
                 mentions_stateful = _Mentions(stateful)
             hit = _scan_one(text, c.number, mentions_named, mentions_stateful)
@@ -328,8 +337,8 @@ def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
     return records
 
 
-def infer_states(entries: list[CodexEntry], chapters: list[Chapter],
-                 store: Optional[Store] = None) -> dict[str, list[dict]]:
+def infer_states(entries: Sequence[CodexEntry], chapters: Sequence[Chapter],
+                 store: Store | None = None) -> dict[str, list[dict]]:
     """Deterministic state events per entity id, from sentences that name the entity and
     state the change plainly. Each event: state, chapter, source="inferred", quote (verbatim)."""
     found: dict[str, list[dict]] = {}
@@ -346,8 +355,8 @@ def _timeline(events: list[dict]) -> list[dict]:
     return sorted(events, key=lambda ev: (ev["chapter"], 1 if ev["state"] == "active" else 0))
 
 
-def entity_timelines(session: Session, project_id: str, entries: list[CodexEntry],
-                     chapters: list[Chapter]) -> dict[str, list[dict]]:
+def entity_timelines(session: Session, project_id: str, entries: Sequence[CodexEntry],
+                     chapters: Sequence[Chapter]) -> dict[str, list[dict]]:
     """Inferred and author state events per entity id, in timeline order."""
     timelines = infer_states(entries, chapters, store=(session, project_id))
     for row in session.exec(select(EntityState).where(EntityState.project_id == project_id)).all():
@@ -370,15 +379,13 @@ def state_report(session: Session, project_id: str) -> dict:
     """What the state machine currently believes, for the author to read and correct."""
     entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                            .order_by(Chapter.number)).all()
+                            .order_by(col(Chapter.number))).all()
     names = {e.id: e.name for e in entries}
     timelines = entity_timelines(session, project_id, entries, chapters)
-    events = []
-    for eid, tl in timelines.items():
-        for ev in tl:
-            events.append({"entity_id": eid, "entity": names.get(eid, ""), "state": ev["state"],
-                           "chapter": ev["chapter"], "source": ev["source"], "quote": ev["quote"],
-                           "note": ev.get("note", ""), "id": ev.get("id")})
+    events = [{"entity_id": eid, "entity": names.get(eid, ""), "state": ev["state"],
+               "chapter": ev["chapter"], "source": ev["source"], "quote": ev["quote"],
+               "note": ev.get("note", ""), "id": ev.get("id")}
+              for eid, tl in timelines.items() for ev in tl]
     current = []
     for eid, tl in timelines.items():
         if tl:
@@ -389,9 +396,9 @@ def state_report(session: Session, project_id: str) -> dict:
     return {"events": events, "current": current}
 
 
-def all_findings(session: Session, project_id: str, as_of: Optional[int] = None) -> list[dict]:
+def all_findings(session: Session, project_id: str, as_of: int | None = None) -> list[dict]:
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                            .order_by(Chapter.number)).all()
+                            .order_by(col(Chapter.number))).all()
     entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
     threads = session.exec(select(PlotThread).where(PlotThread.project_id == project_id)).all()
 
@@ -540,7 +547,7 @@ def exempt_keys(session: Session, project_id: str) -> set[str]:
                             .where(ContinuityExemption.project_id == project_id)).all())
 
 
-def continuity_findings(session: Session, project_id: str, chapter: Optional[int] = None) -> list[dict]:
+def continuity_findings(session: Session, project_id: str, chapter: int | None = None) -> list[dict]:
     """Deterministic findings: [{"key", "severity": critical|warning|info, "kind", "message",
     "chapter", "entity", "spans"}], with author exemptions already removed. `spans` are
     verbatim quotes as [{"chapter": n, "quote": "..."}] (empty when a check has none).

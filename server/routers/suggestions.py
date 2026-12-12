@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..agents import memory as mem
@@ -23,15 +21,15 @@ P = "/projects/{project_id}/chapters/{n}/suggestions"
 
 
 class SuggestIn(BaseModel):
-    focus: Optional[str] = ""
+    focus: str | None = ""
     # "manual" (button or shortcut) or "idle" (quiet-mode timer after 8 s of no typing).
-    trigger: Optional[str] = "manual"
+    trigger: str | None = "manual"
 
 
 class SuggestionOut(BaseModel):
     id: str
     chapter: int
-    run_id: Optional[str]
+    run_id: str | None
     quote: str
     replacement: str
     reason: str
@@ -64,7 +62,7 @@ def _suggestion(session: Session, project_id: str, n: int, sid: str) -> Suggesti
 def _open(session: Session, project_id: str, n: int) -> list[Suggestion]:
     return list(session.exec(select(Suggestion).where(
         Suggestion.project_id == project_id, Suggestion.chapter == n, Suggestion.status == "open",
-    ).order_by(Suggestion.created_at)).all())
+    ).order_by(col(Suggestion.created_at))).all())
 
 
 def _apply(c: Chapter, x: Suggestion) -> bool:

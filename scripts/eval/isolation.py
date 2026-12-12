@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
 
 _KEYS = ("NOVEL_OS_DATA_DIR", "NOVEL_OS_LOCAL_ONLY", "NOVEL_OS_PASSWORD", "NOVEL_OS_DATABASE_URL")
 

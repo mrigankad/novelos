@@ -1,10 +1,8 @@
 """Contract tests for the vertex provider (google-genai with vertexai=True), SDK mocked."""
 
-import pytest
-
-from google import genai
-
 import llm_client
+import pytest
+from google import genai
 from llm_client import LLMClient, LLMError
 
 

@@ -13,23 +13,31 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from sqlalchemy import text, update
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
-from ..models import (Agent, Chapter, ChapterVersion, CodexEntry, ContinuityExemption, EntityState, Message, Project,
-                      Run, Thread)
+from ..models import (
+    Agent,
+    Chapter,
+    ChapterVersion,
+    CodexEntry,
+    ContinuityExemption,
+    EntityState,
+    Message,
+    Project,
+    Run,
+    Thread,
+)
 from ..models.base import now
 from ..services import book as svc
 from ..services.continuity import continuity_findings
 from . import context as ctx
+from . import judge, outline, rerank
 from . import memory as mem
-from . import outline
-from . import judge
-from . import rerank
 
 TASKS = ("plan", "draft", "revise", "edit", "check", "voice", "chat")
 PIPELINE = ("plan", "draft", "edit", "check")
@@ -57,7 +65,7 @@ _CAST_LOCK = threading.Lock()  # serialises first-use seeding within the server 
 
 
 def _cast_rows(session: Session, project_id: str) -> list[Agent]:
-    return list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(Agent.created_at)).all())
+    return list(session.exec(select(Agent).where(Agent.project_id == project_id).order_by(col(Agent.created_at))).all())
 
 
 def ensure_cast(session: Session, project_id: str) -> list[Agent]:
@@ -79,7 +87,7 @@ def ensure_cast(session: Session, project_id: str) -> list[Agent]:
     return _cast_rows(session, project_id)
 
 
-def pick_agent(session: Session, project_id: str, task: str, chapter: Optional[int] = None) -> Optional[Agent]:
+def pick_agent(session: Session, project_id: str, task: str, chapter: int | None = None) -> Agent | None:
     role = ctx.TASK_ROLE.get(task, "scribe")
     agents = [a for a in ensure_cast(session, project_id) if a.enabled]
     if chapter is not None and role == "scribe":
@@ -104,25 +112,25 @@ def candidate_count(s: Session, project_id: str) -> int:
     return max(1, min(4, n))
 
 
-def entity_states(s: Session, project_id: str, chapter: Optional[int]) -> list[tuple[str, str]]:
+def entity_states(s: Session, project_id: str, chapter: int | None) -> list[tuple[str, str]]:
     """Latest author-set state per Codex entity, up to the chapter: [(name, state)]."""
     stmt = (select(EntityState, CodexEntry)
-            .join(CodexEntry, CodexEntry.id == EntityState.codex_entry_id)
+            .join(CodexEntry, col(CodexEntry.id) == EntityState.codex_entry_id)
             .where(EntityState.project_id == project_id))
     if chapter is not None:
         stmt = stmt.where(EntityState.chapter <= chapter)
     latest: dict[str, tuple[str, str]] = {}
-    for st, entry in s.exec(stmt.order_by(EntityState.chapter, EntityState.created_at)).all():
+    for st, entry in s.exec(stmt.order_by(col(EntityState.chapter), col(EntityState.created_at))).all():
         latest[entry.id] = (entry.name, st.state)
     return list(latest.values())
 
 
-def recall_facts(s: Session, project_id: str, agent: Agent, query: str, chapter: Optional[int]) -> list[str]:
+def recall_facts(s: Session, project_id: str, agent: Agent, query: str, chapter: int | None) -> list[str]:
     return [m.content for m in mem.recall(s, project_id, query, agent_id=agent.id, chapter=chapter,
                                           k=8, touch=False)]
 
 
-def get_chapter(session: Session, project_id: str, n: int) -> Optional[Chapter]:
+def get_chapter(session: Session, project_id: str, n: int) -> Chapter | None:
     return session.exec(select(Chapter).where(Chapter.project_id == project_id, Chapter.number == n)).first()
 
 
@@ -140,7 +148,7 @@ def chapter_thread(session: Session, project_id: str, chapter: int) -> Thread:
 
 
 def post(session: Session, project_id: str, thread_id: str, sender: str, body: str, *, intent: str = "note",
-         recipients: Optional[list] = None, actions: Optional[list] = None, run_id: Optional[str] = None) -> Message:
+         recipients: list | None = None, actions: list | None = None, run_id: str | None = None) -> Message:
     m = Message(thread_id=thread_id, sender=sender, body=body, intent=intent, recipients=recipients or [],
                 actions=actions or [], run_id=run_id)
     session.add(m)
@@ -154,15 +162,15 @@ def post(session: Session, project_id: str, thread_id: str, sender: str, body: s
     return m
 
 
-def resolve_mention(agents: list[Agent], after_at: str) -> Optional[Agent]:
+def resolve_mention(agents: list[Agent], after_at: str) -> Agent | None:
     """Longest agent name the text right after '@' starts with; else first-word/role match."""
     low = after_at.lower()
     best = None
     for a in agents:
         n = a.name.lower()
-        if low.startswith(n) and (len(low) == len(n) or not low[len(n)].isalnum()):
-            if best is None or len(n) > len(best.name):
-                best = a
+        if low.startswith(n) and (len(low) == len(n) or not low[len(n)].isalnum()) \
+                and (best is None or len(n) > len(best.name)):
+            best = a
     if best:
         return best
     word = re.match(r"[\w-]+", after_at)
@@ -184,7 +192,7 @@ def parse_mentions(agents: list[Agent], body: str) -> list[Agent]:
 
 def transcript(session: Session, thread_id: str, limit: int = 12) -> str:
     msgs = list(session.exec(select(Message).where(Message.thread_id == thread_id)
-                             .order_by(Message.created_at.desc()).limit(limit)).all())[::-1]
+                             .order_by(col(Message.created_at).desc()).limit(limit)).all())[::-1]
     names = {}
     lines = []
     for m in msgs:
@@ -200,7 +208,7 @@ def transcript(session: Session, thread_id: str, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
-def infer_task(request: str, chapter: Optional[int]) -> str:
+def infer_task(request: str, chapter: int | None) -> str:
     if chapter is None:
         return "chat"
     low = request.lower()
@@ -212,7 +220,7 @@ def infer_task(request: str, chapter: Optional[int]) -> str:
 
 # ---- running ---------------------------------------------------------------------------
 
-def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: str, chapter: Optional[int],
+def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: str | None, chapter: int | None,
             input: dict) -> Run:
     if not SYNC:
         return jobs.submit(project_id, task, fn, agent_id=agent_id, chapter=chapter, input=input)
@@ -222,11 +230,11 @@ def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: 
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run
 
 
-def _task_fn(project_id: str, agent_id: str, task: str, chapter: Optional[int], payload: dict) -> Callable[[str], dict]:
+def _task_fn(project_id: str, agent_id: str, task: str, chapter: int | None, payload: dict) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         followups: list[Callable[[], None]] = []
         with session_scope() as s:
@@ -238,8 +246,8 @@ def _task_fn(project_id: str, agent_id: str, task: str, chapter: Optional[int], 
     return fn
 
 
-def run_task(project_id: str, agent_id: str, task: str, chapter: Optional[int] = None, instruction: str = "", *,
-             thread_id: Optional[str] = None, hops: int = 0, pipeline: Optional[list] = None,
+def run_task(project_id: str, agent_id: str, task: str, chapter: int | None = None, instruction: str = "", *,
+             thread_id: str | None = None, hops: int = 0, pipeline: list | None = None,
              pipeline_index: int = 0, pipeline_total: int = 0) -> Run:
     if task not in TASKS:
         raise ValueError(f"Unknown task {task}")
@@ -251,6 +259,8 @@ def run_task(project_id: str, agent_id: str, task: str, chapter: Optional[int] =
 
 def _rebuild(run: Run) -> Callable[[str], dict]:
     """Rebuild a task run's function from its row: used by retry and by the boot resume."""
+    if run.agent_id is None:  # _rebuildable() only admits runs with an agent
+        raise ValueError("Run has no agent")
     return _task_fn(run.project_id, run.agent_id, run.task, run.chapter, dict(run.input or {}))
 
 
@@ -268,7 +278,7 @@ partial: dict[str, str] = {}  # run_id -> text streamed so far (kept when a run 
 
 
 def _complete(s: Session, run_id: str, agent: Agent, system: str, user: str,
-              stream_to: Optional[Message] = None) -> str:
+              stream_to: Message | None = None) -> str:
     """One model call for a run. With stream_to, the reply streams into that
     message as message.delta events while it's being written."""
     jobs.check(run_id)  # stopped between steps
@@ -326,7 +336,7 @@ def _checkpoint(s: Session, run_id: str, key: str, value) -> None:
 
 
 def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent, model: str, pool: list,
-                  rerank_log: list, facts: list[str], *, expected: Optional[str] = None) -> tuple[str, bool]:
+                  rerank_log: list, facts: list[str], *, expected: str | None = None) -> tuple[str, bool]:
     """The draft version, its alternates, the chapter text, the canon facts and the checkpoint
     that marks the draft finished: one transaction, so a restart never writes any of them twice.
 
@@ -354,13 +364,13 @@ def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent
     applied = True
     values = {"text": prose, "word_count": len(prose.split()), "status": "drafted", "updated_at": now()}
     if expected is None:
-        for k, v in values.items():
-            setattr(ch, k, v)
+        for key, v in values.items():
+            setattr(ch, key, v)
         s.add(ch)
     else:
-        res = s.execute(update(Chapter).where(Chapter.id == ch.id, Chapter.text == expected)
+        res = s.execute(update(Chapter).where(col(Chapter.id) == ch.id, col(Chapter.text) == expected)
                         .values(**values).execution_options(synchronize_session=False))
-        applied = res.rowcount == 1
+        applied = res.rowcount == 1  # type: ignore[attr-defined]  # ORM UPDATE returns a CursorResult at runtime
     if applied:
         if before_v is not None:  # the replaced text is kept; on a conflict it was never replaced
             s.add(before_v)
@@ -384,7 +394,7 @@ def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent
 
 
 def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "",
-             draft_id: Optional[str] = None) -> ChapterVersion:
+             draft_id: str | None = None) -> ChapterVersion:
     v = ChapterVersion(chapter_id=ch.id, kind=kind, text=text, word_count=len(text.split()),
                        produced_by=f"agent:{agent.id}", model=model, note=note, draft_id=draft_id)
     s.add(v)
@@ -401,15 +411,15 @@ def _already_kept(s: Session, chapter_id: str, before: str, new_text: str) -> bo
     """True when the newest version that is not the agent's own new output already holds `before`.
     The agent records its output as a version before it writes, so that output is skipped here."""
     rows = s.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == chapter_id)
-                  .order_by(ChapterVersion.created_at.desc()).limit(20)).all()
+                  .order_by(col(ChapterVersion.created_at).desc()).limit(20)).all()
     for v in rows:
         if v.text != new_text:
             return v.text == before
     return False
 
 
-def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None, *,
-              expected: Optional[str] = None) -> bool:
+def _set_text(s: Session, ch: Chapter, text: str, status: str | None = None, *,
+              expected: str | None = None) -> bool:
     """Overwrite the chapter text with an agent's output. Returns False when nothing was written.
 
     The text being replaced is always kept first, as a "snapshot" version (unless the latest
@@ -426,14 +436,14 @@ def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None, 
     if status:
         values["status"] = status
     if expected is None:
-        for k, v in values.items():
-            setattr(ch, k, v)
+        for key, v in values.items():
+            setattr(ch, key, v)
         s.add(ch)
         s.commit()
     else:
-        res = s.execute(update(Chapter).where(Chapter.id == ch.id, Chapter.text == expected)
+        res = s.execute(update(Chapter).where(col(Chapter.id) == ch.id, col(Chapter.text) == expected)
                         .values(**values).execution_options(synchronize_session=False))
-        if res.rowcount != 1:
+        if res.rowcount != 1:  # type: ignore[attr-defined]  # ORM UPDATE returns a CursorResult at runtime
             s.rollback()  # discards the snapshot too: the author's text stays as it is
             s.refresh(ch)
             return False
@@ -456,7 +466,7 @@ def _clean_prose(text: str) -> str:
         from core.prose_sanitize import sanitize_manuscript
         body, _ = sanitize_manuscript(text)
         return body.strip()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return re.sub(r"\[(\w+)\].*?\[/\1\]", "", text, flags=re.S).strip()
 
 
@@ -479,7 +489,7 @@ def _visible(text: str) -> str:
     return "\n".join(kept).rstrip()
 
 
-def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str, chapter: Optional[int],
+def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str, chapter: int | None,
              payload: dict, followups: list) -> dict:
     agent = s.get(Agent, agent_id)
     if not agent:
@@ -529,7 +539,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         handoffs = HANDOFF_RE.findall(text)
         reply = HANDOFF_RE.sub("", text).strip()
         if draft is not None:
-            draft = s.get(Message, draft.id)
+            draft = s.get(Message, draft.id)  # None only if the placeholder was deleted meanwhile
+        if draft is not None:
             if reply:
                 draft.body = reply
                 s.add(draft)
@@ -546,15 +557,15 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         out = {"reply": reply, "handoffs": len(handoffs)}
 
     elif task == "plan":
-        target = ch.target_words if ch else 3000
+        words_target = ch.target_words if ch else 3000
         spec = ("Plan this chapter. Reply in exactly this format and nothing else:\n"
                 "SYNOPSIS: <two or three sentences>\nBEATS:\n- <beat> | ~<words> words\n- <beat> | ~<words> words\n"
-                f"(5 to 9 beats. Give each beat a word budget; the budgets should add up to about {target} words.)")
+                f"(5 to 9 beats. Give each beat a word budget; the budgets should add up to about {words_target} words.)")
         pack = ctx.build(s, project_id, agent, task, chapter, instruction, task_spec=spec)
         text = _complete(s, run_id, agent, pack.system, pack.user)
         syn = re.search(r"SYNOPSIS:\s*(.+?)(?:\n\s*BEATS:|\Z)", text, re.S)
         beats_part = text.split("BEATS:", 1)[1] if "BEATS:" in text else text
-        beats = outline.budgeted_beats(outline.parse_beats(_bullets(beats_part)), target)
+        beats = outline.budgeted_beats(outline.parse_beats(_bullets(beats_part)), words_target)
         if ch:
             if syn:
                 ch.synopsis = syn.group(1).strip()
@@ -569,6 +580,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         out = {"synopsis": ch.synopsis if ch else "", "beats": beats}
 
     elif task == "draft":
+        if ch is None:  # draft runs are always chapter-bound
+            raise ValueError(f"Chapter {chapter} not found")
         items = outline.budgeted_beats(ch.beats, ch.target_words) if ch else []
         # Progress saved by an earlier attempt of this run (a restart, or the run this one retries).
         ds = (_saved(s, run_id, "draft") or {}) if items else {}
@@ -581,7 +594,7 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         finished = ds.get("finished")
         # The text this draft started from, kept in the checkpoint so a resumed run still notices
         # an author edit made while it was down.
-        draft_base = ds["base"] if "base" in ds else base_text
+        draft_base = ds.get("base", base_text)
         if items and finished is None:
             # Outline-controlled: per beat, N candidates (studio setting, default 2), reranked
             # against memory and entity states, then a cheap check on the chosen segments.
@@ -658,6 +671,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         out.update({"words": len(prose.split()), "facts": facts, "version_id": version_id, "applied": applied})
 
     elif task in ("edit", "revise"):
+        if ch is None or chapter is None:  # revisions are always chapter-bound
+            raise ValueError(f"Chapter {chapter} not found")
         spec = ("Edit this chapter. Return the FULL edited chapter inside [REVISED_CHAPTER] ... [/REVISED_CHAPTER], "
                 "then the [EDITOR_STATE_UPDATE] block.") if task == "edit" else \
             ("Revise this chapter to address the note. Return the FULL revised chapter inside "
@@ -704,7 +719,7 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
             mem.remember(s, project_id, "fact", f, chapter=chapter, source=f"chapter:{chapter}", importance=0.55)
         all_issues = [f.get("message", "") for f in findings] + issues
         if findings or (status in ("FAIL", "WARNING") and issues):
-            body = "Continuity objection on chapter %s:\n" % chapter + "\n".join(f"- {x}" for x in all_issues[:8] if x)
+            body = f"Continuity objection on chapter {chapter}:\n" + "\n".join(f"- {x}" for x in all_issues[:8] if x)
             say(body, intent="objection", actions=[
                 {"label": "Fix in text", "action": "fix"},
                 {"label": "This is intentional", "action": "intentional",
@@ -721,8 +736,8 @@ def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str,
         raw = _complete(s, run_id, agent, pack.system, pack.user)
         upd = mem.parse_block_fields(raw, "STYLE_STATE_UPDATE")
         drift = upd.get("Drift_Detected", [])
-        for d in drift[:5]:
-            mem.remember(s, project_id, "style", d, chapter=chapter, source=f"chapter:{chapter}", importance=0.5)
+        for drift_note in drift[:5]:
+            mem.remember(s, project_id, "style", drift_note, chapter=chapter, source=f"chapter:{chapter}", importance=0.5)
         score = (upd.get("Consistency_Score") or [""])[0]
         say(f"Voice check on chapter {chapter}" + (f": consistency {score}" if score else "") +
             (f". {len(drift)} drift notes." if drift else "."), intent="result")
@@ -766,8 +781,8 @@ def _chat_spec(s: Session, project_id: str, agent: Agent) -> str:
             f"Your teammates: {team}.")
 
 
-def _handoff(s: Session, project_id: str, thread_id: Optional[str], src: Agent, target: Agent, request: str,
-             chapter: Optional[int], hops: int, run_id: str, followups: list) -> None:
+def _handoff(s: Session, project_id: str, thread_id: str | None, src: Agent, target: Agent, request: str,
+             chapter: int | None, hops: int, run_id: str, followups: list) -> None:
     if not thread_id:
         return
     next_hop = hops + 1
@@ -806,7 +821,7 @@ def _claim_actions(session: Session, message_id: str) -> bool:
     still there: the conditional UPDATE is one statement, so two requests that both read the
     message cannot both win. Committed at once so the claim is visible to the other request."""
     n = session.execute(text("UPDATE message SET actions = :empty WHERE id = :id AND CAST(actions AS TEXT) <> '[]'"),
-                        {"empty": "[]", "id": message_id}).rowcount
+                        {"empty": "[]", "id": message_id}).rowcount  # type: ignore[attr-defined]  # CursorResult at runtime
     session.commit()
     return n == 1
 
@@ -839,7 +854,7 @@ def execute_action(session: Session, project_id: str, msg: Message, action: str)
         raise
 
 
-def _execute_action(session: Session, project_id: str, msg: Message, action: str, spec: Optional[dict]) -> dict:
+def _execute_action(session: Session, project_id: str, msg: Message, action: str, spec: dict | None) -> dict:
     thread = session.get(Thread, msg.thread_id)
     chapter = thread.chapter if thread else None
     runs: list[Run] = []
@@ -888,7 +903,10 @@ def _execute_action(session: Session, project_id: str, msg: Message, action: str
         runs.append(run_task(project_id, editor.id, "revise", chapter, f"Fix this continuity problem:\n{msg.body}",
                              thread_id=msg.thread_id))
         note = f"{editor.name} is revising to fix it."
-    msg = session.get(Message, msg.id)
+    refreshed = session.get(Message, msg.id)
+    if refreshed is None:
+        raise ValueError("Message not found")
+    msg = refreshed
     msg.actions = []
     session.add(msg)
     session.commit()
@@ -897,7 +915,7 @@ def _execute_action(session: Session, project_id: str, msg: Message, action: str
     return {"ok": True, "runs": [r.id for r in runs], "note": note}
 
 
-def start_pipeline(session: Session, project_id: str, chapter: int, steps: Optional[list] = None) -> Run:
+def start_pipeline(session: Session, project_id: str, chapter: int, steps: list | None = None) -> Run:
     steps = [t for t in (steps or PIPELINE) if t in TASKS]
     first = pick_agent(session, project_id, steps[0], chapter)
     if not first:

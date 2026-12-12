@@ -18,7 +18,7 @@ a style names an appearance, and appearance is not story truth.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List
+from typing import Any
 
 # The roles a compiled manuscript actually needs. Kept small on purpose: every
 # extra named style is one more thing to understand before you can export.
@@ -53,16 +53,16 @@ class Style:
     space_after_em: float = 0.0
     page_break_before: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "Style":
+    def from_dict(cls, data: dict[str, Any]) -> Style:
         known = {f.name for f in cls.__dataclass_fields__.values()}  # type: ignore[attr-defined]
         return cls(**{k: v for k, v in (data or {}).items() if k in known})
 
 
-def default_styles() -> Dict[str, Style]:
+def default_styles() -> dict[str, Style]:
     """Standard manuscript typography - the shape an editor expects to receive."""
     return {
         "title": Style(size_pt=28, line_height=1.2, align="center", bold=True,
@@ -92,7 +92,7 @@ class StyleError(ValueError):
 @dataclass
 class StyleSheet:
     """The project's named styles, plus the ornament used for scene breaks."""
-    styles: Dict[str, Style] = field(default_factory=default_styles)
+    styles: dict[str, Style] = field(default_factory=default_styles)
     scene_break_marker: str = "* * *"
 
     def get(self, role: str) -> Style:
@@ -108,14 +108,14 @@ class StyleSheet:
             return self.styles["body"]
         return default_styles().get(role, Style())
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "styles": {k: v.to_dict() for k, v in self.styles.items()},
             "scene_break_marker": self.scene_break_marker,
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "StyleSheet":
+    def from_dict(cls, data: dict[str, Any]) -> StyleSheet:
         data = data or {}
         styles = default_styles()
         for role, raw in (data.get("styles") or {}).items():
@@ -127,9 +127,9 @@ class StyleSheet:
         )
 
 
-def validate(sheet: StyleSheet) -> List[str]:
+def validate(sheet: StyleSheet) -> list[str]:
     """Problems with a sheet, in words a writer can act on. Empty means fine."""
-    problems: List[str] = []
+    problems: list[str] = []
     for role, style in sheet.styles.items():
         if role not in STYLE_ROLES:
             problems.append(f"'{role}' is not a style this compiler knows about.")
@@ -152,7 +152,7 @@ def validate(sheet: StyleSheet) -> List[str]:
     return problems
 
 
-def parse(data: Dict[str, Any]) -> StyleSheet:
+def parse(data: dict[str, Any]) -> StyleSheet:
     """Build a validated sheet, or raise StyleError with every problem at once."""
     sheet = StyleSheet.from_dict(data)
     problems = validate(sheet)

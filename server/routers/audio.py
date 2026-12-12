@@ -7,12 +7,12 @@ import json
 import re
 import zipfile
 from pathlib import Path
-from typing import Optional
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs
 from ..audio import pronounce, render, tts
@@ -54,7 +54,7 @@ def _cast(session: Session, pid: str) -> list[AudioCast]:
     return list(session.exec(select(AudioCast).where(AudioCast.project_id == pid)).all())
 
 
-def _narrator(cast: list[AudioCast]) -> Optional[AudioCast]:
+def _narrator(cast: list[AudioCast]) -> AudioCast | None:
     return next((c for c in cast if c.codex_entry_id is None), None)
 
 
@@ -94,7 +94,7 @@ def _plan(session: Session, pid: str, text: str) -> tuple[list[tuple[AudioCast, 
     return plan, render.text_sha(fp)
 
 
-def _track_out(t: Optional[AudioTrack]) -> Optional[dict]:
+def _track_out(t: AudioTrack | None) -> dict | None:
     if not t:
         return None
     return {"id": t.id, "chapter": t.chapter, "provider": t.provider, "voice": t.voice,
@@ -104,7 +104,7 @@ def _track_out(t: Optional[AudioTrack]) -> Optional[dict]:
 
 def _latest(session: Session, pid: str) -> dict[int, AudioTrack]:
     out: dict[int, AudioTrack] = {}
-    for t in session.exec(select(AudioTrack).where(AudioTrack.project_id == pid).order_by(AudioTrack.created_at)):
+    for t in session.exec(select(AudioTrack).where(col(AudioTrack.project_id) == pid).order_by(col(AudioTrack.created_at))):
         out[t.chapter] = t
     return out
 
@@ -130,7 +130,7 @@ def voices(provider: str, session: Session = Depends(get_session)) -> list[dict]
 # --------------------------------------------------------------- cast
 
 class CastIn(BaseModel):
-    codex_entry_id: Optional[str] = None
+    codex_entry_id: str | None = None
     provider: str = ""
     voice: str = ""
     style_instructions: str = Field(default="", max_length=1000)
@@ -144,7 +144,7 @@ def get_cast(pid: str, session: Session = Depends(get_session)) -> list[dict]:
     by_entry = {c.codex_entry_id: c for c in cast}
     rows = []
 
-    def row(c: Optional[AudioCast], entry: Optional[CodexEntry]) -> dict:
+    def row(c: AudioCast | None, entry: CodexEntry | None) -> dict:
         return {"id": c.id if c else None, "codex_entry_id": entry.id if entry else None,
                 "name": entry.name if entry else "Narrator", "role": entry.role if entry else "narrator",
                 "provider": c.provider if c else "", "voice": c.voice if c else "",
@@ -153,8 +153,7 @@ def get_cast(pid: str, session: Session = Depends(get_session)) -> list[dict]:
     rows.append(row(by_entry.get(None), None))
     chars = session.exec(select(CodexEntry).where(CodexEntry.project_id == pid, CodexEntry.kind == "character")
                          .order_by(CodexEntry.name)).all()
-    for e in chars:
-        rows.append(row(by_entry.get(e.id), e))
+    rows.extend(row(by_entry.get(e.id), e) for e in chars)
     return rows
 
 
@@ -252,7 +251,7 @@ def audio_chapters(pid: str, session: Session = Depends(get_session)) -> list[di
     _project(session, pid)
     latest = _latest(session, pid)
     rows = []
-    for ch in session.exec(select(Chapter).where(Chapter.project_id == pid).order_by(Chapter.number)):
+    for ch in session.exec(select(Chapter).where(col(Chapter.project_id) == pid).order_by(col(Chapter.number))):
         t = latest.get(ch.number)
         rows.append({"number": ch.number, "title": ch.title, "word_count": ch.word_count,
                      "estimated_s": render.estimate_seconds(ch.text), "track": _track_out(t)})
@@ -264,7 +263,7 @@ class RenderIn(BaseModel):
 
 
 @router.post("/projects/{pid}/audio/chapters/{n}/render", status_code=202)
-def render_chapter(pid: str, n: int, body: Optional[RenderIn] = None, session: Session = Depends(get_session)) -> dict:
+def render_chapter(pid: str, n: int, body: RenderIn | None = None, session: Session = Depends(get_session)) -> dict:
     _project(session, pid)
     force = bool(body and body.force)
     ch = session.exec(select(Chapter).where(Chapter.project_id == pid, Chapter.number == n)).first()
@@ -354,7 +353,7 @@ def export(pid: str, session: Session = Depends(get_session)) -> Response:
     latest = _latest(session, pid)
     titles = {c.number: c.title for c in session.exec(select(Chapter).where(Chapter.project_id == pid))}
     buf = io.BytesIO()
-    manifest = {"title": p.title, "chapters": []}
+    manifest: dict[str, Any] = {"title": p.title, "chapters": []}
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for n, t in sorted(latest.items()):
             if not Path(t.path).exists():

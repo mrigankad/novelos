@@ -5,8 +5,6 @@ The pull route ends in ``/events`` so ``server/main.py`` skips gzip and the SSE 
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -21,7 +19,7 @@ from ..models import Connection
 router = APIRouter(prefix="/settings/ollama", tags=["ollama"])
 
 
-def _conn(session: Session, provider: str) -> Optional[Connection]:
+def _conn(session: Session, provider: str) -> Connection | None:
     return session.exec(select(Connection).where(Connection.provider == provider)).first()
 
 

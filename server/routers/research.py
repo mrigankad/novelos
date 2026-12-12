@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from .. import events
 from ..db import get_session
 from ..models import CodexEntry, Memory, ResearchSource, ResearchTask
 from ..models.base import now
-from ..research import browser, search as search_mod, swarm
+from ..research import browser, swarm
+from ..research import search as search_mod
 from .projects import get_project
 
 router = APIRouter(tags=["research"])
@@ -20,12 +19,12 @@ router = APIRouter(tags=["research"])
 
 class ResearchIn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
 
 class FileIn(BaseModel):
-    entry_id: Optional[str] = None  # append to this Codex entry
-    name: Optional[str] = None  # or find/create an entry by name
+    entry_id: str | None = None  # append to this Codex entry
+    name: str | None = None  # or find/create an entry by name
     kind: str = "lore"
 
 
@@ -38,7 +37,7 @@ class SourceOut(BaseModel):
     excerpt: str
     note: str
     reliability: float
-    filed_to_codex_id: Optional[str]
+    filed_to_codex_id: str | None
     created_at: str
 
 
@@ -46,13 +45,13 @@ class TaskOut(BaseModel):
     id: str
     project_id: str
     question: str
-    chapter: Optional[int]
+    chapter: int | None
     status: str
     progress: str
     summary: str
     source_count: int = 0
     created_at: str
-    finished_at: Optional[str]
+    finished_at: str | None
 
 
 class TaskDetail(TaskOut):
@@ -103,13 +102,13 @@ def _clear(session: Session, t: ResearchTask) -> None:
 def list_tasks(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     counts = dict(session.exec(
-        select(ResearchSource.task_id, func.count(ResearchSource.id))
-        .join(ResearchTask, ResearchTask.id == ResearchSource.task_id)
+        select(ResearchSource.task_id, func.count(col(ResearchSource.id)))
+        .join(ResearchTask, col(ResearchTask.id) == ResearchSource.task_id)
         .where(ResearchTask.project_id == project_id)
         .group_by(ResearchSource.task_id)
     ).all())
     tasks = session.exec(select(ResearchTask).where(ResearchTask.project_id == project_id)
-                         .order_by(ResearchTask.created_at.desc())).all()
+                         .order_by(col(ResearchTask.created_at).desc())).all()
     return TaskList(tasks=[_task(t, counts.get(t.id, 0)) for t in tasks],
                     browsers=swarm.active_workers() or swarm.MAX_WORKERS,
                     sources=sum(counts.values()), backend=browser.backend_name(),
@@ -137,8 +136,7 @@ def suggestions(project_id: str, session: Session = Depends(get_session)):
     out: list[str] = []
     places = session.exec(select(CodexEntry.name).where(CodexEntry.project_id == project_id,
                                                          CodexEntry.kind == "location").limit(2)).all()
-    for place in places:
-        out.append(f"What would {place} have looked, sounded and smelled like{when}?")
+    out.extend(f"What would {place} have looked, sounded and smelled like{when}?" for place in places)
     people = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id,
                                                     CodexEntry.kind == "character").limit(6)).all()
     for c in people:
@@ -157,8 +155,7 @@ def suggestions(project_id: str, session: Session = Depends(get_session)):
         out += ["Period-accurate slang and forms of address",
                 "Medical knowledge and common remedies of the period",
                 "Professions my characters could plausibly hold"]
-    seen: set[str] = set()
-    return [x for x in out if not (x in seen or seen.add(x))][:6]
+    return list(dict.fromkeys(out))[:6]
 
 
 @router.get("/projects/{project_id}/research/{task_id}", response_model=TaskDetail)
@@ -215,7 +212,7 @@ def file_source(project_id: str, source_id: str, body: FileIn, session: Session 
     task = session.get(ResearchTask, src.task_id) if src else None
     if not src or not task or task.project_id != project_id:
         raise HTTPException(404, "Source not found")
-    entry: Optional[CodexEntry] = None
+    entry: CodexEntry | None = None
     if body.entry_id:
         entry = session.get(CodexEntry, body.entry_id)
         if not entry or entry.project_id != project_id:

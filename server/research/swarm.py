@@ -21,10 +21,10 @@ import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Optional
+from contextlib import suppress
 from urllib.parse import urlparse
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
@@ -223,16 +223,14 @@ def run_task(task_id: str) -> dict:
     except Cancelled:
         return {"cancelled": True}
     except Exception as e:
-        try:
+        with suppress(Cancelled):
             _update(task_id, pid, status="failed", progress=f"Failed: {e}"[:300], finished_at=now())
-        except Cancelled:
-            pass
         raise
     finally:
         _active.pop(task_id, None)
 
 
-def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], context: str) -> dict:
+def _pipeline(task_id: str, pid: str, question: str, chapter: int | None, context: str) -> dict:
     _update(task_id, pid, status="browsing", progress="Planning the search")
     subs = plan(question, context)
     _update(task_id, pid, progress=f"Searching {len(subs)} angles: " + "; ".join(subs)[:220])
@@ -243,7 +241,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
     def do_search(q: str) -> list[dict]:
         try:
             return search_mod.search(q, RESULTS_PER_QUERY)
-        except Exception:  # noqa: BLE001 - one dead search shouldn't sink the swarm
+        except Exception:
             return []
 
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="research-search") as pool:
@@ -251,7 +249,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
 
     seen: set[str] = set()
     plan_pages: list[tuple[str, str]] = []  # (sub-query, url)
-    for q, hits in zip(subs, results):
+    for q, hits in zip(subs, results, strict=True):  # pool.map yields one result per sub-query
         taken = 0
         for h in hits:
             url = h.get("url", "")
@@ -280,7 +278,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
             return []
         try:
             return extract_findings(question, q, page)
-        except Exception:  # noqa: BLE001 - a bad model reply for one page is skippable
+        except Exception:
             return []
 
     findings: list[dict] = []
@@ -320,7 +318,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
 
 # ------------------------------------------------------------------ entry points
 
-def create(session: Session, project_id: str, question: str, chapter: Optional[int]) -> ResearchTask:
+def create(session: Session, project_id: str, question: str, chapter: int | None) -> ResearchTask:
     task = ResearchTask(project_id=project_id, question=question.strip(), chapter=chapter,
                         status="queued", progress="Queued")
     session.add(task)
@@ -329,14 +327,12 @@ def create(session: Session, project_id: str, question: str, chapter: Optional[i
     return task
 
 
-def submit(project_id: str, task_id: str, chapter: Optional[int] = None) -> None:
+def submit(project_id: str, task_id: str, chapter: int | None = None) -> None:
     events.publish(project_id, "research.updated", {"id": task_id, "status": "queued"})
     fn = lambda _run_id: run_task(task_id)  # noqa: E731
     if SYNC:
-        try:
+        with suppress(Exception):
             jobs.run_inline(fn)
-        except Exception:  # noqa: BLE001 - failure is recorded on the task
-            pass
     else:
         jobs.submit(project_id, "research", fn, chapter=chapter, input={"task_id": task_id})
 
@@ -347,4 +343,4 @@ def active_workers() -> int:
 
 def list_sources(session: Session, task_id: str) -> list[ResearchSource]:
     return list(session.exec(select(ResearchSource).where(ResearchSource.task_id == task_id)
-                             .order_by(ResearchSource.reliability.desc())).all())
+                             .order_by(col(ResearchSource.reliability).desc())).all())

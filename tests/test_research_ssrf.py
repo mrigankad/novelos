@@ -20,7 +20,7 @@ HOSTS = {"example.com": [PUBLIC], "news.example.org": ["151.101.1.1"]}
 def fake_dns(monkeypatch):
     calls: list[str] = []
 
-    def fake_getaddrinfo(host, port, *a, **kw):  # noqa: ANN001
+    def fake_getaddrinfo(host, port, *a, **kw):
         calls.append(host)
         ips = HOSTS.get(host)
         if ips is None:
@@ -218,7 +218,7 @@ def test_dns_rebinding_between_check_and_connect_is_not_possible(monkeypatch):
     answers = iter([[PUBLIC], ["127.0.0.1"], ["127.0.0.1"]])
     lookups: list[str] = []
 
-    def rebinding_getaddrinfo(host, port, *a, **kw):  # noqa: ANN001
+    def rebinding_getaddrinfo(host, port, *a, **kw):
         lookups.append(host)
         ips = next(answers)
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]

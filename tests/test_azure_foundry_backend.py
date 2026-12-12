@@ -1,8 +1,6 @@
 """Contract tests for azure_foundry: endpoint, api-key header, api-version, Entra fallback."""
 
 import pytest
-
-import llm_client
 from llm_client import LLMClient, LLMError
 
 

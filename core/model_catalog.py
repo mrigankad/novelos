@@ -14,13 +14,14 @@ UI can say "Ollama isn't running" rather than crash.
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
-import json
 import os
 import socket
 import urllib.error
 import urllib.parse
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 
@@ -42,7 +43,7 @@ _BLOCKED_NETS = (
 _BLOCKED_HOSTS = {"metadata", "metadata.google.internal", "metadata.goog", "instance-data"}
 
 
-def check_base_url(url: Optional[str]) -> str:
+def check_base_url(url: str | None) -> str:
     """Validate a connection base_url and return it stripped.
 
     Empty values and values without a scheme (e.g. a Bedrock region or a Google
@@ -62,10 +63,8 @@ def check_base_url(url: Optional[str]) -> str:
         raise ValueError("That endpoint has no host name.")
     loopback = host == "localhost" or host.endswith(".localhost")
     ip = None
-    try:
+    with contextlib.suppress(ValueError):
         ip = ipaddress.ip_address(host)
-    except ValueError:
-        pass
     if ip is not None:
         loopback = loopback or ip.is_loopback
         if any(ip in net for net in _BLOCKED_NETS):
@@ -84,23 +83,25 @@ def check_base_url(url: Optional[str]) -> str:
 def _require_public(host: str, literal: Any) -> None:
     """Non-loopback endpoints must resolve only to public addresses. A name that does not
     resolve is let through here: _pinned_address refuses it when a request is made."""
+    addrs: list[str]
     if literal is not None:
         addrs = [str(literal)]
     else:
-        addrs = _resolve(host, None)
-        if addrs is None:
+        resolved = _resolve(host, None)
+        if resolved is None:
             return
+        addrs = resolved
     for a in addrs:
         _check_public_address(a)
 
 
-def _resolve(host: str, port: Optional[int]) -> Optional[list[str]]:
+def _resolve(host: str, port: int | None) -> list[str] | None:
     """Every address the name resolves to, or None when it does not resolve."""
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError, OSError):
         return None
-    return list(dict.fromkeys(info[4][0] for info in infos))
+    return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
 
 def _check_public_address(a: str) -> None:
@@ -109,7 +110,7 @@ def _check_public_address(a: str) -> None:
     try:
         addr = ipaddress.ip_address(a.split("%", 1)[0])
     except ValueError:
-        raise ValueError("Endpoints must resolve to a public address.")
+        raise ValueError("Endpoints must resolve to a public address.") from None
     if addr.version == 6 and addr.ipv4_mapped is not None:
         addr = addr.ipv4_mapped
     if (addr.is_loopback or addr.is_private or addr.is_link_local or addr.is_multicast or addr.is_reserved
@@ -131,7 +132,7 @@ def _pinned_address(host: str, port: int) -> str:
     it resolves to must be public, so the connection can only ever reach a public host."""
     try:
         ipaddress.ip_address(host)
-        literal: Optional[str] = host
+        literal: str | None = host
     except ValueError:
         literal = None
     addrs = [literal] if literal is not None else _resolve(host, port)
@@ -185,7 +186,8 @@ def _http_json(url: str, headers: dict[str, str]) -> Any:
     except httpx.HTTPError as e:
         raise urllib.error.URLError(str(e) or type(e).__name__) from e
     if resp.status_code >= 300:
-        raise urllib.error.HTTPError(url, resp.status_code, resp.reason_phrase, resp.headers, None)
+        # urllib only stores hdrs and never reads it here; httpx.Headers stands in for email.message.Message.
+        raise urllib.error.HTTPError(url, resp.status_code, resp.reason_phrase, resp.headers, None)  # type: ignore[arg-type]
     return resp.json()
 
 
@@ -213,8 +215,8 @@ def _openai_models(payload: Any) -> list[dict[str, Any]]:
 def list_models(
     provider: str,
     *,
-    base_url: Optional[str] = None,
-    api_key: Optional[str] = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
     fetch: Fetcher = _http_json,
 ) -> dict[str, Any]:
     """Return ``{"ok", "provider", "endpoint", "models": [{"id", ...}], "error"}``."""
@@ -255,7 +257,7 @@ def list_models(
     return {"ok": True, "provider": provider, "endpoint": endpoint, "models": models, "error": None}
 
 
-def _openai_compat_target(provider: str, base_url: Optional[str], api_key: Optional[str]):
+def _openai_compat_target(provider: str, base_url: str | None, api_key: str | None):
     if provider == "openai":
         return base_url or "https://api.openai.com/v1", api_key or os.environ.get("OPENAI_API_KEY")
     if provider in OPENAI_COMPAT_ALIASES:

@@ -26,20 +26,26 @@ import shutil
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, cast
 
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, select
 
 from ..config import settings
-
 from ..models.agents import Agent, Memory, Message, Thread
 from ..models.audio_extra import AudioCast, AudioTrack, Pronunciation
 from ..models.base import new_id, now
 from ..models.beta_extra import BetaComment, BetaProgress, BetaReader, BetaRound
 from ..models.book import (
-    Chapter, ChapterVersion, CodexEntry, CodexLink, ContinuityExemption, Media, PlotThread, Project,
+    Chapter,
+    ChapterVersion,
+    CodexEntry,
+    CodexLink,
+    ContinuityExemption,
+    Media,
+    PlotThread,
+    Project,
 )
 from ..models.codex_extra import CodexProposal
 from ..models.continuity_extra import EntityState, GuardianFinding
@@ -47,7 +53,14 @@ from ..models.judge_extra import VersionDecision
 from ..models.publish_extra import MarketingAsset
 from ..models.settings_extra import RoleDefault
 from ..models.studio import (
-    BookMetadata, Connection, CoverDesign, Release, ResearchSource, ResearchTask, VoiceProfile, VoiceSample,
+    BookMetadata,
+    Connection,
+    CoverDesign,
+    Release,
+    ResearchSource,
+    ResearchTask,
+    VoiceProfile,
+    VoiceSample,
 )
 from ..models.suggest_extra import Suggestion
 from ..publish import media as store
@@ -100,12 +113,12 @@ TABLE_CLASSES: dict[str, str] = {
     "audiotrack": PROJECT,
 }
 
-Owner = Union[str, tuple[str, str]]  # "project" | "instance" | (parent key, fk column)
+Owner = str | tuple[str, str]  # "project" | "instance" | (parent key, fk column)
 
 # Restore order: every table after the tables its foreign keys point at.
 # (key in book.json, model, owner). Owner "project" selects by project_id, "instance" selects
 # every row, and (parent, column) selects rows whose column points at a row exported under `parent`.
-TABLES: list[tuple[str, type[SQLModel], Owner]] = [
+TABLES: list[tuple[str, Any, Owner]] = [
     ("agents", Agent, "project"),
     ("media", Media, "project"),
     ("chapters", Chapter, "project"),
@@ -192,6 +205,11 @@ def _read_member(z: zipfile.ZipFile, name: str, budget: _Budget) -> bytes:
     return bytes(out)
 
 
+def _table(model: Any) -> Any:
+    """The SQLAlchemy Table behind a SQLModel class. SQLModel's stubs do not declare __table__."""
+    return model.__table__
+
+
 def _export_row(tname: str, row: SQLModel) -> dict:
     d = row.model_dump(mode="json")
     for col in EXPORT_OMITTED.get(tname, ()):
@@ -213,16 +231,18 @@ def _rows(session: Session, project_id: str) -> dict[str, list[dict]]:
         elif owner == "instance":
             q = select(model)
         else:
-            parent, col = owner
+            parent, col = cast(tuple[str, str], owner)
             q = select(model).where(getattr(model, col).in_(ids[parent]))
         rows = session.exec(q).all()
         ids[key] = [r.id for r in rows]
-        out[key] = [_export_row(model.__table__.name, r) for r in rows]
+        out[key] = [_export_row(_table(model).name, r) for r in rows]
     return out
 
 
 def build_backup(session: Session, project_id: str) -> bytes:
     p = session.get(Project, project_id)
+    if p is None:
+        raise ValueError("Project not found")
     book: dict[str, Any] = {"format_version": FORMAT_VERSION, "exported_at": now().isoformat(),
                             "project": p.model_dump(mode="json"), **_rows(session, project_id)}
     buf = io.BytesIO()
@@ -241,7 +261,7 @@ def build_backup(session: Session, project_id: str) -> bytes:
 def _fk_columns(model: type[SQLModel]) -> dict[str, tuple[str, bool]]:
     """{column: (target table, nullable)} for every foreign key on the model."""
     cols: dict[str, tuple[str, bool]] = {}
-    for col in model.__table__.columns:
+    for col in _table(model).columns:
         for fk in col.foreign_keys:
             cols[col.name] = (fk.column.table.name, bool(col.nullable))
     return cols
@@ -263,8 +283,8 @@ def _remap_action(action: Any, idmap: dict[str, str]) -> Any:
 def _remap_row(model: type[SQLModel], r: dict, old_pid: str, idmap: dict[str, str],
                kind_of: dict[str, str]) -> dict | None:
     """Turn one exported row into constructor data for the restored book, or None to drop it."""
-    tname = model.__table__.name
-    cols = set(model.__table__.columns.keys())
+    tname = _table(model).name
+    cols = set(_table(model).columns.keys())
     out = {k: v for k, v in r.items() if k in cols}
     for col in EXPORT_OMITTED.get(tname, ()):
         out.pop(col, None)
@@ -280,10 +300,7 @@ def _remap_row(model: type[SQLModel], r: dict, old_pid: str, idmap: dict[str, st
         v = out.get(col)
         if v is None:
             continue
-        if col == "project_id":
-            ok = v == old_pid
-        else:
-            ok = v in idmap and kind_of.get(v) == target
+        ok = v == old_pid if col == "project_id" else v in idmap and kind_of.get(v) == target
         if ok:
             out[col] = idmap[v] if col != "project_id" else idmap[old_pid]
         elif nullable:
@@ -357,7 +374,7 @@ def restore_backup(session: Session, data: bytes) -> Project:
     idmap: dict[str, str] = {old_pid: new_id()}
     kind_of: dict[str, str] = {old_pid: "project"}
     for key, model, _owner in TABLES:
-        tname = model.__table__.name
+        tname = _table(model).name
         for r in book.get(key) or []:
             if not isinstance(r, dict):
                 raise RestoreError(f"Backup section {key!r} is malformed")
@@ -374,7 +391,7 @@ def restore_backup(session: Session, data: bytes) -> Project:
     stage = settings().media_dir / f".restore-{uuid.uuid4().hex}"
     final_files: list[tuple[Path, Path]] = []  # (staged file, final path), moved after commit
     try:
-        pdata = {k: v for k, v in pjson.items() if k in Project.__table__.columns.keys()}
+        pdata = {k: v for k, v in pjson.items() if k in _table(Project).columns}
         pdata["id"] = idmap[old_pid]
         pdata["created_at"] = pdata["updated_at"] = now().isoformat()
         project = Project.model_validate(pdata)
@@ -383,21 +400,21 @@ def restore_backup(session: Session, data: bytes) -> Project:
 
         n_blob = 0
         for key, model, _owner in TABLES:
-            tname = model.__table__.name
+            tname = _table(model).name
             for r in book.get(key) or []:
-                data = _remap_row(model, r, old_pid, idmap, kind_of)
-                if data is None:
+                row_data = _remap_row(model, r, old_pid, idmap, kind_of)
+                if row_data is None:
                     continue
                 if tname in INSTANCE_UNIQUE:
                     col = INSTANCE_UNIQUE[tname]
-                    value = data.get(col, "")
+                    value = row_data.get(col, "")
                     if session.exec(select(model).where(getattr(model, col) == value)).first() is not None:
                         continue  # this instance already has its own row for that key
-                    if tname == "connection" and data.get("is_default") and session.exec(
+                    if tname == "connection" and row_data.get("is_default") and session.exec(
                             select(Connection).where(Connection.is_default == True)).first():  # noqa: E712
-                        data["is_default"] = False
+                        row_data["is_default"] = False
                 if tname == "media":
-                    sha = data.get("sha256")
+                    sha = row_data.get("sha256")
                     if not isinstance(sha, str) or not MEDIA_SHA.match(sha):
                         raise RestoreError("Backup has a media row with an invalid sha256")
                     name = media_files.get(r.get("id"))
@@ -405,7 +422,7 @@ def restore_backup(session: Session, data: bytes) -> Project:
                         blob = _read_member(z, name, budget)
                         if hashlib.sha256(blob).hexdigest() != sha:
                             raise RestoreError("Backup media does not match its recorded sha256")
-                        row = Media.model_validate(data)
+                        row = Media.model_validate(row_data)
                         n_blob += 1
                         final_files.append((_staged_write(stage, n_blob, blob), store.file_path(row)))
                         session.add(row)
@@ -415,12 +432,12 @@ def restore_backup(session: Session, data: bytes) -> Project:
                     if not name:
                         continue  # a rendered track whose audio is missing: nothing to restore
                     blob = _read_member(z, name, budget)
-                    final = settings().media_dir / data["project_id"] / "audio" / f"{data['id']}{AUDIO_SUFFIX}"
-                    data["path"] = str(final)
+                    final = settings().media_dir / row_data["project_id"] / "audio" / f"{row_data['id']}{AUDIO_SUFFIX}"
+                    row_data["path"] = str(final)
                     n_blob += 1
                     final_files.append((_staged_write(stage, n_blob, blob), final))
                 try:
-                    row = model.model_validate(data)
+                    row = model.model_validate(row_data)
                 except (ValidationError, ValueError) as e:
                     raise RestoreError(f"Backup section {key!r} has a malformed row") from e
                 session.add(row)

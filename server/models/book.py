@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 import sqlalchemy as sa
 from sqlmodel import Field, SQLModel, UniqueConstraint
@@ -45,7 +44,7 @@ class Chapter(SQLModel, table=True):
     doc: dict = json_field()
     word_count: int = 0
     target_words: int = 3000
-    assigned_agent_id: Optional[str] = Field(default=None, foreign_key="agent.id", nullable=True)
+    assigned_agent_id: str | None = Field(default=None, foreign_key="agent.id", nullable=True)
     updated_at: datetime = Field(default_factory=now)
 
 
@@ -64,7 +63,7 @@ class ChapterVersion(SQLModel, table=True):
     model: str = ""
     note: str = ""
     # For kind "candidate": the draft version this alternate lost to.
-    draft_id: Optional[str] = Field(default=None, index=True)
+    draft_id: str | None = Field(default=None, index=True)
     created_at: datetime = created_field()
 
 
@@ -84,9 +83,9 @@ class CodexEntry(SQLModel, table=True):
     # Structured facts: {"eye_color": "grey", "status": "alive", "location": "north orchard"}
     facts: dict = json_field()
     notes: str = ""
-    image_media_id: Optional[str] = Field(default=None, foreign_key="media.id", nullable=True)
-    first_chapter: Optional[int] = None
-    last_chapter: Optional[int] = None
+    image_media_id: str | None = Field(default=None, foreign_key="media.id", nullable=True)
+    first_chapter: int | None = None
+    last_chapter: int | None = None
     created_at: datetime = created_field()
     updated_at: datetime = Field(default_factory=now)
 
@@ -99,7 +98,7 @@ class CodexLink(SQLModel, table=True):
     source_id: str = fk("codexentry")
     target_id: str = fk("codexentry")
     label: str = ""  # sister, rival, owns, located in...
-    since_chapter: Optional[int] = None
+    since_chapter: int | None = None
 
 
 class PlotThread(SQLModel, table=True):
@@ -109,9 +108,9 @@ class PlotThread(SQLModel, table=True):
     kind: str = "subplot"  # main | subplot | mystery | romance | arc
     status: str = "open"  # open | resolved | dropped
     priority: int = 2
-    planted_chapter: Optional[int] = None
-    target_chapter: Optional[int] = None
-    last_advanced_chapter: Optional[int] = None
+    planted_chapter: int | None = None
+    target_chapter: int | None = None
+    last_advanced_chapter: int | None = None
     notes: str = ""
 
 

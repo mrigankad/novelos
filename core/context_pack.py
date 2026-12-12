@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Literal, Optional, Set
+from typing import Any, Literal
 
 PackPurpose = Literal["architect", "scribe", "guardian", "continue", "consequence"]
 
-PURPOSE_BUDGETS: Dict[PackPurpose, int] = {
+PURPOSE_BUDGETS: dict[PackPurpose, int] = {
     "architect": 5000,
     "scribe": 6000,
     "guardian": 7000,
@@ -27,13 +27,13 @@ HOSTILE_LABELS = frozenset({"enemy", "rival", "enemies", "rivals"})
 class ContextPack:
     chapter: int
     purpose: PackPurpose
-    cast: List[Dict[str, Any]] = field(default_factory=list)
-    bonds: List[Dict[str, Any]] = field(default_factory=list)
-    threads: List[Dict[str, Any]] = field(default_factory=list)
-    prior_chapters: List[Dict[str, Any]] = field(default_factory=list)
-    codex: List[Dict[str, Any]] = field(default_factory=list)
-    budgets: Dict[str, int] = field(default_factory=dict)
-    dropped: List[Dict[str, str]] = field(default_factory=list)
+    cast: list[dict[str, Any]] = field(default_factory=list)
+    bonds: list[dict[str, Any]] = field(default_factory=list)
+    threads: list[dict[str, Any]] = field(default_factory=list)
+    prior_chapters: list[dict[str, Any]] = field(default_factory=list)
+    codex: list[dict[str, Any]] = field(default_factory=list)
+    budgets: dict[str, int] = field(default_factory=dict)
+    dropped: list[dict[str, str]] = field(default_factory=list)
 
 
 def slice_chapter_for_llm(
@@ -76,7 +76,7 @@ def build_context_pack(
     if chapter_text:
         hint_text = f"{hint_text}\n{chapter_text[:8000]}"
 
-    cast_map: Dict[str, Dict[str, Any]] = {}
+    cast_map: dict[str, dict[str, Any]] = {}
 
     def add_cast(cid: str, name: str, role: str, why: str, rank: int) -> None:
         prev = cast_map.get(cid)
@@ -140,7 +140,7 @@ def build_context_pack(
     cast_ids = {c["id"] for c in pack.cast if not str(c["id"]).startswith("name:")}
 
     # Bonds
-    bonds: List[Dict[str, Any]] = []
+    bonds: list[dict[str, Any]] = []
     for edge in rels.values():
         if edge.source_id not in cast_ids and edge.target_id not in cast_ids:
             continue
@@ -165,7 +165,7 @@ def build_context_pack(
     pack.bonds = sorted(bonds, key=lambda x: (-x["rank"], x["label"].lower()))
 
     # Threads
-    threads: List[Dict[str, Any]] = []
+    threads: list[dict[str, Any]] = []
     active = list(state.get_active_plot_threads())
     if purpose == "guardian":
         for t in state.plot_threads.values():
@@ -195,7 +195,7 @@ def build_context_pack(
     pack.prior_chapters = _prior_chapters(state, chapter, count=2)
 
     # Codex (non-character)
-    codex_items: List[Dict[str, Any]] = []
+    codex_items: list[dict[str, Any]] = []
     for entry in getattr(state, "get_codex_entries", lambda: [])():
         rank = 40
         if _name_in_text(entry.name, hint_text):
@@ -227,7 +227,7 @@ def format_context_pack(pack: ContextPack, *, max_chars: int | None = None) -> s
     if max_chars is not None and max_chars < pack.budgets.get("max_chars", max_chars):
         _apply_budget(pack, max_chars)
 
-    lines: List[str] = [
+    lines: list[str] = [
         f"## Context pack (chapter {pack.chapter}, {pack.purpose})",
         "",
     ]
@@ -263,8 +263,8 @@ def format_context_pack(pack: ContextPack, *, max_chars: int | None = None) -> s
 
     if pack.threads:
         lines.append("### Plot threads")
-        for t in pack.threads:
-            lines.append(f"- **{t['name']}** (p{t['priority']}, {t['status']}): {t.get('description', '')}")
+        lines.extend(f"- **{t['name']}** (p{t['priority']}, {t['status']}): {t.get('description', '')}"
+                     for t in pack.threads)
         lines.append("")
 
     if pack.codex:
@@ -316,37 +316,33 @@ def _apply_budget(pack: ContextPack, budget: int) -> None:
 
 def format_context_pack_raw(pack: ContextPack) -> str:
     """Format without mutating budgets/dropped (for size estimates)."""
-    lines: List[str] = [f"## Context pack (chapter {pack.chapter}, {pack.purpose})", ""]
+    lines: list[str] = [f"## Context pack (chapter {pack.chapter}, {pack.purpose})", ""]
     if pack.prior_chapters:
         lines.append("### Prior chapters")
-        for p in pack.prior_chapters:
-            lines.append(f"- **Ch {p['number']}** {p.get('title') or ''}: {p.get('synopsis') or ''}")
+        lines.extend(f"- **Ch {p['number']}** {p.get('title') or ''}: {p.get('synopsis') or ''}"
+                     for p in pack.prior_chapters)
         lines.append("")
     if pack.cast:
         lines.append("### Cast")
-        for c in pack.cast:
-            lines.append(f"- **{c['name']}** ({c.get('role') or ''}) [{c.get('why')}]")
+        lines.extend(f"- **{c['name']}** ({c.get('role') or ''}) [{c.get('why')}]" for c in pack.cast)
         lines.append("")
     if pack.bonds:
         lines.append("### Relationships")
-        for b in pack.bonds:
-            lines.append(f"- {b['source_id']} ↔ {b['target_id']} ({b['label']})")
+        lines.extend(f"- {b['source_id']} ↔ {b['target_id']} ({b['label']})" for b in pack.bonds)
         lines.append("")
     if pack.threads:
         lines.append("### Plot threads")
-        for t in pack.threads:
-            lines.append(f"- **{t['name']}**: {t.get('description', '')}")
+        lines.extend(f"- **{t['name']}**: {t.get('description', '')}" for t in pack.threads)
         lines.append("")
     if pack.codex:
         lines.append("### Codex")
-        for e in pack.codex:
-            lines.append(f"- **{e['name']}**: {e.get('summary') or ''}")
+        lines.extend(f"- **{e['name']}**: {e.get('summary') or ''}" for e in pack.codex)
         lines.append("")
     return "\n".join(lines)
 
 
 def _chapter_hint_text(state: Any, chapter: int, ch: Any) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if ch:
         parts.extend([
             ch.title or "",
@@ -365,8 +361,8 @@ def _chapter_hint_text(state: Any, chapter: int, ch: Any) -> str:
     return "\n".join(parts)
 
 
-def _prior_chapters(state: Any, chapter: int, count: int = 2) -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
+def _prior_chapters(state: Any, chapter: int, count: int = 2) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     for n in range(chapter - 1, max(0, chapter - count - 1), -1):
         if n < 1:
             continue
@@ -398,7 +394,7 @@ def _find_character_by_name(state: Any, name: str) -> Any:
     return None
 
 
-def _name_in_text(name: str, text: Optional[str]) -> bool:
+def _name_in_text(name: str, text: str | None) -> bool:
     """The full name as whole words, so "Max" is not found in "maximum"."""
     n = (name or "").strip()
     if len(n) < 3:

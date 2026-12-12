@@ -23,7 +23,7 @@ def _dedupe(conn) -> None:
     groups: dict[tuple, list] = {}
     for r in rows:
         groups.setdefault((r[1], r[2]), []).append(r)
-    for (_pid, _store), members in groups.items():
+    for members in groups.values():
         if len(members) < 2:
             continue
         keep = members[0]

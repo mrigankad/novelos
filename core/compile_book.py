@@ -21,10 +21,11 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
-from styles import StyleSheet, Style
+from styles import Style, StyleSheet
 
 BlockKind = str  # "chapter_title" | "body" | "first_paragraph" | "block_quote" | "scene_break"
 
@@ -39,9 +40,9 @@ class Block:
     text: str = ""
     # Chapter number, when this block belongs to one - lets renderers build
     # navigation without re-walking the manuscript.
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {"kind": self.kind, "text": self.text, "chapter": self.chapter}
 
 
@@ -50,8 +51,8 @@ class CompiledBook:
     title: str = "Untitled"
     author: str = ""
     genre: str = ""
-    blocks: List[Block] = field(default_factory=list)
-    chapters: List[Dict[str, Any]] = field(default_factory=list)
+    blocks: list[Block] = field(default_factory=list)
+    chapters: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def word_count(self) -> int:
@@ -60,7 +61,7 @@ class CompiledBook:
             if b.kind not in ("scene_break", "chapter_title")
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "title": self.title,
             "author": self.author,
@@ -71,14 +72,14 @@ class CompiledBook:
         }
 
 
-def parse_chapter(text: str, chapter: Optional[int] = None) -> List[Block]:
+def parse_chapter(text: str, chapter: int | None = None) -> list[Block]:
     """Split one chapter's markdown into typed blocks.
 
     The first paragraph after a heading or a scene break gets its own kind,
     because typography does not indent it - that is the single most visible
     difference between a manuscript that looks typeset and one that does not.
     """
-    blocks: List[Block] = []
+    blocks: list[Block] = []
     at_paragraph_start = True  # true after a heading or break
 
     for raw in re.split(r"\n\s*\n", text or ""):
@@ -123,7 +124,7 @@ def gather(
     title: str,
     author: str,
     genre: str,
-    chapters: List[Dict[str, Any]],
+    chapters: list[dict[str, Any]],
 ) -> CompiledBook:
     """Assemble the book from per-chapter prose.
 
@@ -205,14 +206,14 @@ class Run:
 _INLINE = re.compile(r"(\*\*.+?\*\*|(?<!\*)\*[^*]+?\*(?!\*))", re.S)
 
 
-def inline_runs(text: str) -> List[Run]:
+def inline_runs(text: str) -> list[Run]:
     """Split markdown emphasis into runs.
 
     Every renderer needs this - HTML wants tags, DOCX wants <w:r> elements with
     <w:b/> - so the parsing happens once here rather than three times in three
     slightly different ways.
     """
-    runs: List[Run] = []
+    runs: list[Run] = []
     for piece in _INLINE.split(text or ""):
         if not piece:
             continue
@@ -245,7 +246,7 @@ def render_html(book: CompiledBook, sheet: StyleSheet) -> str:
     depend on a stylesheet that does not travel with it.
     """
     title = html.escape(book.title)
-    out: List[str] = [
+    out: list[str] = [
         "<!doctype html>",
         '<html lang="en"><head><meta charset="utf-8">',
         f"<title>{title}</title>",
@@ -279,7 +280,7 @@ def render_html(book: CompiledBook, sheet: StyleSheet) -> str:
 
 def render_markdown(book: CompiledBook, sheet: StyleSheet) -> str:
     """Plain markdown - no styling, for writers who take it elsewhere."""
-    out: List[str] = [f"# {book.title}", ""]
+    out: list[str] = [f"# {book.title}", ""]
     byline = " · ".join(p for p in (book.author, book.genre) if p)
     if byline:
         out += [f"*{byline}*", ""]
@@ -295,7 +296,7 @@ def render_markdown(book: CompiledBook, sheet: StyleSheet) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-RENDERERS: Dict[str, Callable[[CompiledBook, StyleSheet], str]] = {
+RENDERERS: dict[str, Callable[[CompiledBook, StyleSheet], str]] = {
     "html": render_html,
     "markdown": render_markdown,
 }

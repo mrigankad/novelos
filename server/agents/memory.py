@@ -20,10 +20,9 @@ import re
 import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Optional
 
 from sqlalchemy import or_
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..models import Connection, Memory
@@ -60,7 +59,7 @@ def tokens(text: str) -> list[str]:
 _embed_disabled = False
 
 
-def _embed(session: Session, text: str) -> Optional[list[float]]:
+def _embed(session: Session, text: str) -> list[float] | None:
     """Embedding from a local Ollama model, or None (fast, silent fallback)."""
     global _embed_disabled
     if _embed_disabled or os.environ.get("NOVEL_OS_NO_EMBED"):
@@ -71,13 +70,13 @@ def _embed(session: Session, text: str) -> Optional[list[float]]:
     base = (conn.base_url or os.environ.get("OLLAMA_HOST") or "http://localhost:11434").rstrip("/")
     model = os.environ.get("NOVEL_OS_EMBED_MODEL", "nomic-embed-text")
     try:
-        req = urllib.request.Request(f"{base}/api/embed", data=json.dumps({"model": model, "input": text[:4000]}).encode(),
+        req = urllib.request.Request(f"{base}/api/embed", data=json.dumps({"model": model, "input": text[:4000]}).encode(),  # noqa: S310 - local provider
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 - local provider
             data = json.loads(r.read())
         vec = (data.get("embeddings") or [None])[0]
         return vec if vec else None
-    except Exception:  # noqa: BLE001 - no model pulled, server down: just skip
+    except Exception:
         _embed_disabled = True
         return None
 
@@ -85,7 +84,7 @@ def _embed(session: Session, text: str) -> Optional[list[float]]:
 def _cosine(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
@@ -93,9 +92,9 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 # ---- API ------------------------------------------------------------------------
 
-def remember(session: Session, project_id: str, kind: str, content: str, agent_id: Optional[str] = None,
-             chapter: Optional[int] = None, source: str = "", importance: float = 0.5,
-             pinned: bool = False, commit: bool = True, valid_from: Optional[int] = None) -> Memory:
+def remember(session: Session, project_id: str, kind: str, content: str, agent_id: str | None = None,
+             chapter: int | None = None, source: str = "", importance: float = 0.5,
+             pinned: bool = False, commit: bool = True, valid_from: int | None = None) -> Memory:
     content = (content or "").strip()
     m = Memory(project_id=project_id, agent_id=agent_id, kind=kind if kind in KINDS else "fact",
                content=content, chapter=chapter, source=source,
@@ -136,27 +135,27 @@ def supersede(session: Session, project_id: str, memory_id: str, content: str, a
     return new
 
 
-def valid_at(stmt, as_of: Optional[int]):
+def valid_at(stmt, as_of: int | None):
     """Filter a Memory select to rows valid at chapter as_of (None = now, i.e. not superseded)."""
     if as_of is None:
-        return stmt.where(Memory.valid_to_chapter == None)  # noqa: E711
+        return stmt.where(col(Memory.valid_to_chapter) == None)  # noqa: E711
     return stmt.where(Memory.valid_from_chapter <= as_of,
-                      or_(Memory.valid_to_chapter == None, Memory.valid_to_chapter > as_of))  # noqa: E711
+                      or_(col(Memory.valid_to_chapter) == None, col(Memory.valid_to_chapter) > as_of))  # noqa: E711
 
 
-def _aware(dt: Optional[datetime]) -> datetime:
+def _aware(dt: datetime | None) -> datetime:
     if dt is None:
         return now()
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def score_memories(cands: list[Memory], query: str, chapter: Optional[int] = None,
-                   query_vec: Optional[list[float]] = None) -> list[tuple[float, Memory]]:
+def score_memories(cands: list[Memory], query: str, chapter: int | None = None,
+                   query_vec: list[float] | None = None) -> list[tuple[float, Memory]]:
     q = set(tokens(query))
     docs = [Counter(tokens(m.content)) for m in cands]
     n = len(docs) or 1
     avg_len = (sum(sum(d.values()) for d in docs) / n) or 1.0
-    df = Counter()
+    df: Counter[str] = Counter()
     for d in docs:
         df.update(set(d) & q)
     k1, b = 1.2, 0.75
@@ -173,7 +172,7 @@ def score_memories(cands: list[Memory], query: str, chapter: Optional[int] = Non
     top = max(raw) if raw and max(raw) > 0 else 1.0
     t_now = now()
     out = []
-    for m, kw in zip(cands, raw):
+    for m, kw in zip(cands, raw, strict=True):  # raw has one score per candidate
         age_days = max(0.0, (t_now - _aware(m.created_at)).total_seconds() / 86400)
         recency = math.exp(-age_days / 30)
         if chapter is not None and m.chapter is not None:
@@ -190,18 +189,18 @@ def score_memories(cands: list[Memory], query: str, chapter: Optional[int] = Non
     return out
 
 
-def recall(session: Session, project_id: str, query: str, agent_id: Optional[str] = None,
-           chapter: Optional[int] = None, k: int = 12, touch: bool = True,
-           as_of: Optional[int] = None) -> list[Memory]:
+def recall(session: Session, project_id: str, query: str, agent_id: str | None = None,
+           chapter: int | None = None, k: int = 12, touch: bool = True,
+           as_of: int | None = None) -> list[Memory]:
     """Ranked memories. as_of is a chapter cut: only facts valid at that chapter
     are considered. None means the present (superseded facts are left out)."""
     stmt = select(Memory).where(Memory.project_id == project_id)
     if agent_id:
-        stmt = stmt.where(or_(Memory.agent_id == None, Memory.agent_id == agent_id))  # noqa: E711
+        stmt = stmt.where(or_(col(Memory.agent_id) == None, col(Memory.agent_id) == agent_id))  # noqa: E711
     else:
-        stmt = stmt.where(Memory.agent_id == None)  # noqa: E711
+        stmt = stmt.where(col(Memory.agent_id) == None)  # noqa: E711
     stmt = valid_at(stmt, as_of)
-    stmt = stmt.order_by(Memory.pinned.desc(), Memory.importance.desc(), Memory.created_at.desc()).limit(MAX_CANDIDATES)
+    stmt = stmt.order_by(col(Memory.pinned).desc(), col(Memory.importance).desc(), col(Memory.created_at).desc()).limit(MAX_CANDIDATES)
     cands = list(session.exec(stmt).all())
     if not cands:
         return []

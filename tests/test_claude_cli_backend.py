@@ -3,11 +3,9 @@
 import json
 import subprocess
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import LLMClient, LLMError
-
 
 # --- environment helper ------------------------------------------------------
 
@@ -23,7 +21,7 @@ def clean_env(monkeypatch):
     """Strip every provider env var (including alias keys) for a known baseline."""
     for k in PAID_KEYS:
         monkeypatch.delenv(k, raising=False)
-    for _, (_, _, key_env) in llm_client.OPENAI_COMPAT_ALIASES.items():
+    for _, _, key_env in llm_client.OPENAI_COMPAT_ALIASES.values():
         monkeypatch.delenv(key_env, raising=False)
     return monkeypatch
 

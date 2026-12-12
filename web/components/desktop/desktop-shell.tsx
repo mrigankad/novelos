@@ -142,10 +142,10 @@ export function DesktopShell() {
     // The shell both queues a launch and emits the event for it. Draining the queue here, rather
     // than using the payload, keeps a launch from being restored twice (and again after a reload).
     void onOpenFiles(() => {
-      void takePendingOpen().then(handleOpenRequest).catch(() => {});
+      void takePendingOpen().then(handleOpenRequest).catch(fail);
     }).then(keep);
 
-    void takePendingOpen().then((req) => void handleOpenRequest(req)).catch(() => {});
+    void takePendingOpen().then((req) => void handleOpenRequest(req)).catch(fail);
 
     let everReady = false;
     let restarting = false;

@@ -96,7 +96,7 @@ Three variables decide what is reachable (see `docs/DOCKER.md`):
 
 - `NOVEL_OS_PUBLISH_ADDRESS`: the host address the port is published on. The API refuses a non-loopback address without a password.
 - `NOVEL_OS_BIND_HOST`: the address the server was started on, when no publish address is set.
-- `NOVEL_OS_ALLOWED_HOSTS`: extra host names or addresses the MCP HTTP server accepts in `Host` and `Origin` (comma list). A wildcard bind already accepts the machine's own names and addresses.
+- `NOVEL_OS_ALLOWED_HOSTS`: extra host names or addresses accepted in `Host` (comma list), for the studio in local-only mode and the MCP HTTP server (which also checks `Origin`). A wildcard bind already accepts the machine's own names and addresses.
 
 ## Providers
 

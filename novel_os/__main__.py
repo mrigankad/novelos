@@ -10,6 +10,7 @@ Streams both logs with [api]/[web] prefixes and stops both on Ctrl+C.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import os
 import shutil
@@ -21,6 +22,7 @@ import time
 import urllib.request
 import webbrowser
 from pathlib import Path
+from typing import NoReturn
 
 from . import __version__
 
@@ -36,7 +38,7 @@ def say(msg: str) -> None:
         print(f"[novel-os] {msg}", flush=True)
 
 
-def fail(msg: str) -> "None":
+def fail(msg: str) -> NoReturn:
     say(msg)
     sys.exit(1)
 
@@ -44,7 +46,7 @@ def fail(msg: str) -> "None":
 # ---- prerequisites --------------------------------------------------------------------
 
 def check_python() -> None:
-    if sys.version_info < (3, 10):
+    if sys.version_info < (3, 10):  # noqa: UP036  friendly message when run from a checkout on an old Python
         fail(f"Python 3.10+ is required (this is {sys.version.split()[0]}).")
     missing = [m for m in REQUIRED_MODULES if importlib.util.find_spec(m) is None]
     if missing:
@@ -81,7 +83,7 @@ def ensure_node_modules(npm: str, assume_yes: bool) -> None:
 def spawn(name: str, cmd: list[str], cwd: Path, env: dict) -> subprocess.Popen:
     kwargs: dict = {}
     if IS_WIN:
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
     else:
         kwargs["start_new_session"] = True
     proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -89,7 +91,8 @@ def spawn(name: str, cmd: list[str], cwd: Path, env: dict) -> subprocess.Popen:
                             errors="replace", **kwargs)
 
     def pump() -> None:
-        assert proc.stdout is not None
+        if proc.stdout is None:
+            return
         for line in proc.stdout:
             with _print_lock:
                 print(f"[{name}] {line.rstrip()}", flush=True)
@@ -107,16 +110,14 @@ def stop(proc: subprocess.Popen) -> None:
             subprocess.call(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
-            os.killpg(proc.pid, signal.SIGTERM)
+            os.killpg(proc.pid, signal.SIGTERM)  # type: ignore[attr-defined]  # POSIX branch; IS_WIN is False here
         proc.wait(timeout=10)
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             if not IS_WIN:
-                os.killpg(proc.pid, signal.SIGKILL)
+                os.killpg(proc.pid, signal.SIGKILL)  # type: ignore[attr-defined]  # POSIX branch; IS_WIN is False here
             else:
                 proc.kill()
-        except Exception:
-            pass
 
 
 def wait_http(url: str, timeout: float, procs: list[subprocess.Popen]) -> bool:
@@ -124,12 +125,9 @@ def wait_http(url: str, timeout: float, procs: list[subprocess.Popen]) -> bool:
     while time.time() < end:
         if any(p.poll() is not None for p in procs):
             return False
-        try:
-            with urllib.request.urlopen(url, timeout=3) as r:
-                if r.status < 500:
-                    return True
-        except Exception:
-            pass
+        with contextlib.suppress(Exception), urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310 local health probe (127.0.0.1 or localhost only)
+            if r.status < 500:
+                return True
         time.sleep(0.5)
     return False
 
@@ -162,10 +160,8 @@ def run_dev(args: argparse.Namespace) -> int:
     # Treat terminal close / Ctrl+Break (Windows) and SIGTERM like Ctrl+C: stop both children.
     for sig in ("SIGTERM", "SIGBREAK", "SIGHUP"):
         if hasattr(signal, sig):
-            try:
+            with contextlib.suppress(ValueError, OSError):
                 signal.signal(getattr(signal, sig), _interrupt)
-            except (ValueError, OSError):
-                pass
 
     say(f"Novel OS {__version__}: API {api_url}, studio {web_url}  (Ctrl+C stops both)")
     procs: list[subprocess.Popen] = []
@@ -198,10 +194,8 @@ def run_mcp(extra: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     # Next prints symbols a cp1252 Windows console can't encode; never let that kill the log pump.
     for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(errors="replace")  # type: ignore[attr-defined]
-        except Exception:
-            pass
+        with contextlib.suppress(Exception):
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["mcp"]:
         return run_mcp(argv[1:])

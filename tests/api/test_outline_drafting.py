@@ -6,8 +6,7 @@ import pytest
 from sqlmodel import Session
 
 from server import llm
-from server.agents import outline
-from server.agents import runtime
+from server.agents import outline, runtime
 from server.db import engine
 from server.models import Chapter, Run
 
@@ -42,7 +41,7 @@ def stub(monkeypatch, draft_log):
             return "KEEP", llm.Route("fake", "fake-1"), "fake-1"
         draft_log.append(user)
         for key, seg in SEGMENTS.items():
-            if f"beat {[k for k in SEGMENTS].index(key) + 1} of 3" in user:
+            if f"beat {list(SEGMENTS).index(key) + 1} of 3" in user:
                 return seg, llm.Route("fake", "fake-1"), "fake-1"
         return "Whole chapter prose, no beats.", llm.Route("fake", "fake-1"), "fake-1"
 

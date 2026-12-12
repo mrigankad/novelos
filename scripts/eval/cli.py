@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import sys
-from typing import Optional
 
 from .meter import Meter
 from .pricing import estimate_cost, load_prices
@@ -28,7 +27,7 @@ def resolve_suites(spec: str) -> list[str]:
     return chosen
 
 
-def run_all(provider, suites: list[str], prices: Optional[dict] = None) -> dict:
+def run_all(provider, suites: list[str], prices: dict | None = None) -> dict:
     meter = Meter(provider, prices)
     started = dt.datetime.now(dt.timezone.utc)
     results = {name: run_suite(name, meter) for name in suites}
@@ -54,7 +53,7 @@ def run_all(provider, suites: list[str], prices: Optional[dict] = None) -> dict:
     }
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m scripts.eval", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--suite", default="all", help=f"all, or comma list of: {', '.join(suite_names())}")

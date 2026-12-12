@@ -16,13 +16,13 @@ the last X-Forwarded-For hop when the direct peer is loopback (the proxy).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import ipaddress
 import os
 import secrets
 import time
-from typing import Optional
 
 from .config import settings
 
@@ -30,6 +30,8 @@ COOKIE = "novelos_session"
 SESSION_DAYS = 30
 # Always public: reader links, health, and signing in.
 PUBLIC_PREFIXES = ("/api/read/", "/api/health", "/api/auth/")
+# Under /api/auth/ but only for someone already allowed in: it ends every session.
+PROTECTED_PATHS = ("/api/auth/logout-all",)
 
 
 def password() -> str:
@@ -56,10 +58,8 @@ def _secret() -> bytes:
             if key:
                 return key
             # Empty leftover from a crash mid-write: remove it and create a fresh one.
-            try:
+            with contextlib.suppress(FileNotFoundError):
                 path.unlink()
-            except FileNotFoundError:
-                pass
         path.parent.mkdir(parents=True, exist_ok=True)
         token = secrets.token_urlsafe(48)
         try:
@@ -72,7 +72,7 @@ def _secret() -> bytes:
     raise RuntimeError(f"Could not create the session secret at {path}")
 
 
-TOKEN_VERSION = "v2"
+TOKEN_VERSION = "v2"  # noqa: S105  token format version tag, not a secret
 SESSION_VERSION_FILE = ".session_version"
 
 
@@ -119,7 +119,7 @@ def issue() -> str:
     return f"{body}.{_sign(body)}"
 
 
-def valid(token: Optional[str]) -> bool:
+def valid(token: str | None) -> bool:
     if not token or token.count(".") != 3:
         return False
     version, expires, ver, sig = token.split(".")
@@ -167,7 +167,7 @@ def check_bind() -> None:
 
 
 ALLOWED_HOSTS_ENV = "NOVEL_OS_ALLOWED_HOSTS"
-_WILDCARD = ("0.0.0.0", "::", "")
+_WILDCARD = ("0.0.0.0", "::", "")  # noqa: S104  comparison list of wildcard addresses, nothing is bound
 
 
 def _host_name(value: str) -> str:
@@ -196,13 +196,11 @@ def _machine_names() -> set[str]:
     except OSError:
         return names
     names.add(_host_name(host))
-    try:
+    with contextlib.suppress(OSError):
         names.add(_host_name(socket.getfqdn(host)))
-    except OSError:
-        pass
     try:
         for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM):
-            names.add(_host_name(info[4][0].split("%", 1)[0]))
+            names.add(_host_name(str(info[4][0]).split("%", 1)[0]))
     except (OSError, UnicodeError):
         pass
     return {n for n in names if n}
@@ -240,7 +238,7 @@ def _is_loopback(host: str) -> bool:
         return host.strip().lower() == "localhost"
 
 
-def client_ip(peer: Optional[str], forwarded_for: Optional[str]) -> str:
+def client_ip(peer: str | None, forwarded_for: str | None) -> str:
     """The address to trust for this request.
 
     Only the Next proxy (a loopback peer) may tell us the real client, and it does so
@@ -255,18 +253,32 @@ def client_ip(peer: Optional[str], forwarded_for: Optional[str]) -> str:
     return last or peer
 
 
-def client_is_local(peer: Optional[str], forwarded_for: Optional[str]) -> bool:
+def client_is_local(peer: str | None, forwarded_for: str | None) -> bool:
     """True when the real client is this computer (see client_ip)."""
     if not peer or not _is_loopback(peer):
         return False
     return _is_loopback(client_ip(peer, forwarded_for))
 
 
+def local_host_ok(host: str | None, forwarded_host: str | None) -> bool:
+    """In local-only mode the browser must have addressed this computer by a name we know.
+
+    A DNS name an attacker rebinds to 127.0.0.1 arrives from a loopback peer but carries the
+    attacker's Host. The Next proxy replaces Host and passes the original in X-Forwarded-Host,
+    so both are checked. NOVEL_OS_ALLOWED_HOSTS adds names."""
+    names = allowed_hosts("127.0.0.1")
+    given = [host or "", *(h for h in (forwarded_host or "").split(",") if h.strip())]
+    return all(_host_name(h) in names for h in given)
+
+
 def is_public(path: str) -> bool:
+    if path.rstrip("/") in PROTECTED_PATHS:
+        return False
     return path.startswith(PUBLIC_PREFIXES) or path == "/api/health"
 
 
-def allowed(path: str, peer: Optional[str], forwarded_for: Optional[str], cookie: Optional[str]) -> tuple[bool, int, str]:
+def allowed(path: str, peer: str | None, forwarded_for: str | None, cookie: str | None,
+            host: str | None = None, forwarded_host: str | None = None) -> tuple[bool, int, str]:
     """(ok, status, message) for one request."""
     if not path.startswith("/api/") or is_public(path):
         return True, 200, ""
@@ -274,7 +286,12 @@ def allowed(path: str, peer: Optional[str], forwarded_for: Optional[str], cookie
         if valid(cookie):
             return True, 200, ""
         return False, 401, "Sign in to use this studio."
-    if client_is_local(peer, forwarded_for) or os.environ.get("NOVEL_OS_LOCAL_ONLY", "1") == "0":
+    if os.environ.get("NOVEL_OS_LOCAL_ONLY", "1") == "0":
         return True, 200, ""
+    if client_is_local(peer, forwarded_for):
+        if local_host_ok(host, forwarded_host):
+            return True, 200, ""
+        return False, 403, ("This studio does not answer to that host name. Open it on localhost, or add "
+                            "the name to NOVEL_OS_ALLOWED_HOSTS.")
     return False, 403, ("This studio only answers this computer. Set NOVEL_OS_PASSWORD on the server "
                         "to use it from other devices.")

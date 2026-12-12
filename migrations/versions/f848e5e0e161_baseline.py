@@ -1,13 +1,12 @@
 """baseline
 
 Revision ID: f848e5e0e161
-Revises: 
+Revises:
 Create Date: 2026-11-13 11:55:11.304125
 """
-from alembic import op
 import sqlalchemy as sa
 import sqlmodel
-
+from alembic import op
 
 revision = 'f848e5e0e161'
 down_revision = None

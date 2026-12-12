@@ -14,8 +14,10 @@ most one request in flight per domain.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import importlib.util
 import ipaddress
+import logging
 import os
 import socket
 import threading
@@ -32,11 +34,21 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_CHARS = 20_000
 MAX_REDIRECTS = 5
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
+_log = logging.getLogger(__name__)
 # Test seam: an httpx transport (e.g. httpx.MockTransport). None uses the network.
 _transport: httpx.BaseTransport | None = None
 
-__all__ = ["Page", "FetchError", "RobotsDisallowed", "fetch", "extract", "allowed", "backend_name",
-           "check_url", "is_public_ip"]
+__all__ = [
+    "FetchError",
+    "Page",
+    "RobotsDisallowed",
+    "allowed",
+    "backend_name",
+    "check_url",
+    "extract",
+    "fetch",
+    "is_public_ip",
+]
 
 
 class FetchError(Exception):
@@ -83,7 +95,7 @@ class _Extractor(HTMLParser):
         self.buf = []
         self.heading = False
 
-    def handle_starttag(self, tag, attrs):  # noqa: ANN001
+    def handle_starttag(self, tag, attrs):
         if tag in _SKIP:
             if tag not in _VOID:
                 self.skip_depth += 1
@@ -101,7 +113,7 @@ class _Extractor(HTMLParser):
             if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
                 self.heading = True
 
-    def handle_endtag(self, tag):  # noqa: ANN001
+    def handle_endtag(self, tag):
         if tag in _SKIP:
             self.skip_depth = max(0, self.skip_depth - 1)
             return
@@ -110,7 +122,7 @@ class _Extractor(HTMLParser):
         if not self.skip_depth and tag in _BLOCK:
             self._flush()
 
-    def handle_data(self, data):  # noqa: ANN001
+    def handle_data(self, data):
         if self.in_title:
             self.title += data
             return
@@ -121,15 +133,12 @@ class _Extractor(HTMLParser):
 def extract(html: str, url: str = "") -> Page:
     """Strip chrome (nav, scripts, styles), keep headings and paragraphs, cap the text."""
     p = _Extractor(url)
-    try:
+    with contextlib.suppress(Exception):  # best effort: keep whatever was parsed
         p.feed(html)
         p.close()
-    except Exception:  # noqa: BLE001 - malformed HTML still yields what we parsed
-        pass
     p._flush()
     text = "\n\n".join(p.blocks)[:MAX_CHARS]
-    seen: set[str] = set()
-    links = [u for u in p.links if u.startswith("http") and not (u in seen or seen.add(u))]
+    links = [u for u in dict.fromkeys(p.links) if u.startswith("http")]
     return Page(url=url, title=" ".join(p.title.split()), text=text, links=links[:200])
 
 
@@ -160,7 +169,7 @@ def _resolve_checked(url: str) -> tuple[str, list[str]]:
         infos = socket.getaddrinfo(u.hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError) as e:
         raise FetchError(f"Could not resolve {u.hostname}") from e
-    addrs = list(dict.fromkeys(info[4][0] for info in infos))
+    addrs = list(dict.fromkeys(str(info[4][0]) for info in infos))
     if not addrs:
         raise FetchError(f"Could not resolve {u.hostname}")
     for a in addrs:
@@ -215,17 +224,16 @@ def _get_once(url: str, headers: dict[str, str], max_bytes: int = MAX_BYTES) -> 
     host, addrs = _resolve_checked(url)
     transport = _PinnedTransport(host, addrs[0], _transport)
     with httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers=headers,
-                      transport=transport) as c:
-        with c.stream("GET", url) as r:
-            chunks, size, truncated = [], 0, False
-            for chunk in r.iter_bytes():
-                size += len(chunk)
-                if size > max_bytes:
-                    truncated = True
-                    break
-                chunks.append(chunk)
-            return _Raw(url=url, status=r.status_code, headers=r.headers, body=b"".join(chunks),
-                        truncated=truncated)
+                      transport=transport) as c, c.stream("GET", url) as r:
+        chunks, size, truncated = [], 0, False
+        for chunk in r.iter_bytes():
+            size += len(chunk)
+            if size > max_bytes:
+                truncated = True
+                break
+            chunks.append(chunk)
+        return _Raw(url=url, status=r.status_code, headers=r.headers, body=b"".join(chunks),
+                    truncated=truncated)
 
 
 def _get_checked(url: str, headers: dict[str, str], max_bytes: int = MAX_BYTES) -> _Raw:
@@ -261,19 +269,19 @@ def _load_robots(origin: str) -> RobotFileParser | None:
     try:
         check_url(origin + "/")
     except FetchError:
-        rp.disallow_all = True  # private origin: nothing there may be fetched
+        rp.disallow_all = True  # type: ignore[attr-defined]  # private origin: nothing there may be fetched
         return rp
     try:
         r = _get_checked(origin + "/robots.txt", {"User-Agent": USER_AGENT})
     except httpx.HTTPError:
         return None  # unreachable robots.txt: treat as allowed
     except FetchError:
-        rp.disallow_all = True  # redirected somewhere non-public: refuse the origin
+        rp.disallow_all = True  # type: ignore[attr-defined]  # redirected somewhere non-public: refuse the origin
         return rp
     if r.status in (401, 403):
-        rp.disallow_all = True
+        rp.disallow_all = True  # type: ignore[attr-defined]
     elif r.status >= 400:
-        rp.allow_all = True
+        rp.allow_all = True  # type: ignore[attr-defined]
     else:
         rp.parse(r.body.decode("utf-8", errors="replace").splitlines())
     return rp
@@ -359,16 +367,14 @@ def _close_browsers() -> None:
         pairs, _pw_all[:] = list(_pw_all), []
     for pw, b in pairs:
         for closer in (b.close, pw.stop):
-            try:
+            with contextlib.suppress(Exception):
                 closer()
-            except Exception:  # noqa: BLE001 - best effort at shutdown
-                pass
 
 
 atexit.register(_close_browsers)
 
 
-def route_guard(route, request) -> None:  # noqa: ANN001 - Playwright Route / Request
+def route_guard(route, request) -> None:
     """Playwright request hook. Only top-level documents go out, and only to public
     addresses; scripts, images, XHR and everything else are aborted. The document is
     fetched here through the pinned client (not by Chromium, which would resolve DNS a
@@ -395,10 +401,8 @@ def _fetch_playwright(url: str) -> Page:
         resp = page.goto(url, timeout=TIMEOUT * 1000, wait_until="domcontentloaded")
         if resp and resp.status >= 400:
             raise FetchError(f"HTTP {resp.status} for {url}")
-        try:
+        with contextlib.suppress(Exception):  # networkidle timing out is fine
             page.wait_for_load_state("networkidle", timeout=3000)
-        except Exception:  # noqa: BLE001 - busy pages never go idle; use what rendered
-            pass
         html = page.content()[:MAX_BYTES]
         return extract(html, page.url)
     finally:
@@ -419,8 +423,8 @@ def fetch(url: str) -> Page:
                 return _fetch_playwright(url)
             except FetchError:
                 raise
-            except Exception:  # noqa: BLE001 - chromium missing or crashed: fall back
-                pass
+            except Exception:
+                _log.debug("playwright fetch failed for %s, falling back to http", url, exc_info=True)
         try:
             return _fetch_http(url)
         except httpx.HTTPError as e:

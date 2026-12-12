@@ -15,7 +15,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import re
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from sqlmodel import Session, select
 
@@ -77,7 +77,7 @@ def excerpt(text: str, other: str, budget: int = MAX_CHARS) -> str:
 
 
 def _swap_for(seed: str) -> bool:
-    return int(hashlib.sha1(seed.encode("utf-8")).hexdigest(), 16) % 2 == 1
+    return int(hashlib.sha1(seed.encode("utf-8"), usedforsecurity=False).hexdigest(), 16) % 2 == 1
 
 
 def pairwise(complete: Callable[[str, str], str], current: str, proposed: str, seed: str) -> str:
@@ -92,7 +92,7 @@ def pairwise(complete: Callable[[str, str], str], current: str, proposed: str, s
         reply = complete(PAIR_SYSTEM, user)
     except jobs.Cancelled:
         raise
-    except Exception:  # noqa: BLE001 - a failed judge records no verdict; the proposal still stands
+    except Exception:
         return ""
     m = re.search(r"PREFER:\s*([AB])\b", reply or "", re.I)
     if not m:
@@ -110,7 +110,7 @@ def record_proposal(s: Session, project_id: str, chapter: int, version_id: str, 
     return row
 
 
-def record_decision(s: Session, version_id: Optional[str], decision: str) -> None:
+def record_decision(s: Session, version_id: str | None, decision: str) -> None:
     """Store the author's answer. Only the first answer counts: decision and decided_at are
     set once, and a later accept or reject never overwrites them."""
     if not version_id or decision not in ("accept", "reject"):
@@ -137,7 +137,7 @@ def agreement(s: Session, project_id: str) -> dict:
     said_proposed = [r for r in judged if r.judge_prefers == PROPOSED]
     said_current = [r for r in judged if r.judge_prefers == CURRENT]
 
-    def rate(xs: list, n: int) -> Optional[float]:
+    def rate(xs: list, n: int) -> float | None:
         return round(len(xs) / n, 3) if n else None
 
     return {

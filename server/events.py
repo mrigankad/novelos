@@ -10,7 +10,8 @@ import asyncio
 import json
 import threading
 from collections import defaultdict
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 _subs: dict[str, set[asyncio.Queue]] = defaultdict(set)
 _lock = threading.Lock()

@@ -25,8 +25,7 @@ def _table(columns: list[str], rows: list[list[Any]]) -> str:
     if not columns:
         return ""
     lines = ["| " + " | ".join(columns) + " |", "|" + "|".join("---" for _ in columns) + "|"]
-    for row in rows:
-        lines.append("| " + " | ".join(_fmt(c).replace("|", "/") for c in row) + " |")
+    lines.extend("| " + " | ".join(_fmt(c).replace("|", "/") for c in row) + " |" for row in rows)
     return "\n".join(lines)
 
 
@@ -58,8 +57,7 @@ def render_markdown(run: dict) -> str:
         if table:
             out.append(table)
             out.append("")
-        for note in res.get("notes", []):
-            out.append(f"> {note}")
+        out.extend(f"> {note}" for note in res.get("notes", []))
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import importlib
-from typing import Callable
+from collections.abc import Callable
 
 from ..meter import Meter
 
@@ -35,7 +35,7 @@ def run_suite(name: str, meter: Meter) -> dict:
         start = len(meter.calls)
         try:
             result = fn(meter)
-        except Exception as e:  # noqa: BLE001 - a broken suite is reported, the others still run
+        except Exception as e:
             result = {"error": f"{type(e).__name__}: {e}"}
         calls = meter.calls[start:]
     result.setdefault("summary", {})

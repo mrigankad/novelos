@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Optional
 
 WPM = 155
 VERBS = ("said", "asked", "replied", "whispered", "called", "shouted", "murmured", "answered", "added",
@@ -33,7 +32,7 @@ def strip_markdown(text: str) -> str:
     return t
 
 
-def speaker_for(paragraph: str, names: dict[str, str]) -> Optional[str]:
+def speaker_for(paragraph: str, names: dict[str, str]) -> str | None:
     """Cast key of the attributed speaker, or None (narrator) when unsure.
     `names` maps lowercase names/first names/aliases to a cast key."""
     m = _QUOTE.search(paragraph)
@@ -52,11 +51,11 @@ def speaker_for(paragraph: str, names: dict[str, str]) -> Optional[str]:
     return None
 
 
-def segments(text: str, names: dict[str, str]) -> list[tuple[Optional[str], str]]:
+def segments(text: str, names: dict[str, str]) -> list[tuple[str | None, str]]:
     """[(cast key or None for narrator, text)], consecutive same-voice runs merged."""
-    out: list[tuple[Optional[str], str]] = []
+    out: list[tuple[str | None, str]] = []
 
-    def push(key: Optional[str], piece: str, sep: str) -> None:
+    def push(key: str | None, piece: str, sep: str) -> None:
         piece = piece.strip()
         if not piece:
             return
@@ -127,13 +126,13 @@ def mp3_info(data: bytes) -> dict:
             "bitrates": sorted(bitrates), "cbr": len(bitrates) == 1}
 
 
-def loudness(path: str) -> Optional[dict]:
+def loudness(path: str) -> dict | None:
     """RMS, peak and noise floor in dBFS via pydub + ffmpeg, or None when unavailable."""
     try:
         from pydub import AudioSegment  # type: ignore
 
         seg = AudioSegment.from_file(path, format="mp3")
-    except Exception:  # noqa: BLE001 - pydub or ffmpeg missing, or undecodable
+    except Exception:
         return None
     chunks = [seg[i:i + 500].dBFS for i in range(0, len(seg), 500)]
     finite = sorted(c for c in chunks if c != float("-inf"))
@@ -147,7 +146,7 @@ def acx_check(path: str, data: bytes, measure: bool = True) -> dict:
     info = mp3_info(data)
     checks = []
 
-    def add(key: str, label: str, ok: Optional[bool], detail: str) -> None:
+    def add(key: str, label: str, ok: bool | None, detail: str) -> None:
         checks.append({"key": key, "label": label, "ok": ok, "detail": detail})
 
     br = info["bitrates"]

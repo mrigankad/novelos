@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -17,17 +16,17 @@ class BetaRound(SQLModel, table=True):
     chapters: list = json_field([])  # chapter numbers shared in this round
     status: str = Field(default="open", index=True)  # open | closed
     created_at: datetime = created_field()
-    closes_at: Optional[datetime] = None
+    closes_at: datetime | None = None
 
 
 class BetaReader(SQLModel, table=True):
     id: str = id_field()
     round_id: str = fk("betaround")
     name: str
-    email: Optional[str] = None
+    email: str | None = None
     token: str = Field(index=True, unique=True, max_length=64)
     invited_at: datetime = created_field()
-    last_seen_at: Optional[datetime] = None
+    last_seen_at: datetime | None = None
     furthest_chapter: int = 0
     finished: bool = False
 
@@ -38,8 +37,8 @@ class BetaComment(SQLModel, table=True):
     reader_id: str = fk("betareader")
     chapter: int = Field(index=True)
     quote: str = ""
-    from_offset: Optional[int] = None
-    to_offset: Optional[int] = None
+    from_offset: int | None = None
+    to_offset: int | None = None
     body: str = ""
     reaction: str = Field(default="none", index=True)  # none | love | confused | bored | hooked
     created_at: datetime = created_field()

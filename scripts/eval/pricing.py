@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
 
 from .providers import BILLING_FREE, BILLING_SUBSCRIPTION, BILLING_TOKENS
 
@@ -24,7 +23,7 @@ LIST_PRICES_USD_PER_MTOK: dict[str, tuple[float, float]] = {
 }
 
 
-def load_prices(path: Optional[str]) -> dict[str, tuple[float, float]]:
+def load_prices(path: str | None) -> dict[str, tuple[float, float]]:
     prices = dict(LIST_PRICES_USD_PER_MTOK)
     if path:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -32,14 +31,14 @@ def load_prices(path: Optional[str]) -> dict[str, tuple[float, float]]:
     return prices
 
 
-def price_for(model: str, prices: Optional[dict[str, tuple[float, float]]] = None) -> Optional[tuple[float, float]]:
+def price_for(model: str, prices: dict[str, tuple[float, float]] | None = None) -> tuple[float, float] | None:
     table = LIST_PRICES_USD_PER_MTOK if prices is None else prices
     matches = [p for p in table if model.startswith(p)]
     return table[max(matches, key=len)] if matches else None
 
 
 def estimate_cost(model: str, billing: str, input_tokens: int, output_tokens: int,
-                  prices: Optional[dict[str, tuple[float, float]]] = None) -> Optional[float]:
+                  prices: dict[str, tuple[float, float]] | None = None) -> float | None:
     """USD estimate, 0.0 for free, None when there is no honest number (subscription or unknown price)."""
     if billing == BILLING_FREE:
         return 0.0

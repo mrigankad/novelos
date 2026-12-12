@@ -10,10 +10,8 @@ Route resolution order:
 from __future__ import annotations
 
 import threading
-
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Optional
 
 from sqlmodel import Session, select
 
@@ -24,7 +22,7 @@ from . import keystore
 from .models import Agent, Connection
 from .models.settings_extra import RoleDefault
 
-__all__ = ["Route", "resolve", "complete", "stream", "client_for", "route_for_connection", "LLMError"]
+__all__ = ["LLMError", "Route", "client_for", "complete", "resolve", "route_for_connection", "stream"]
 
 # Env var each provider reads its key from inside core.llm_client.
 KEY_ENV = {
@@ -46,7 +44,7 @@ class Route:
     base_url: str = ""
     api_key: str = ""
     source: str = ""  # agent | role | default
-    temperature: Optional[float] = None
+    temperature: float | None = None
 
     def __repr__(self) -> str:  # never leak the key into logs
         return f"Route(provider={self.provider!r}, model={self.model!r}, source={self.source!r})"
@@ -63,7 +61,7 @@ def _route_for_provider(conns: dict[str, Connection], provider: str, model: str,
     return Route(provider, model, "", "", source)
 
 
-def resolve(session: Session, agent: Optional[Agent] = None, role: Optional[str] = None) -> Optional[Route]:
+def resolve(session: Session, agent: Agent | None = None, role: str | None = None) -> Route | None:
     """Pick the route for an agent (or a bare role). None means 'let LLMClient auto-detect from env'."""
     conns = {c.provider: c for c in session.exec(select(Connection)).all()}
     if agent and agent.provider:
@@ -85,7 +83,7 @@ def resolve(session: Session, agent: Optional[Agent] = None, role: Optional[str]
     return None
 
 
-def client_for(route: Optional[Route], max_tokens: Optional[int] = None) -> LLMClient:
+def client_for(route: Route | None, max_tokens: int | None = None) -> LLMClient:
     if route is None:
         return LLMClient(max_tokens=max_tokens)
     kwargs: dict = {"provider": route.provider, "model": route.model or None, "max_tokens": max_tokens,
@@ -104,14 +102,14 @@ def client_for(route: Optional[Route], max_tokens: Optional[int] = None) -> LLMC
     return LLMClient(**kwargs)
 
 
-def complete(session: Session, system: str, user: str, *, agent: Optional[Agent] = None,
-             max_tokens: Optional[int] = None) -> tuple[str, Route | None, str]:
+def complete(session: Session, system: str, user: str, *, agent: Agent | None = None,
+             max_tokens: int | None = None) -> tuple[str, Route | None, str]:
     """Run one completion. Returns (text, route, model_used)."""
     route = resolve(session, agent)
     client = client_for(route, max_tokens)
     text = client.complete(system=system, user=user)
     _usage.value = dict(client.last_usage) if client.last_usage else {}
-    return text, route, client.model
+    return text, route, client.model or ""
 
 
 _usage = threading.local()
@@ -123,14 +121,14 @@ def last_usage() -> dict:
     return dict(getattr(_usage, "value", {}) or {})
 
 
-def stream(route: Optional[Route], system: str, user: str, *, max_tokens: Optional[int] = None) -> Iterator[str]:
+def stream(route: Route | None, system: str, user: str, *, max_tokens: int | None = None) -> Iterator[str]:
     """Yield text chunks for a resolved route (used by the playground)."""
     client = client_for(route, max_tokens)
     yield from client.complete_stream(system=system, user=user)
 
 
 def complete_streaming(session: Session, system: str, user: str, *, on_text: Callable[[str], None],
-                       agent: Optional[Agent] = None, max_tokens: Optional[int] = None,
+                       agent: Agent | None = None, max_tokens: int | None = None,
                        ) -> tuple[str, Route | None, str]:
     """Like complete(), but calls on_text(text_so_far) as chunks arrive.
 
@@ -142,4 +140,4 @@ def complete_streaming(session: Session, system: str, user: str, *, on_text: Cal
         text += chunk
         on_text(text)
     _usage.value = dict(client.last_usage) if client.last_usage else {}
-    return text, route, client.model
+    return text, route, client.model or ""

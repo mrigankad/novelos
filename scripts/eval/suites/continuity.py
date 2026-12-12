@@ -23,10 +23,11 @@ def _ratio(num: int, den: int):
 def run(meter: Meter) -> dict:
     from fastapi.testclient import TestClient
 
-    from scripts import continuity_bench as cb  # also puts tests/continuity on sys.path
-
-    from plant import PLANTS, POSITIONS, build, detected  # noqa: E402 - path set by the import above
+    from scripts import continuity_bench as cb
     from server.main import create_app
+
+    # Through the bench, which puts tests/continuity on sys.path before importing plant.
+    PLANTS, POSITIONS, build, detected = cb.PLANTS, cb.POSITIONS, cb.build, cb.detected
 
     errors: list[str] = []
     det_hit: dict[tuple[str, str], bool] = {}

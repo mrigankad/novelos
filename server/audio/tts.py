@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
 
 import httpx
 
@@ -104,7 +103,7 @@ def chunk_text(text: str, limit: int) -> list[str]:
 
 
 def synthesize(provider: str, text: str, *, voice: str, api_key: str, style: str = "", model: str = "",
-               http: Optional[httpx.Client] = None) -> bytes:
+               http: httpx.Client | None = None) -> bytes:
     """MP3 bytes for `text`, chunked and concatenated, or TTSError with a readable message."""
     if provider not in PROVIDERS:
         raise TTSError(f"{provider} can't read aloud.")
@@ -146,7 +145,7 @@ def _openai(text: str, voice: str, style: str, model: str, key: str) -> bytes:
         kwargs["instructions"] = style
     try:
         resp = client.audio.speech.create(**kwargs)
-    except Exception as e:  # noqa: BLE001 - fall back when the account lacks gpt-4o-mini-tts
+    except Exception as e:
         if model != "gpt-4o-mini-tts" or "model" not in str(e).lower():
             raise TTSError(f"OpenAI TTS failed: {str(e)[:200]}") from e
         kwargs.pop("instructions", None)
@@ -164,7 +163,7 @@ def _eleven(c: httpx.Client, text: str, voice_id: str, model: str, key: str) -> 
     return r.content
 
 
-def list_voices(provider: str, api_key: str = "", http: Optional[httpx.Client] = None) -> list[dict]:
+def list_voices(provider: str, api_key: str = "", http: httpx.Client | None = None) -> list[dict]:
     if provider == "openai":
         return [{"id": v, "name": v.capitalize(), "hint": ""} for v in OPENAI_VOICES]
     if provider != "elevenlabs" or not api_key:

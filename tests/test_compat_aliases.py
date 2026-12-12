@@ -1,10 +1,10 @@
 """Contract test for every OpenAI-compatible alias: base URL, bearer auth, request shape,
 streaming chunks and catalogue consistency. The OpenAI SDK call is mocked."""
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import OPENAI_COMPAT_ALIASES, LLMClient
+
 from server.routers import settings as st
 
 ALIAS_IDS = sorted(OPENAI_COMPAT_ALIASES)
@@ -13,7 +13,7 @@ ALIAS_IDS = sorted(OPENAI_COMPAT_ALIASES)
 @pytest.mark.parametrize("name", ALIAS_IDS)
 def test_alias_request_shape_and_auth(name, monkeypatch):
     base, default_model, key_env = OPENAI_COMPAT_ALIASES[name]
-    for _, (_, _, env) in OPENAI_COMPAT_ALIASES.items():
+    for _, _, env in OPENAI_COMPAT_ALIASES.values():
         monkeypatch.delenv(env, raising=False)
     monkeypatch.delenv("NOVEL_OS_API_KEY", raising=False)
     monkeypatch.delenv(f"{name.upper()}_BASE_URL", raising=False)

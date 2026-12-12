@@ -7,7 +7,7 @@ LLM round-trip. Scores are 1–10 integers stored on binder `derived`.
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
 _SENTENCE_RE = re.compile(r"[^.!?]+[.!?]+|[^.!?]+$")
@@ -36,7 +36,7 @@ def _sentences(text: str) -> list[str]:
 
 
 def _clamp_score(raw: float) -> int:
-    return max(1, min(10, int(round(raw))))
+    return max(1, min(10, round(raw)))
 
 
 def _density(hits: int, total: int, *, scale: float = 80.0) -> float:

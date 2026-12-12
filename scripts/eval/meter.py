@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from typing import Iterator, Optional
 
 from .providers import Provider
 
@@ -36,7 +36,7 @@ class CallRecord:
 
 
 class Meter:
-    def __init__(self, provider: Provider, prices: Optional[dict] = None) -> None:
+    def __init__(self, provider: Provider, prices: dict | None = None) -> None:
         self.provider = provider
         self.prices = prices  # price table for cost estimates; None means the built-in list prices
         self.calls: list[CallRecord] = []
@@ -44,7 +44,7 @@ class Meter:
         self.scope = ""
 
     @contextmanager
-    def within(self, suite: Optional[str] = None, scope: Optional[str] = None) -> Iterator["Meter"]:
+    def within(self, suite: str | None = None, scope: str | None = None) -> Iterator[Meter]:
         """Tag calls made inside the block. Unset arguments keep their current tag."""
         saved = (self.suite, self.scope)
         if suite is not None:
@@ -56,7 +56,7 @@ class Meter:
         finally:
             self.suite, self.scope = saved
 
-    def complete(self, system: str, user: str, max_tokens: Optional[int] = None) -> str:
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> str:
         t0 = time.perf_counter()
         reply = self.provider.complete(system, user, max_tokens=max_tokens)
         seconds = time.perf_counter() - t0
@@ -69,11 +69,11 @@ class Meter:
 
     def server_llm_complete(self):
         """A function with the signature of server.llm.complete, answered by this meter."""
-        def complete(session, system, user, *, agent=None, max_tokens=None):  # noqa: ARG001 - gateway signature
+        def complete(session, system, user, *, agent=None, max_tokens=None):
             return self.complete(system, user, max_tokens=max_tokens), None, self.provider.model
         return complete
 
-    def totals(self, calls: Optional[list[CallRecord]] = None) -> dict:
+    def totals(self, calls: list[CallRecord] | None = None) -> dict:
         calls = self.calls if calls is None else calls
         return {
             "count": len(calls),

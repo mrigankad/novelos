@@ -25,11 +25,11 @@ import statistics
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -117,7 +117,7 @@ def _paragraphs(rng: random.Random, names: list[str], words: int) -> list[str]:
 
 def _codex_plan(rng: random.Random, n: int) -> list[tuple[str, str]]:
     """(kind, name) pairs with unique names, deterministic for a given rng."""
-    pool = [f"{f} {l}" for f in _FIRST for l in _LAST]
+    pool = [f"{f} {last}" for f in _FIRST for last in _LAST]
     rng.shuffle(pool)
     out: list[tuple[str, str]] = []
     for i in range(n):
@@ -139,15 +139,24 @@ def _codex_plan(rng: random.Random, n: int) -> list[tuple[str, str]]:
 def seed(session, scale: float = 1.0, rng_seed: int = 1234) -> Seeded:
     """Fill an empty, migrated database. Every count is multiplied by `scale`."""
     from server.models import (
-        Agent, Chapter, ChapterVersion, CodexEntry, EntityState, GuardianFinding, Memory, Message,
-        PlotThread, Project, Thread,
+        Agent,
+        Chapter,
+        ChapterVersion,
+        CodexEntry,
+        EntityState,
+        GuardianFinding,
+        Memory,
+        Message,
+        PlotThread,
+        Project,
+        Thread,
     )
     from server.models.base import now
     from server.services import book as svc
 
     rng = random.Random(rng_seed)
     n_ch = max(5, round(FULL_CHAPTERS * scale))
-    words_per = max(200, round(FULL_WORDS_PER_CHAPTER))
+    words_per = max(200, FULL_WORDS_PER_CHAPTER)
     n_facts = max(20, round(FULL_FACTS * scale))
     n_retcons = max(2, round(FULL_RETCONS * scale))
     n_codex = max(10, round(FULL_CODEX * scale))

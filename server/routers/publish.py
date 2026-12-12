@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs
 from ..db import get_session
@@ -31,17 +29,17 @@ def _changed(project_id: str, what: str) -> None:
 # ------------------------------------------------------------------ cover
 
 def _spec(session: Session, project_id: str, fmt: str, trim: str, paper: str,
-          pages: Optional[int]) -> cv.CoverSpec:
+          pages: int | None) -> cv.CoverSpec:
     try:
         return cv.compute_spec(fmt=fmt, trim=trim, paper=paper,
                                words=compiler.total_words(session, project_id), pages=pages)
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 @router.get("/projects/{project_id}/cover/spec")
 def cover_spec(project_id: str, format: str = "paperback", trim: str = "5.5x8.5", paper: str = "cream",
-               pages: Optional[int] = None, session: Session = Depends(get_session)):
+               pages: int | None = None, session: Session = Depends(get_session)):
     get_project(session, project_id)
     spec = _spec(session, project_id, format, trim, paper, pages)
     d = spec.to_dict()
@@ -55,8 +53,8 @@ class CoverIn(BaseModel):
     format: str = "paperback"
     trim: str = "5.5x8.5"
     paper: str = "cream"
-    pages: Optional[int] = None  # manual page override; stored in layout
-    front_media_id: Optional[str] = None
+    pages: int | None = None  # manual page override; stored in layout
+    front_media_id: str | None = None
     back_copy: str = ""
     spine_text: str = ""
     colors: dict = Field(default_factory=dict)
@@ -65,16 +63,16 @@ class CoverIn(BaseModel):
 
 
 class CoverPatch(BaseModel):
-    format: Optional[str] = None
-    trim: Optional[str] = None
-    paper: Optional[str] = None
-    pages: Optional[int] = None
-    front_media_id: Optional[str] = None
-    back_copy: Optional[str] = None
-    spine_text: Optional[str] = None
-    colors: Optional[dict] = None
-    layout: Optional[dict] = None
-    selected: Optional[bool] = None
+    format: str | None = None
+    trim: str | None = None
+    paper: str | None = None
+    pages: int | None = None
+    front_media_id: str | None = None
+    back_copy: str | None = None
+    spine_text: str | None = None
+    colors: dict | None = None
+    layout: dict | None = None
+    selected: bool | None = None
     clear_front: bool = False
     clear_pages: bool = False
 
@@ -96,7 +94,7 @@ def _get_cover(session: Session, project_id: str, cover_id: str) -> CoverDesign:
     return c
 
 
-def _check_media(session: Session, project_id: str, media_id: Optional[str]) -> None:
+def _check_media(session: Session, project_id: str, media_id: str | None) -> None:
     if media_id:
         m = session.get(Media, media_id)
         if not m or m.project_id != project_id:
@@ -111,7 +109,7 @@ def _validate_cover(fmt: str, trim: str, paper: str) -> None:
     try:
         cv.parse_trim(trim)
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 def _select_only(session: Session, project_id: str, keep: CoverDesign) -> None:
@@ -126,7 +124,7 @@ def _select_only(session: Session, project_id: str, keep: CoverDesign) -> None:
 def list_covers(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     rows = session.exec(select(CoverDesign).where(CoverDesign.project_id == project_id)
-                        .order_by(CoverDesign.created_at)).all()
+                        .order_by(col(CoverDesign.created_at))).all()
     return [_cover_out(session, c) for c in rows]
 
 
@@ -253,7 +251,7 @@ def list_concepts(project_id: str, session: Session = Depends(get_session)):
 class MetadataIn(BaseModel):
     subtitle: str = ""
     series: str = ""
-    series_number: Optional[int] = None
+    series_number: int | None = None
     description: str = ""
     keywords: list[str] = Field(default_factory=list)
     bisac: list[str] = Field(default_factory=list)
@@ -311,9 +309,9 @@ def write_metadata(project_id: str, body: MetadataIn, session: Session = Depends
 # ------------------------------------------------------------------ releases
 
 class ReleasePatch(BaseModel):
-    status: Optional[str] = None  # submitted | live | auto
-    notes: Optional[str] = None
-    checklist: Optional[dict[str, bool]] = None
+    status: str | None = None  # submitted | live | auto
+    notes: str | None = None
+    checklist: dict[str, bool] | None = None
 
 
 @router.get("/projects/{project_id}/releases")
@@ -372,7 +370,7 @@ def _asset_out(a: MarketingAsset) -> dict:
 @router.post("/projects/{project_id}/marketing", status_code=202)
 def run_marketing(project_id: str, body: MarketingIn, session: Session = Depends(get_session)):
     get_project(session, project_id)
-    kinds = [k for k in dict.fromkeys(body.kinds)]
+    kinds = list(dict.fromkeys(body.kinds))
     bad = [k for k in kinds if k not in marketing.KINDS]
     if bad or not kinds:
         raise HTTPException(422, f"kinds must be from {', '.join(marketing.KINDS)}")
@@ -382,13 +380,13 @@ def run_marketing(project_id: str, body: MarketingIn, session: Session = Depends
 
 
 @router.get("/projects/{project_id}/marketing")
-def list_marketing(project_id: str, kind: Optional[str] = None, session: Session = Depends(get_session)):
+def list_marketing(project_id: str, kind: str | None = None, session: Session = Depends(get_session)):
     get_project(session, project_id)
     q = select(MarketingAsset).where(MarketingAsset.project_id == project_id,
                                      MarketingAsset.kind != "cover_concepts")
     if kind:
         q = q.where(MarketingAsset.kind == kind)
-    return [_asset_out(a) for a in session.exec(q.order_by(MarketingAsset.created_at.desc())).all()]
+    return [_asset_out(a) for a in session.exec(q.order_by(col(MarketingAsset.created_at).desc())).all()]
 
 
 @router.delete("/projects/{project_id}/marketing/{asset_id}", status_code=204)

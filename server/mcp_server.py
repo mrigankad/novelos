@@ -15,11 +15,11 @@ import argparse
 import hmac
 import os
 import re
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlsplit
 
 from mcp.server.fastmcp import FastMCP
-from sqlmodel import Session, func, or_, select
+from sqlmodel import Session, col, func, or_, select
 from starlette.responses import PlainTextResponse
 
 from . import auth
@@ -48,7 +48,7 @@ def _words(text: str) -> int:
     return len(re.findall(r"\S+", text or ""))
 
 
-TOKEN_ENV = "NOVEL_OS_MCP_TOKEN"
+TOKEN_ENV = "NOVEL_OS_MCP_TOKEN"  # noqa: S105  name of the env var that holds the token, not a secret
 
 
 class HttpAccessGuard:
@@ -68,7 +68,7 @@ class HttpAccessGuard:
         except ValueError:
             return False
 
-    async def __call__(self, scope, receive, send):  # noqa: ANN001
+    async def __call__(self, scope, receive, send):
         if scope["type"] != "http":  # lifespan and friends pass straight through
             await self.app(scope, receive, send)
             return
@@ -116,14 +116,14 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
                                 .group_by(Chapter.project_id)).all())
             return [{"id": p.id, "title": p.title, "genre": p.genre, "status": p.status,
                      "word_count": int(words.get(p.id, 0))}
-                    for p in s.exec(select(Project).order_by(Project.updated_at.desc())).all()]
+                    for p in s.exec(select(Project).order_by(col(Project.updated_at).desc())).all()]
 
     @mcp.tool()
     def get_book(project_id: str) -> dict[str, Any]:
         """Read a book's canon: project, story bible, chapter list (no text) and open plot threads."""
         with Session(engine()) as s:
             p = _project(s, project_id)
-            chapters = s.exec(select(Chapter).where(Chapter.project_id == p.id).order_by(Chapter.number)).all()
+            chapters = s.exec(select(Chapter).where(col(Chapter.project_id) == p.id).order_by(col(Chapter.number))).all()
             threads = s.exec(select(PlotThread).where(PlotThread.project_id == p.id,
                                                       PlotThread.status == "open")).all()
             return {
@@ -147,7 +147,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
                     "synopsis": c.synopsis, "beats": c.beats, "text": c.text, "word_count": c.word_count}
 
     @mcp.tool()
-    def write_chapter(project_id: str, number: int, text: str, title: Optional[str] = None,
+    def write_chapter(project_id: str, number: int, text: str, title: str | None = None,
                       note: str = "") -> dict[str, Any]:
         """Save a chapter's prose (Markdown). Creates the chapter if needed and keeps a draft version."""
         with Session(engine()) as s:
@@ -172,7 +172,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
             return {"ok": True, "number": c.number, "title": c.title, "word_count": c.word_count}
 
     @mcp.tool()
-    def search_codex(project_id: str, query: str = "", kind: Optional[str] = None) -> list[dict[str, Any]]:
+    def search_codex(project_id: str, query: str = "", kind: str | None = None) -> list[dict[str, Any]]:
         """Find Codex entries (characters, locations, items, lore...) by name, alias or summary."""
         with Session(engine()) as s:
             stmt = select(CodexEntry).where(CodexEntry.project_id == project_id)
@@ -187,8 +187,8 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
 
     @mcp.tool()
     def add_codex_entry(project_id: str, kind: str, name: str, summary: str = "",
-                        facts: Optional[dict] = None, aliases: Optional[list[str]] = None,
-                        first_chapter: Optional[int] = None) -> dict[str, Any]:
+                        facts: dict | None = None, aliases: list[str] | None = None,
+                        first_chapter: int | None = None) -> dict[str, Any]:
         """Add a new canon entry. kind: character | location | item | lore | faction | event | theme."""
         with Session(engine()) as s:
             _project(s, project_id)
@@ -205,7 +205,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
         with Session(engine()) as s:
             stmt = select(Memory).where(Memory.project_id == project_id)
             if terms:
-                stmt = stmt.where(or_(*[Memory.content.icontains(t) for t in terms]))
+                stmt = stmt.where(or_(*[col(Memory.content).icontains(t) for t in terms]))
             rows = s.exec(stmt).all()
             scored = sorted(rows, key=lambda m: (sum(m.content.lower().count(t) for t in terms)
                                                  + m.importance + (1 if m.pinned else 0)), reverse=True)
@@ -213,7 +213,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
                     for m in scored[:max(1, min(limit, 50))]]
 
     @mcp.tool()
-    def remember(project_id: str, content: str, kind: str = "fact", chapter: Optional[int] = None,
+    def remember(project_id: str, content: str, kind: str = "fact", chapter: int | None = None,
                  importance: float = 0.6) -> dict[str, Any]:
         """Record a new fact or decision in shared memory so every agent can recall it."""
         with Session(engine()) as s:
@@ -225,7 +225,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
             return {"ok": True, "id": m.id}
 
     @mcp.tool()
-    def run_continuity(project_id: str, chapter: Optional[int] = None) -> dict[str, Any]:
+    def run_continuity(project_id: str, chapter: int | None = None) -> dict[str, Any]:
         """Run the deterministic continuity checks and return findings (critical, warning, info)."""
         with Session(engine()) as s:
             _project(s, project_id)
@@ -235,7 +235,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
     return mcp
 
 
-def main(argv: Optional[list[str]] = None) -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Novel OS MCP server")
     ap.add_argument("--http", action="store_true", help="serve Streamable HTTP instead of stdio")
     ap.add_argument("--host", default="127.0.0.1")

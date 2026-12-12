@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 # Em dash and common lookalikes that models emit instead of commas/hyphens.
 _EM_DASH_RE = re.compile(r"[\u2014\u2015\u2E3A\u2E3B]")  # ― ⸺ ⸻
@@ -92,9 +92,9 @@ def repair_spaced_hyphen_corruption(text: str) -> str:
     return text
 
 
-def parse_chapter_header(comment_body: str) -> Dict[str, Any]:
+def parse_chapter_header(comment_body: str) -> dict[str, Any]:
     """Parse fields from inside an HTML chapter comment."""
-    meta: Dict[str, Any] = {}
+    meta: dict[str, Any] = {}
     m = _CHAPTER_LINE_RE.search(comment_body)
     if m:
         meta["number"] = int(m.group("num"))
@@ -117,9 +117,9 @@ def parse_chapter_header(comment_body: str) -> Dict[str, Any]:
     return meta
 
 
-def extract_html_comments(text: str) -> Tuple[str, list[Dict[str, Any]]]:
+def extract_html_comments(text: str) -> tuple[str, list[dict[str, Any]]]:
     """Remove HTML comments; return (body, list of parsed chapter metas)."""
-    metas: list[Dict[str, Any]] = []
+    metas: list[dict[str, Any]] = []
 
     def _repl(match: re.Match[str]) -> str:
         body = match.group(1)
@@ -136,7 +136,7 @@ def strip_state_blocks(text: str) -> str:
     return _STATE_BLOCK_RE.sub("", text or "")
 
 
-def sanitize_manuscript(text: str) -> Tuple[str, Dict[str, Any]]:
+def sanitize_manuscript(text: str) -> tuple[str, dict[str, Any]]:
     """Full pipeline for agent manuscript output → clean prose + header meta.
 
     Returns (clean_prose, merged_header_metadata).
@@ -149,13 +149,13 @@ def sanitize_manuscript(text: str) -> Tuple[str, Dict[str, Any]]:
     # Trim leading blank lines left by stripped header
     body = re.sub(r"^\s*\n", "", body)
     body = body.strip() + ("\n" if body.strip() else "")
-    merged: Dict[str, Any] = {}
+    merged: dict[str, Any] = {}
     for m in metas:
         merged.update(m)
     return body, merged
 
 
-def apply_header_to_chapter(chapter: Any, meta: Dict[str, Any]) -> None:
+def apply_header_to_chapter(chapter: Any, meta: dict[str, Any]) -> None:
     """Copy parsed header fields onto a ChapterState-like object."""
     if not meta or chapter is None:
         return

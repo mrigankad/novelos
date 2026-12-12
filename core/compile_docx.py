@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import zipfile
 from io import BytesIO
-from typing import List
 from xml.sax.saxutils import escape, quoteattr
 
 from compile_book import CompiledBook, inline_runs
@@ -53,16 +52,16 @@ _ALIGN = {"left": "left", "center": "center", "right": "right", "justify": "both
 
 
 def _half_points(pt: float) -> int:
-    return max(1, int(round(float(pt) * 2)))
+    return max(1, round(float(pt) * 2))
 
 
 def _twips_from_em(em: float, size_pt: float) -> int:
     """Ems are relative to the type size; a twip is a twentieth of a point."""
-    return int(round(float(em) * float(size_pt) * 20))
+    return round(float(em) * float(size_pt) * 20)
 
 
 def _paragraph_properties(style: Style) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if style.page_break_before:
         parts.append("<w:pageBreakBefore/>")
     parts.append(f'<w:jc w:val="{_ALIGN.get(style.align, "left")}"/>')
@@ -71,7 +70,7 @@ def _paragraph_properties(style: Style) -> str:
         f'w:before="{_twips_from_em(style.space_before_em, style.size_pt)}"',
         f'w:after="{_twips_from_em(style.space_after_em, style.size_pt)}"',
         # 240ths of a line: Word's "auto" line rule.
-        f'w:line="{int(round(float(style.line_height) * 240))}"',
+        f'w:line="{round(float(style.line_height) * 240)}"',
         'w:lineRule="auto"',
     ]
     parts.append(f"<w:spacing {' '.join(spacing)}/>")
@@ -113,7 +112,7 @@ def _paragraph(text: str, style: Style) -> str:
 
 
 def _document(book: CompiledBook, sheet: StyleSheet) -> str:
-    body: List[str] = [_paragraph(book.title, sheet.get("title"))]
+    body: list[str] = [_paragraph(book.title, sheet.get("title"))]
 
     byline = " · ".join(p for p in (book.author, book.genre) if p)
     if byline:

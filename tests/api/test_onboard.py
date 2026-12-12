@@ -129,7 +129,6 @@ def test_a_cancelled_import_is_not_stuck_importing(client, monkeypatch):
 def test_an_interrupted_import_is_recovered_out_of_importing(client, monkeypatch):
     from server import recovery
     from server.models import Run
-    from server.models.base import now
 
     with Session(engine()) as s:
         p = Project(title="Cut short", status="importing")

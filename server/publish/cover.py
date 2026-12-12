@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import io
 import math
+from contextlib import suppress
 from dataclasses import asdict, dataclass
-from typing import Optional
 
 BLEED = 0.125
 SAFE = 0.125  # KDP: keep live content 0.125 in inside the trim
@@ -35,8 +35,8 @@ CHARS_PER_SQ_IN = 55  # 11 pt serif, ~1.35 leading
 def parse_trim(trim: str) -> tuple[float, float]:
     try:
         w, h = (float(x) for x in (trim or "").lower().replace(" ", "").split("x"))
-    except ValueError:
-        raise ValueError(f"Trim must look like 5.5x8.5, got {trim!r}")
+    except ValueError as err:
+        raise ValueError(f"Trim must look like 5.5x8.5, got {trim!r}") from err
     if not (3 <= w <= 12 and 3 <= h <= 14):
         raise ValueError("Trim size is outside what printers accept.")
     return w, h
@@ -78,15 +78,15 @@ class CoverSpec:
     wrap_h_in: float
     safe_margin_in: float
     spine_text_allowed: bool
-    barcode_box: Optional[dict]
-    pixels: Optional[dict]  # for ebook / audiobook: target pixel size
+    barcode_box: dict | None
+    pixels: dict | None  # for ebook / audiobook: target pixel size
 
     def to_dict(self) -> dict:
         return asdict(self)
 
 
 def compute_spec(*, fmt: str = "paperback", trim: str = "5.5x8.5", paper: str = "cream",
-                 words: int = 0, pages: Optional[int] = None) -> CoverSpec:
+                 words: int = 0, pages: int | None = None) -> CoverSpec:
     if fmt not in FORMATS:
         raise ValueError(f"Format must be one of {', '.join(FORMATS)}")
     tw, th = parse_trim(trim)
@@ -134,7 +134,7 @@ def image_dpi(width_px: int, height_px: int, spec: CoverSpec) -> float:
 
 
 def preflight(spec: CoverSpec, *, title: str, back_copy: str, spine_text: str,
-              image: Optional[dict]) -> list[dict]:
+              image: dict | None) -> list[dict]:
     """[{key, label, status: pass|warn|fail, detail}]"""
     out: list[dict] = []
 
@@ -189,7 +189,7 @@ def _hex(color: str, default: str) -> str:
 
 
 def render_wrap_pdf(spec: CoverSpec, *, title: str, author: str, back_copy: str, spine_text: str,
-                    image_path: Optional[str], colors: dict) -> bytes:
+                    image_path: str | None, colors: dict) -> bytes:
     """Print-ready full wrap with reportlab. Raises ImportError if reportlab is missing."""
     from reportlab.lib.colors import HexColor, white
     from reportlab.lib.styles import ParagraphStyle
@@ -212,11 +212,9 @@ def render_wrap_pdf(spec: CoverSpec, *, title: str, author: str, back_copy: str,
     front_x = b + tw + sp
 
     if image_path:
-        try:
+        with suppress(Exception):  # a bad image leaves the cover plain rather than failing the export
             c.drawImage(image_path, front_x, 0, width=W - front_x, height=H,
                         preserveAspectRatio=False, mask="auto")
-        except Exception:  # noqa: BLE001 - unsupported image (e.g. SVG): leave the colour field
-            pass
     else:
         c.setFillColor(fg)
         c.setFont("Helvetica-Bold", 30)
@@ -256,7 +254,7 @@ def render_wrap_pdf(spec: CoverSpec, *, title: str, author: str, back_copy: str,
     return buf.getvalue()
 
 
-def render_ebook_jpeg(*, title: str, author: str, image_bytes: Optional[bytes], colors: dict,
+def render_ebook_jpeg(*, title: str, author: str, image_bytes: bytes | None, colors: dict,
                       size: tuple[int, int] = EBOOK_PX) -> bytes:
     """Front cover as a store-ready JPEG (cover-fit crop). Raises ImportError without Pillow."""
     from PIL import Image, ImageDraw, ImageFont
@@ -268,11 +266,11 @@ def render_ebook_jpeg(*, title: str, author: str, image_bytes: Optional[bytes], 
             src = Image.open(io.BytesIO(image_bytes)).convert("RGB")
             scale = max(W / src.width, H / src.height)
             resized = src.resize((math.ceil(src.width * scale), math.ceil(src.height * scale)),
-                                 Image.LANCZOS)
+                                 Image.Resampling.LANCZOS)
             left = (resized.width - W) // 2
             top = (resized.height - H) // 2
             canvas_img = resized.crop((left, top, left + W, top + H))
-        except Exception:  # noqa: BLE001
+        except Exception:
             image_bytes = None
     if not image_bytes:
         canvas_img = Image.new("RGB", (W, H), _hex(colors.get("background", ""), "#14131a"))

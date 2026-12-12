@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import re
 
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from ..models import Chapter, Project
 from . import ensure_core_path
@@ -23,7 +23,7 @@ CONTENT_TYPES = {
 def chapter_texts(session: Session, project_id: str) -> list[dict]:
     rows = session.exec(
         select(Chapter.number, Chapter.title, Chapter.text)
-        .where(Chapter.project_id == project_id).order_by(Chapter.number)
+        .where(Chapter.project_id == project_id).order_by(col(Chapter.number))
     ).all()
     return [{"number": n, "title": t, "text": x} for n, t, x in rows]
 
@@ -63,11 +63,10 @@ def render(session: Session, project: Project, fmt: str) -> bytes:
 
 def render_pdf(book, sheet, trim: tuple[float, float] = (5.5, 8.5)) -> bytes:
     """Simple print interior. Raises ImportError when reportlab is missing."""
+    from compile_book import inline_runs  # type: ignore[import-not-found]
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
-
-    from compile_book import inline_runs  # type: ignore[import-not-found]
 
     pt = 72
     buf = io.BytesIO()

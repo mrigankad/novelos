@@ -9,13 +9,13 @@ import re
 import time
 
 import pytest
+from plant import PLANTS, POSITIONS, build, detected, manuscript, oracle_claims
 from sqlmodel import Session, select
 
 from server import llm
 from server.db import engine
 from server.models import Run
 from server.services import guardian_evidence as ge
-from plant import PLANTS, POSITIONS, build, detected, manuscript, oracle_claims
 
 
 def _sentence_number(user: str, quote: str) -> int:
@@ -38,7 +38,7 @@ def make_stub(oracle: dict, conflict: bool = True, bad_evidence: bool = False):
         if "STAGE: adjudicate" in system:
             parts = re.split(r"(?m)^PAIR (\d+)$", user)[1:]
             verdicts = []
-            for num, body in zip(parts[::2], parts[1::2]):
+            for num, body in zip(parts[::2], parts[1::2], strict=True):
                 if not conflict:
                     verdicts.append({"pair": int(num), "conflict": False})
                     continue

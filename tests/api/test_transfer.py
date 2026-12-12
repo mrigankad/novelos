@@ -177,7 +177,7 @@ def test_backup_restore_round_trip(client, project, monkeypatch):
 
     ids = [client.post("/api/projects/restore", files={"file": ("b.novelos.zip", r.content)}).json()["id"]
            for _ in range(2)]
-    assert len(set(ids + [pid])) == 3
+    assert len({*ids, pid}) == 3
     with Session(engine()) as s:
         def snap(p):
             chs = [(c.number, c.title, c.text, c.doc) for c in

@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Optional
+from collections.abc import Callable
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from core.codex_extract import extract_proposals
 
@@ -51,7 +51,7 @@ def norm(name: str) -> str:
     return " ".join((name or "").lower().split())
 
 
-def architect(session: Session, project_id: str) -> Optional[Agent]:
+def architect(session: Session, project_id: str) -> Agent | None:
     try:
         from .runtime import ensure_cast
         ensure_cast(session, project_id)
@@ -59,7 +59,7 @@ def architect(session: Session, project_id: str) -> Optional[Agent]:
         pass
     for role in ("architect", "guardian"):
         a = session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == role)
-                         .order_by(Agent.created_at)).first()
+                         .order_by(col(Agent.created_at))).first()
         if a:
             return a
     return None
@@ -77,14 +77,14 @@ def known_names(session: Session, project_id: str) -> set[str]:
     return names
 
 
-def chapters_text(session: Session, project_id: str, chapter: Optional[int] = None) -> dict[int, str]:
+def chapters_text(session: Session, project_id: str, chapter: int | None = None) -> dict[int, str]:
     q = select(Chapter).where(Chapter.project_id == project_id)
     if chapter is not None:
         q = q.where(Chapter.number == chapter)
-    return {c.number: c.text for c in session.exec(q.order_by(Chapter.number)).all() if c.text.strip()}
+    return {c.number: c.text for c in session.exec(q.order_by(col(Chapter.number))).all() if c.text.strip()}
 
 
-def candidates(session: Session, project_id: str, chapter: Optional[int] = None) -> list[dict]:
+def candidates(session: Session, project_id: str, chapter: int | None = None) -> list[dict]:
     """Deterministic pass: recurring capitalised names not already known."""
     texts = chapters_text(session, project_id, chapter)
     known = known_names(session, project_id)
@@ -159,7 +159,8 @@ def validate(items: list[dict], cands: list[dict], texts: dict[int, str]) -> lis
             quote = cand["excerpt"][:MAX_EVIDENCE] if cand.get("excerpt") and cand["excerpt"][:MAX_EVIDENCE] in full \
                 else ""
         try:
-            first = int(d.get("first_chapter")) if d.get("first_chapter") is not None else cand["first_chapter"]
+            raw_first = d.get("first_chapter")
+            first = int(raw_first) if raw_first is not None else cand["first_chapter"]
         except (TypeError, ValueError):
             first = cand["first_chapter"]
         if first not in texts:
@@ -169,13 +170,15 @@ def validate(items: list[dict], cands: list[dict], texts: dict[int, str]) -> lis
     return out
 
 
-def _work(project_id: str, chapter: Optional[int], agent_id: str) -> Callable[[str], dict]:
+def _work(project_id: str, chapter: int | None, agent_id: str) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         with session_scope() as s:
             cands = candidates(s, project_id, chapter)
             if not cands:
                 return {"candidates": 0, "proposals": 0}
             agent = s.get(Agent, agent_id)
+            if agent is None:
+                raise ValueError("Agent not found")
             texts = chapters_text(s, project_id, chapter)
             pack = context.build(s, project_id, agent, "plan", chapter, instruction="Codex extraction",
                                  task_spec=TASK_SPEC)
@@ -202,7 +205,7 @@ def _work(project_id: str, chapter: Optional[int], agent_id: str) -> Callable[[s
     return fn
 
 
-def propose(project_id: str, chapter: Optional[int] = None) -> Run:
+def propose(project_id: str, chapter: int | None = None) -> Run:
     with Session(engine()) as s:
         agent = architect(s, project_id)
         if agent is None:
@@ -218,5 +221,5 @@ def propose(project_id: str, chapter: Optional[int] = None) -> Run:
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run

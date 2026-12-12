@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..agents import runtime
 from ..db import get_session
@@ -18,13 +16,13 @@ router = APIRouter(tags=["threads"])
 class ThreadIn(BaseModel):
     title: str = ""
     kind: str = "direct"
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
 
 class ThreadOut(BaseModel):
     id: str
     title: str
-    chapter: Optional[int]
+    chapter: int | None
     kind: str
     updated_at: str
 
@@ -41,7 +39,7 @@ class MessageOut(BaseModel):
     body: str
     intent: str
     actions: list
-    run_id: Optional[str]
+    run_id: str | None
     created_at: str
 
 
@@ -64,7 +62,7 @@ def _thread(s: Session, pid: str, tid: str) -> Thread:
 @router.get("/projects/{pid}/threads", response_model=list[ThreadOut])
 def list_threads(pid: str, s: Session = Depends(get_session)):
     return [t_out(t) for t in s.exec(select(Thread).where(Thread.project_id == pid)
-                                     .order_by(Thread.updated_at.desc())).all()]
+                                     .order_by(col(Thread.updated_at).desc())).all()]
 
 
 @router.post("/projects/{pid}/threads", response_model=ThreadOut, status_code=201)
@@ -90,7 +88,7 @@ def chapter_thread(pid: str, n: int, s: Session = Depends(get_session)):
 @router.get("/projects/{pid}/threads/{tid}/messages", response_model=list[MessageOut])
 def list_messages(pid: str, tid: str, limit: int = 200, s: Session = Depends(get_session)):
     _thread(s, pid, tid)
-    rows = s.exec(select(Message).where(Message.thread_id == tid).order_by(Message.created_at.desc())
+    rows = s.exec(select(Message).where(col(Message.thread_id) == tid).order_by(col(Message.created_at).desc())
                   .limit(min(limit, 500))).all()
     return [m_out(m) for m in reversed(rows)]
 

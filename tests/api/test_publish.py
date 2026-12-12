@@ -261,8 +261,8 @@ def test_cover_concepts_with_fake_llm(client, project, monkeypatch):
     from server import llm
 
     payload = ('Here: {"concepts": [' + ",".join(
-        '{"name": "C%d", "mood": "cold", "palette": ["#112233", "#ffffff", "bad"], '
-        '"composition": "orchard", "typography": "serif", "image_prompt": "frost orchard"}' % i
+        f'{{"name": "C{i}", "mood": "cold", "palette": ["#112233", "#ffffff", "bad"], '
+        '"composition": "orchard", "typography": "serif", "image_prompt": "frost orchard"}'
         for i in range(3)) + "]}")
     monkeypatch.setattr(llm, "complete", lambda *a, **k: (payload, None, "fake"))
     pid = project["id"]

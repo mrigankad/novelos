@@ -6,12 +6,12 @@ marketing assets) or *manual* (the author ticks it; stored in Release.checklist)
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from ..models import BookMetadata, Chapter, CoverDesign, Media, Release
 from ..models.base import now
@@ -43,7 +43,7 @@ class Item:
     key: str
     label: str
     required: bool
-    check: Optional[Callable[[Ctx], tuple[bool, str]]] = None  # None => manual
+    check: Callable[[Ctx], tuple[bool, str]] | None = None  # None => manual
     file: str = ""  # label shown in the Files column when satisfied
 
 
@@ -160,14 +160,14 @@ CHECKLISTS: dict[str, list[Item]] = {
 
 def _ctx(session: Session, project_id: str) -> Ctx:
     words, chapters, drafted = session.exec(
-        select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id),
-               func.coalesce(func.sum(case((Chapter.word_count > 0, 1), else_=0)), 0))
+        select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(col(Chapter.id)),
+               func.coalesce(func.sum(case((col(Chapter.word_count) > 0, 1), else_=0)), 0))
         .where(Chapter.project_id == project_id)
     ).one()
     meta = get_metadata(session, project_id)
     covers = {}
     for c in session.exec(select(CoverDesign).where(CoverDesign.project_id == project_id,
-                                                   CoverDesign.front_media_id.is_not(None))).all():
+                                                   col(CoverDesign.front_media_id).is_not(None))).all():
         if c.selected or c.format not in covers:
             covers[c.format] = c
     assets = set(session.exec(select(MarketingAsset.kind).where(MarketingAsset.project_id == project_id)).all())
@@ -235,7 +235,7 @@ def overview(session: Session, project_id: str) -> dict:
     ctx = _ctx(session, project_id)
     out = [evaluate(r, ctx) for r in rows]
     dirty = False
-    for r, o in zip(rows, out):  # persist the computed status so other screens can read it
+    for r, o in zip(rows, out, strict=True):  # persist the computed status so other screens can read it
         if r.status not in MANUAL_STATUSES and r.status != o["status"]:
             r.status = o["status"]
             r.updated_at = now()
@@ -254,5 +254,5 @@ def overview(session: Session, project_id: str) -> dict:
     return {"releases": out, "steps_done": sum(steps.values()), "steps_total": len(steps)}
 
 
-def media_for(session: Session, media_id: Optional[str]) -> Optional[Media]:
+def media_for(session: Session, media_id: str | None) -> Media | None:
     return session.get(Media, media_id) if media_id else None

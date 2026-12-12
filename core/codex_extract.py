@@ -22,12 +22,12 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional, Sequence, Set
 
 # Words that begin sentences constantly and would otherwise look like names.
 # Kept deliberately broad: a missed character is a click away, a false one is not.
-_STOPWORDS: Set[str] = {
+_STOPWORDS: set[str] = {
     "a", "about", "after", "again", "against", "all", "almost", "already", "although",
     "always", "am", "an", "and", "another", "any", "anyone", "anything", "are", "as",
     "at", "back", "because", "before", "behind", "being", "below", "beneath",
@@ -110,11 +110,11 @@ class Proposal:
     mentions: int
     # Why this was proposed, in words a writer can judge: "12 mentions, speaks".
     evidence: str
-    chapters: List[int] = field(default_factory=list)
+    chapters: list[int] = field(default_factory=list)
     # A sentence from the manuscript, so the writer can recognise it instantly.
     excerpt: str = ""
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "name": self.name,
             "entry_type": self.entry_type,
@@ -160,12 +160,12 @@ def _sentence_start_ratio(text: str, name: str) -> float:
 
 
 def extract_proposals(
-    chapters: Dict[int, str],
+    chapters: dict[int, str],
     *,
     known_names: Iterable[str] = (),
     min_mentions: int = 3,
     limit: int = 60,
-) -> List[Proposal]:
+) -> list[Proposal]:
     """Propose Codex entries from a manuscript.
 
     `chapters` maps chapter number to its prose. `known_names` are already in the
@@ -180,11 +180,11 @@ def extract_proposals(
     full_text = "\n\n".join(chapters[n] for n in sorted(chapters))
 
     counts: Counter = Counter()
-    chapter_hits: Dict[str, Set[int]] = {}
-    speakers: Set[str] = set()
-    titled: Set[str] = set()
-    possessive: Set[str] = set()
-    places: Set[str] = set()
+    chapter_hits: dict[str, set[int]] = {}
+    speakers: set[str] = set()
+    titled: set[str] = set()
+    possessive: set[str] = set()
+    places: set[str] = set()
     full_names: Counter = Counter()
 
     for number in sorted(chapters):
@@ -216,7 +216,7 @@ def extract_proposals(
     compounds |= {n for n, c in full_names.items() if c >= min_mentions and n not in places}
     compound_parts = {w for p in compounds for w in p.split()}
 
-    proposals: List[Proposal] = []
+    proposals: list[Proposal] = []
     for name, count in counts.most_common():
         if name.lower() in known or count < min_mentions:
             continue
@@ -233,7 +233,7 @@ def extract_proposals(
         if not corroborated and count >= 3 and _sentence_start_ratio(full_text, name) > 0.9:
             continue
 
-        reasons: List[str] = [f"{count} mentions"]
+        reasons: list[str] = [f"{count} mentions"]
         if name in speakers:
             entry_type = "character"
             reasons.append("speaks")
@@ -288,9 +288,9 @@ def extract_proposals(
     return proposals[:limit]
 
 
-def known_names_from_state(state) -> List[str]:
+def known_names_from_state(state) -> list[str]:
     """Every name the project already knows, for filtering proposals."""
-    names: List[str] = []
+    names: list[str] = []
     for char in getattr(state, "characters", {}).values():
         full = getattr(char, "full_name", "") or ""
         if full:

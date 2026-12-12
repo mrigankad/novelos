@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..db import get_session
@@ -37,10 +35,10 @@ class MediaOut(BaseModel):
 
 
 class MediaPatch(BaseModel):
-    caption: Optional[str] = None
-    tags: Optional[list[str]] = None
-    kind: Optional[str] = None
-    filename: Optional[str] = None
+    caption: str | None = None
+    tags: list[str] | None = None
+    kind: str | None = None
+    filename: str | None = None
 
 
 class ImportIn(BaseModel):
@@ -88,13 +86,13 @@ def import_media(project_id: str, body: ImportIn, session: Session = Depends(get
 
 
 @router.get("/projects/{project_id}/media", response_model=list[MediaOut])
-def list_media(project_id: str, kind: Optional[str] = None, tag: Optional[str] = None,
+def list_media(project_id: str, kind: str | None = None, tag: str | None = None,
                session: Session = Depends(get_session)):
     get_project(session, project_id)
     q = select(Media).where(Media.project_id == project_id)
     if kind:
         q = q.where(Media.kind == kind)
-    rows = session.exec(q.order_by(Media.created_at.desc())).all()
+    rows = session.exec(q.order_by(col(Media.created_at).desc())).all()
     if tag:
         t = tag.lower()
         rows = [m for m in rows if t in (str(x).lower() for x in m.tags)]

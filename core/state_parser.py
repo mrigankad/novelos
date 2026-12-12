@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from state_manager import StoryState
@@ -43,7 +43,7 @@ _KNOWN_TAGS = {
 }
 
 
-def extract_block(text: str, tag: str) -> Optional[str]:
+def extract_block(text: str, tag: str) -> str | None:
     """Return the inner text of [TAG]...[/TAG], or [TAG]... up to next known tag."""
     open_pat = re.compile(rf"\[{re.escape(tag)}\]", re.IGNORECASE)
     close_pat = re.compile(rf"\[/{re.escape(tag)}\]", re.IGNORECASE)
@@ -70,13 +70,13 @@ _FIELD_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_ ]*?)\s*:\s*(.*)$")
 _BULLET_RE = re.compile(r"^\s*[-*•]\s+(.+)$")
 
 
-def parse_fields(block: str) -> Dict[str, Any]:
+def parse_fields(block: str) -> dict[str, Any]:
     """Parse a block of 'Field: value' / 'Field:\\n  - item' lines into a dict.
 
     Field keys are normalized to lower_snake_case.
     Values are str, or List[str] for bulleted/multi-line fields.
     """
-    out: Dict[str, Any] = {}
+    out: dict[str, Any] = {}
     lines = block.splitlines()
     i = 0
     while i < len(lines):
@@ -91,7 +91,7 @@ def parse_fields(block: str) -> Dict[str, Any]:
         rest = m.group(2).strip()
 
         # Collect any following indented bullets as a list
-        bullets: List[str] = []
+        bullets: list[str] = []
         while i < len(lines):
             peek = lines[i]
             bm = _BULLET_RE.match(peek)
@@ -106,7 +106,7 @@ def parse_fields(block: str) -> Dict[str, Any]:
 
         if bullets:
             # If 'rest' was empty, bullets ARE the value; otherwise prepend rest.
-            out[key] = bullets if not rest else [rest] + bullets
+            out[key] = bullets if not rest else [rest, *bullets]
         elif rest.startswith("[") and rest.endswith("]"):
             inner = rest[1:-1].strip()
             if not inner or inner.lower() in ("list", "count", "none"):
@@ -124,13 +124,13 @@ def _normalize_key(raw: str) -> str:
 
 # ---------------------------------------------------------------- per-agent
 
-def parse_scribe(text: str) -> Dict[str, Any]:
+def parse_scribe(text: str) -> dict[str, Any]:
     block = extract_block(text, "SCRIBE_STATE_UPDATE")
     return parse_fields(block) if block else {}
 
 
-def parse_editor(text: str) -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
+def parse_editor(text: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for tag in ("EDITOR_ANALYSIS", "EDITOR_STATE_UPDATE"):
         block = extract_block(text, tag)
         if block:
@@ -138,8 +138,8 @@ def parse_editor(text: str) -> Dict[str, Any]:
     return out
 
 
-def parse_continuity(text: str) -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
+def parse_continuity(text: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for tag in ("CONTINUITY_REPORT", "CONTINUITY_STATE_UPDATE"):
         block = extract_block(text, tag)
         if block:
@@ -147,8 +147,8 @@ def parse_continuity(text: str) -> Dict[str, Any]:
     return out
 
 
-def parse_style(text: str) -> Dict[str, Any]:
-    out: Dict[str, Any] = {}
+def parse_style(text: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for tag in ("STYLE_ANALYSIS", "STYLE_STATE_UPDATE"):
         block = extract_block(text, tag)
         if block:
@@ -158,7 +158,7 @@ def parse_style(text: str) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- applier
 
-def _resolve_character_id(state: "StoryState", name: str) -> Optional[str]:
+def _resolve_character_id(state: StoryState, name: str) -> str | None:
     """Match a free-text character reference to an existing character id."""
     name = name.strip().strip(".,;:")
     if not name:
@@ -177,7 +177,7 @@ def _resolve_character_id(state: "StoryState", name: str) -> Optional[str]:
     return None
 
 
-def _split_pair(item: str, sep_chars: str = ":-—") -> Tuple[str, str]:
+def _split_pair(item: str, sep_chars: str = ":-—") -> tuple[str, str]:
     for sep in sep_chars:
         if sep in item:
             left, _, right = item.partition(sep)
@@ -187,7 +187,7 @@ def _split_pair(item: str, sep_chars: str = ":-—") -> Tuple[str, str]:
 
 _PLACEHOLDER = {"none", "n/a", "0", "[none]", "[n/a]", "[]", "(none)", "-"}
 
-def _as_list(value: Any) -> List[str]:
+def _as_list(value: Any) -> list[str]:
     if value is None:
         return []
     if isinstance(value, list):
@@ -199,17 +199,17 @@ def _as_list(value: Any) -> List[str]:
 
 
 def apply_to_state(
-    state: "StoryState",
+    state: StoryState,
     chapter_number: int,
-    parsed: Dict[str, Any],
+    parsed: dict[str, Any],
     source: str,
-) -> List[str]:
+) -> list[str]:
     """Mutate StoryState from a parsed agent block. Returns a change log."""
-    log: List[str] = []
+    log: list[str] = []
     chapter = state.get_chapter(chapter_number) or state.create_chapter(chapter_number)
 
     # ----- characters present -> chapter cast + bump last_appearance_chapter
-    present_names: List[str] = []
+    present_names: list[str] = []
     for raw in _as_list(parsed.get("characters_present")):
         cid = _resolve_character_id(state, raw)
         if cid:
@@ -300,11 +300,11 @@ _DISPATCH = {
 
 
 def ingest_agent_output(
-    state: "StoryState",
+    state: StoryState,
     chapter_number: int,
     agent_name: str,
     agent_output: str,
-) -> List[str]:
+) -> list[str]:
     """One-call entry point. Parses + applies + returns change log (may be empty)."""
     parser = _DISPATCH.get(agent_name)
     if not parser:

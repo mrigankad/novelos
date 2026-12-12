@@ -9,17 +9,20 @@ _CORE = Path(__file__).resolve().parents[1] / "core"
 if str(_CORE) not in sys.path:
     sys.path.insert(0, str(_CORE))
 
+from context_pack import build_context_pack  # noqa: E402
 from continuity_engine import (  # noqa: E402
+    check_contradictory_relationships,
+    check_dead_bonded_co_presence,
     check_hostile_pairs_co_present,
     check_relationship_integrity,
     check_relationship_since_anachronism,
-    check_contradictory_relationships,
-    check_dead_bonded_co_presence,
     run_all,
 )
-from context_pack import build_context_pack  # noqa: E402
 from state_manager import (  # noqa: E402
-    Character, ChapterState, RelationshipEdge, StoryState,
+    ChapterState,
+    Character,
+    RelationshipEdge,
+    StoryState,
 )
 
 
