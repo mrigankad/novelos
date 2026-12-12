@@ -23,7 +23,7 @@ export function AudioStudio({ projectId }: { projectId: string }) {
   return (
     <Page>
       <PageHeader
-        eyebrow="Ship"
+        eyebrow="Publish"
         title="Audiobook"
         description="Cast voices, teach them your names, and render each chapter to MP3."
         actions={anyTrack ? (

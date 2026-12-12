@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Command } from "cmdk";
-import { BookOpen, FileText, Plus, Users } from "lucide-react";
+import { BookOpen, FileText, Plus, Replace, Users } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { projectsApi, qk } from "@/lib/api";
@@ -68,6 +68,13 @@ export default function CommandPalette() {
                 {e.name}
               </Row>
             ))}
+          </Group>
+        )}
+        {projectId && (
+          <Group heading="Manuscript">
+            <Row value="find and replace search rename" onSelect={() => go(`/p/${projectId}/find`)} icon={<Replace className="h-4 w-4" strokeWidth={1.75} />}>
+              Find and replace
+            </Row>
           </Group>
         )}
         <Group heading="Books">

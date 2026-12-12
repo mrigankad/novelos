@@ -6,6 +6,21 @@ versions carry features and may change interfaces.
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Find and replace.** Search every chapter, see each change in its sentence, and replace only the
+  matches you keep ticked. The earlier text of each chapter is kept as a version, the whole replace
+  can be undone, and nothing is written if a chapter changed after the preview. Renaming a Codex
+  entry offers to replace the old name in the manuscript.
+
+### Changed
+- **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
+  app settings and theme at the bottom while the book's pages scroll between them.
+- **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.
+
+---
+
 ## [2.1.0], 2026-12-11 (unreleased)
 
 Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or published yet.

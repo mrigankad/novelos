@@ -40,7 +40,7 @@ Beta readers open a private link on a phone and page through the chapters.
 
 ## What it does
 
-- **Manuscript.** Chapters grouped by act, a book-typeset editor with autosave, snapshots and version diffs, and a Codex of characters, places, items and lore.
+- **Manuscript.** Chapters grouped by act, a book-typeset editor with autosave, snapshots and version diffs, find and replace across the book with a preview and undo, and a Codex of characters, places, items and lore.
 - **Agent room.** Architect (plans), Scribe (drafts), Editor (line and structural edits), Guardian (continuity), Curator (voice) and Researcher (facts with citations). Add your own agents. Each agent can use its own model.
 - **Memory.** Facts from every chapter, your rulings ("this is intentional"), your preferences and research notes. Recall is ranked by relevance, importance and recency. You can pin, edit or delete any memory.
 - **Continuity.** Deterministic checks (dormant plot threads, absent characters, dead characters acting, lost objects reappearing) with quoted evidence, plus a model pass by the Guardian.

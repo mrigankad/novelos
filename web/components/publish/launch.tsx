@@ -29,7 +29,7 @@ export function Launch({ projectId }: { projectId: string }) {
   return (
     <Page wide>
       <header>
-        <p className="eyebrow mb-2">Ship</p>
+        <p className="eyebrow mb-2">Publish</p>
         <h1 className="font-display text-[40px] font-bold leading-[1.05] tracking-[-0.03em] text-ink">
           Launch {project.data?.title ? <span className="font-prose italic font-normal">{project.data.title}</span> : "your book"}
         </h1>

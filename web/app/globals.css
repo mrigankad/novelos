@@ -121,10 +121,20 @@
     outline-offset: 2px;
     border-radius: 6px;
   }
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  /* A slim rounded thumb floating in a clear 10px track; the transparent border is the gap. */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; }
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
-    border-radius: 999px; border: 2px solid transparent; background-clip: content-box;
+    border: 3px solid transparent; border-radius: 999px;
+    background: var(--scroll-thumb, var(--color-rule-strong)) content-box; min-height: 40px;
+  }
+  ::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--color-muted); }
+  /* Navigation: the thumb shows only while the pointer or keyboard is in the list. */
+  .scroll-quiet { --scroll-thumb: transparent; }
+  .scroll-quiet:hover, .scroll-quiet:focus-within { --scroll-thumb: var(--color-rule-strong); }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: var(--color-rule-strong) transparent; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

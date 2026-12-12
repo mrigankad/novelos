@@ -60,7 +60,7 @@ export function MediaLibrary({ projectId }: { projectId: string }) {
   return (
     <Page wide>
       <PageHeader
-        eyebrow="Ship"
+        eyebrow="Publish"
         title="Media"
         description="Portraits, maps, mood boards and cover art. Everything here can go on the cover or into the Codex."
         actions={<>
