@@ -23,6 +23,7 @@ Categories of checks:
 from __future__ import annotations
 
 import inspect
+import re
 from dataclasses import dataclass, field, asdict
 from functools import lru_cache
 from pathlib import Path
@@ -36,6 +37,12 @@ if TYPE_CHECKING:
 DORMANT_THREAD_GAP_CHAPTERS = 3
 ABSENT_CHARACTER_GAP_CHAPTERS = 5
 DEAD_KEYWORDS = ("dead", "killed", "deceased", "died")
+_DEAD_RE = re.compile(r"\b(?:" + "|".join(DEAD_KEYWORDS) + r")\b", re.IGNORECASE)
+
+
+def _has_dead_keyword(text: Optional[str]) -> bool:
+    """Whole words only: "embodied" contains "died" and "skilled" contains "killed"."""
+    return bool(_DEAD_RE.search(text or ""))
 
 
 # --------------------------------------------------------------------- Finding
@@ -196,10 +203,7 @@ def check_absent_characters(state: "StoryState", as_of_chapter: Optional[int] = 
 def check_dead_characters_reappearing(state: "StoryState") -> List[Finding]:
     out: List[Finding] = []
     for char in state.characters.values():
-        es = (char.emotional_state or "").lower()
-        notes = (char.notes or "").lower()
-        died_marker = any(k in es or k in notes for k in DEAD_KEYWORDS)
-        if not died_marker:
+        if not (_has_dead_keyword(char.emotional_state) or _has_dead_keyword(char.notes)):
             continue
         # If they have any later location update or "appears", flag.
         # We can't know the death chapter precisely; conservative: warn if last_appearance > 0.
@@ -283,10 +287,7 @@ def _present_ids_for_chapter(state: "StoryState", cur: int) -> Set[str]:
 
 
 def _is_dead_character(char) -> bool:
-    es = (char.emotional_state or "").lower()
-    notes = (char.notes or "").lower()
-    role = (char.role or "").lower()
-    return any(k in es or k in notes or k in role for k in DEAD_KEYWORDS)
+    return any(_has_dead_keyword(t) for t in (char.emotional_state, char.notes, char.role))
 
 
 def check_relationship_integrity(state: "StoryState") -> List[Finding]:

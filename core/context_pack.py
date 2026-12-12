@@ -6,6 +6,7 @@ See docs/superpowers/specs/2026-08-04-context-pack-hosted-db-design.md
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Literal, Optional, Set
 
@@ -176,8 +177,7 @@ def build_context_pack(
         related = set(t.related_characters or [])
         if related & cast_ids:
             rank += 15
-        desc = (t.description or "").lower()
-        if any(n in desc or n in (t.name or "").lower() for n in cast_names if len(n) >= 3):
+        if any(_name_in_text(n, t.description) or _name_in_text(n, t.name) for n in cast_names):
             rank += 10
         if t.priority >= 3:
             rank += 5
@@ -398,8 +398,9 @@ def _find_character_by_name(state: Any, name: str) -> Any:
     return None
 
 
-def _name_in_text(name: str, text: str) -> bool:
+def _name_in_text(name: str, text: Optional[str]) -> bool:
+    """The full name as whole words, so "Max" is not found in "maximum"."""
     n = (name or "").strip()
     if len(n) < 3:
         return False
-    return n.lower() in (text or "").lower()
+    return bool(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text or "", re.IGNORECASE))

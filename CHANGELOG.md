@@ -73,6 +73,9 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 - Compact list rows (40 px single line, 32 px compact) and a quieter visual pass across the studio.
 
 ### Fixed
+- Words that merely contain a death word ("embodied", "skilled", "deadline") no longer mark a living
+  character as dead in the core continuity checks, and names match whole words in context packs.
+  Thanks to @galadREAL ([#3](https://github.com/mrigankad/novelos/issues/3)).
 - First-run import no longer sticks in "importing"; the failed state offers Retry and Delete.
 - Scene breaks survive a reload.
 - Write screen retries failed saves and flushes on hide and unload.
