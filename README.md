@@ -58,7 +58,7 @@ The desktop app is a Tauri 2 shell around the same engine and studio. It starts 
 
 ### Web (Python and Node)
 
-Requires Python 3.10 or newer and Node 20 or newer.
+Requires Python 3.10 or newer and Node 20.9 or newer.
 
 ```bash
 pip install -r requirements.txt
