@@ -1,8 +1,9 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, ChevronDown, Plus, X } from "lucide-react";
+import { Ban, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { Chevron } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
@@ -60,7 +61,7 @@ export function VoiceRules({ projectId, never, styleGuide }: { projectId: string
       <div>
         <button type="button" onClick={() => { setGuide(styleGuide); setGuideOpen((o) => !o); }} aria-expanded={guideOpen}
           className="flex items-center gap-1.5 text-[13px] font-semibold text-ink hover:text-gall">
-          <ChevronDown size={15} strokeWidth={1.75} className={guideOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+          <Chevron to={guideOpen ? "up" : "down"} />
           Style guide the agents read
         </button>
         {guideOpen && (

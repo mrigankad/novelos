@@ -3,11 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { JSONContent } from "@tiptap/react";
 import { clsx } from "clsx";
-import { Bot, Check, ChevronRight, ListTree, Loader2, Plus, Sparkles, X } from "lucide-react";
+import { Bot, Check, ListTree, Loader2, Plus, Sparkles, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Chevron } from "@/components/ui/arrows";
 import ChapterAgentPanel from "@/components/agents/chapter-panel";
 import { fmt, StatusDot } from "@/components/manuscript/bits";
 import { Binder } from "@/components/manuscript/binder";
@@ -215,7 +216,7 @@ function WriteScreen({ id, n }: { id: string; n: number }) {
             <ListTree className="h-4 w-4" strokeWidth={1.75} />
           </button>
           <Link href={`/p/${id}`} className="hover:text-ink">{c ? actLabel(c.act) : "…"}</Link>
-          <ChevronRight className="h-3.5 w-3.5 text-muted" strokeWidth={1.75} />
+          <Chevron className="h-3.5 w-3.5 text-muted" />
           <span className="truncate font-semibold text-ink">Chapter {n}</span>
         </nav>
         <Tabs base="chapter-mode" label="Mode" items={MODES} value={mode} onChange={setMode}

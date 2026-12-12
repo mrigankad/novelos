@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Undo2 } from "lucide-react";
+import { ArrowBack } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { bk, bookApi, type Exemption } from "@/lib/api/book";
@@ -50,7 +50,7 @@ export function RulingsList({ projectId }: { projectId: string }) {
             </div>
             <Button variant="ghost" size="sm" disabled={undo.isPending} onClick={() => undo.mutate(r.finding_key)}
               aria-label={`Undo ruling: ${kindLabel(r.finding_key)}`}>
-              <Undo2 className="h-3.5 w-3.5" strokeWidth={1.75} /> Undo
+              <ArrowBack className="h-3.5 w-3.5" /> Undo
             </Button>
           </li>
         ))}

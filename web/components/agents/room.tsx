@@ -2,9 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight, Globe, Pencil, Play, Plus, Square, Users } from "lucide-react";
+import { Globe, Pencil, Play, Plus, Square, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Chevron } from "@/components/ui/arrows";
 import { useRouteParams } from "@/lib/route-params";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -242,7 +243,7 @@ export default function Room() {
           </div>
           {view === "room" && <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" aria-label="Previous chapter" disabled={idx <= 0}
-              onClick={() => go(list[idx - 1].number)}><ChevronLeft className="h-4 w-4" strokeWidth={1.75} /></Button>
+              onClick={() => go(list[idx - 1].number)}><Chevron to="left" className="h-4 w-4" /></Button>
             <Select<number>
               aria-label="Chapter"
               size="sm"
@@ -252,7 +253,7 @@ export default function Room() {
               options={list.map((c) => ({ value: c.number, label: `Chapter ${c.number}${c.title ? ` · ${c.title}` : ""}` }))}
             />
             <Button size="sm" variant="ghost" aria-label="Next chapter" disabled={idx < 0 || idx >= list.length - 1}
-              onClick={() => go(list[idx + 1].number)}><ChevronRight className="h-4 w-4" strokeWidth={1.75} /></Button>
+              onClick={() => go(list[idx + 1].number)}><Chevron className="h-4 w-4" /></Button>
           </div>}
           <div className="flex items-center gap-2">
             <Segmented value={autonomy} onChange={(v) => setAutonomy.mutate(v)} />

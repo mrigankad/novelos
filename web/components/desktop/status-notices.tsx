@@ -2,7 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { AlertTriangle, RotateCw, X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+import { ArrowAgain } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { settingsApi, type Reachability } from "@/lib/api/settings";
 import { openLogsFolder } from "@/lib/desktop";
@@ -48,7 +49,7 @@ export function OfflineBanner() {
   if (data?.state !== "unreachable") return null;
   return (
     <div role="status" className={BAR}>
-      <RotateCw className="h-4 w-4 shrink-0 text-body" strokeWidth={1.75} aria-hidden />
+      <ArrowAgain className="h-4 w-4 shrink-0 text-body" />
       <p className="min-w-0 flex-1">
         No model provider answered at its last test. Check your network, or that your local model server is running.
       </p>

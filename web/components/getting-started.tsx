@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { Arrow } from "@/components/ui/arrows";
 import { BrandIcon } from "@/components/brand-icon";
 import type { Project } from "@/lib/api";
 import { settingsApi, settingsKeys } from "@/lib/api/settings";
@@ -114,7 +115,9 @@ export function GettingStarted({ projects }: { projects: Project[] }) {
             <p className={clsx("text-[14px] font-semibold", s.done ? "text-muted line-through decoration-rule-strong" : "text-ink")}>{s.title}</p>
             <p className="text-[12px] leading-relaxed text-body">{s.body}</p>
             {!s.done && s.href && (
-              <Link href={s.href} className="mt-auto pt-1 text-[13px] font-semibold text-gall hover:underline">{s.cta} →</Link>
+              <Link href={s.href} className="group mt-auto flex items-center gap-1 pt-1 text-[13px] font-semibold text-gall hover:underline">
+                {s.cta} <Arrow size={14} className="transition-transform group-hover:translate-x-0.5" />
+              </Link>
             )}
           </li>
         ))}

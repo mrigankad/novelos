@@ -1,8 +1,9 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Chevron } from "@/components/ui/arrows";
 
 export interface SelectOption<V extends string | number = string> {
   value: V;
@@ -138,8 +139,7 @@ export function Select<V extends string | number = string>({
       >
         {selected?.icon && <span className="flex shrink-0 items-center">{selected.icon}</span>}
         <span className={clsx("min-w-0 flex-1 truncate", !selected && "text-muted")}>{selected?.label ?? placeholder}</span>
-        <ChevronDown size={16} strokeWidth={1.75} aria-hidden
-          className={clsx("shrink-0 text-muted transition-transform", open && "rotate-180")} />
+        <Chevron to={open ? "up" : "down"} className="text-muted" />
       </button>
 
       {open && (

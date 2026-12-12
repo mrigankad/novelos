@@ -1,9 +1,10 @@
 "use client";
 
 import { clsx } from "clsx";
-import { ArrowLeft, ArrowRight, BookOpenCheck, List, MessageSquare, X } from "lucide-react";
+import { BookOpenCheck, List, MessageSquare, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Arrow } from "@/components/ui/arrows";
 import { BrandMark } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -249,12 +250,12 @@ function Book({ token, view }: { token: string; view: ReaderView }) {
         <nav className="mt-16 flex max-w-[66ch] items-center justify-between gap-3 border-t border-rule pt-6">
           {idx > 0 ? (
             <Button variant="ghost" onClick={() => go(idx - 1)}>
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.75} /> Previous
+              <Arrow to="left" className="h-4 w-4" /> Previous
             </Button>
           ) : <span />}
           {!isLast && (
             <Button onClick={() => { seen.current = 100; flush(true); go(idx + 1); }}>
-              Next chapter <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+              Next chapter <Arrow className="h-4 w-4" />
             </Button>
           )}
         </nav>

@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight, ImagePlus, Link2, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ImagePlus, Link2, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Chevron } from "@/components/ui/arrows";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -188,8 +189,8 @@ function Lightbox({ media, onClose, onPrev, onNext, onChanged }: {
     <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-[rgba(20,19,26,0.88)] outline-none md:flex-row md:overflow-hidden" role="dialog" aria-modal="true" aria-label={media.filename}>
       <div className="relative flex min-h-[50vh] flex-1 items-center justify-center p-4 md:p-10" onClick={onClose}>
         <img src={media.url} alt={media.caption || media.filename} className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
-        {onPrev && <NavBtn side="left" onClick={onPrev}><ChevronLeft size={20} strokeWidth={S} /></NavBtn>}
-        {onNext && <NavBtn side="right" onClick={onNext}><ChevronRight size={20} strokeWidth={S} /></NavBtn>}
+        {onPrev && <NavBtn side="left" onClick={onPrev}><Chevron to="left" size={20} /></NavBtn>}
+        {onNext && <NavBtn side="right" onClick={onNext}><Chevron size={20} /></NavBtn>}
       </div>
       <aside className="flex w-full shrink-0 flex-col gap-5 bg-paper p-6 md:w-[340px]">
         <div className="flex items-start justify-between gap-2">

@@ -3,19 +3,19 @@
 import { clsx } from "clsx";
 import {
   Bot, BookOpen, Brain, Download, Fingerprint, GitBranch, Globe, Headphones, Image as ImageIcon,
-  Library, LibraryBig, type LucideIcon, PanelLeftClose, PanelLeftOpen, Plug, Replace, Search, Shield,
-  SlidersHorizontal, Users, Users2,
+  Library, LibraryBig, Plug, Search, Shield, SlidersHorizontal, Users, Users2,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { type ComponentType, type SVGProps, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowSwap, PanelToggle } from "@/components/ui/arrows";
 import { projectsApi, qk } from "@/lib/api";
 import { BrandLogo, BrandMark } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
 
 /** `also` marks a second path the item stays active on. */
-type Item = { href: string; label: string; icon: LucideIcon; exact?: boolean; also?: string };
+type Item = { href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; exact?: boolean; also?: string };
 type NavGroup = { title: string; items: Item[] };
 
 /** Grouped by what the writer is doing, in the order a book gets made. */
@@ -26,7 +26,7 @@ function projectNav(id: string): NavGroup[] {
       title: "Write",
       items: [
         { href: p, label: "Manuscript", icon: BookOpen, exact: true, also: `${p}/write` },
-        { href: `${p}/find`, label: "Find and replace", icon: Replace },
+        { href: `${p}/find`, label: "Find and replace", icon: ArrowSwap },
         { href: `${p}/versions`, label: "Drafts and versions", icon: GitBranch },
       ],
     },
@@ -153,7 +153,7 @@ export default function Sidebar() {
               <Link href="/"><BrandLogo /></Link>
               <button type="button" onClick={() => setRail(true)} aria-label="Collapse sidebar" title="Collapse sidebar"
                 className="rounded-[8px] p-1.5 text-muted hover:bg-paper hover:text-ink">
-                <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+                <PanelToggle open className="h-4 w-4" />
               </button>
             </div>
             <button type="button" onClick={openCommandPalette}
@@ -191,7 +191,7 @@ function Rail({ className, canExpand }: { className: string; canExpand: boolean 
           {canExpand && (
             <button type="button" onClick={() => setRail(false)} aria-label="Expand sidebar" title="Expand sidebar"
               className="hidden h-9 w-9 items-center justify-center rounded-[8px] text-body hover:bg-paper hover:text-ink lg:flex">
-              <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              <PanelToggle open={false} className="h-[18px] w-[18px]" />
             </button>
           )}
         </div>

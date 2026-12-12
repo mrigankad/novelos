@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Check, ChevronDown, ChevronRight, Copy, Download, Sparkles, Trash2 } from "lucide-react";
+import { Check, Copy, Download, Sparkles, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Chevron } from "@/components/ui/arrows";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { QueryState } from "@/components/ui/query-state";
@@ -70,7 +71,7 @@ function StoreTable({ projectId, releases }: { projectId: string; releases: Rele
           <button type="button" onClick={() => setOpen(open === r.store ? null : r.store)} aria-expanded={open === r.store}
             className="grid w-full grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px] items-center h-10 text-left hover:bg-sheet/60">
             <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-              {open === r.store ? <ChevronDown size={16} strokeWidth={S} /> : <ChevronRight size={16} strokeWidth={S} />}
+              <Chevron to={open === r.store ? "down" : "right"} />
               {r.label}
               <span className="text-[12px] font-normal text-muted">{r.done}/{r.total}</span>
             </span>

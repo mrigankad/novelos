@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, ChevronDown, ChevronUp, GripVertical, Plus } from "lucide-react";
+import { Bot, GripVertical, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Chevron } from "@/components/ui/arrows";
 import { fmt, ProgressBar, StatusDot } from "@/components/manuscript/bits";
 import { PlotThreads } from "@/components/manuscript/plot-threads";
 import { Button } from "@/components/ui/button";
@@ -148,9 +149,9 @@ function ChapterLine({ id, c, dragging, onDragStart, onDragEnd, onDropOn, onMove
         <GripVertical className="h-4 w-4 cursor-grab text-muted" strokeWidth={1.75} aria-hidden />
         <span className="flex flex-col">
           <button type="button" aria-label={`Move chapter ${c.number} up`} disabled={isFirst} onClick={() => onMove(-1)}
-            className="rounded p-0.5 text-muted hover:text-ink disabled:opacity-30"><ChevronUp className="h-3.5 w-3.5" /></button>
+            className="rounded p-0.5 text-muted hover:text-ink disabled:opacity-30"><Chevron to="up" className="h-3.5 w-3.5" /></button>
           <button type="button" aria-label={`Move chapter ${c.number} down`} disabled={isLast} onClick={() => onMove(1)}
-            className="rounded p-0.5 text-muted hover:text-ink disabled:opacity-30"><ChevronDown className="h-3.5 w-3.5" /></button>
+            className="rounded p-0.5 text-muted hover:text-ink disabled:opacity-30"><Chevron to="down" className="h-3.5 w-3.5" /></button>
         </span>
       </span>
       <Link href={`/p/${id}/write/${c.number}`} draggable={false} title={c.synopsis || undefined}

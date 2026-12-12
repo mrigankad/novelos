@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, RefreshCw, Trash2 } from "lucide-react";
+import { FilePlus2, Trash2 } from "lucide-react";
+import { ArrowAgain } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { QueryState } from "@/components/ui/query-state";
@@ -91,7 +92,7 @@ export default function VoiceLabPage({ params }: { params: Promise<{ id: string 
             <FilePlus2 size={16} strokeWidth={1.75} />Add writing samples
           </Button>
           <Button variant="ai" disabled={!hasSamples || learn.isPending || learning} onClick={() => learn.mutate()}>
-            <RefreshCw size={16} strokeWidth={1.75} className={learning ? "animate-spin" : undefined} />
+            <ArrowAgain size={16} className={learning ? "animate-spin" : undefined} />
             {learning ? "Learning..." : "Re-learn voice"}
           </Button>
         </>}

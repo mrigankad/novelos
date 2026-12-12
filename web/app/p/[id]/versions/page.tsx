@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Camera, ChevronDown, RotateCcw } from "lucide-react";
+import { Camera } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ArrowBack, Chevron } from "@/components/ui/arrows";
 import { fmt } from "@/components/manuscript/bits";
 import { alternatesLabel, groupVersions, versionLabel } from "@/components/manuscript/version-groups";
 import { diffStats, wordDiff } from "@/components/manuscript/word-diff";
@@ -88,7 +89,7 @@ export default function VersionsPage({ params }: { params: Promise<{ id: string 
                     <div className="ml-3 mt-0.5">
                       <button type="button" aria-expanded={isOpen} onClick={toggle}
                         className="flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-semibold text-gall hover:bg-sheet">
-                        <ChevronDown className={clsx("h-3.5 w-3.5 transition-transform", isOpen && "rotate-180")} strokeWidth={1.75} aria-hidden />
+                        <Chevron to={isOpen ? "up" : "down"} size={14} />
                         {alternatesLabel(g.alternates.length)}
                       </button>
                       {isOpen && (
@@ -121,7 +122,7 @@ export default function VersionsPage({ params }: { params: Promise<{ id: string 
                     <Button size="sm" onClick={() => choose.mutate(selected)} disabled={choose.isPending}>Use this one</Button>
                   )}
                   <Button variant="secondary" size="sm" onClick={() => restore.mutate(selected)} disabled={restore.isPending || (stats.added === 0 && stats.removed === 0)}>
-                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Restore this version
+                    <ArrowBack className="h-3.5 w-3.5" /> Restore this version
                   </Button>
                 </div>
               </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { clsx } from "clsx";
-import { ArrowRight, BookmarkPlus, Info, Square } from "lucide-react";
+import { BookmarkPlus, Info, Square } from "lucide-react";
+import { Arrow } from "@/components/ui/arrows";
 import type { Agent, Message } from "@/lib/api/agents";
 import { AgentGlyph } from "./agent-icon";
 import { useIsStreaming } from "@/lib/streaming";
@@ -29,7 +30,7 @@ export function RoomMessage({
           onClick={() => onAction(m, "remember")}
           className="flex items-center gap-1 text-[11px] text-muted opacity-0 transition-opacity hover:text-gall group-hover:opacity-100 focus:opacity-100"
         >
-          <BookmarkPlus className="h-3 w-3" strokeWidth={1.75} /> Remember this
+          <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.75} /> Remember this
         </button>
       </div>
     );
@@ -37,7 +38,7 @@ export function RoomMessage({
   if (m.sender === "system") {
     return (
       <p className="flex items-center justify-center gap-1.5 text-[12px] text-muted">
-        <Info className="h-3 w-3" strokeWidth={1.75} /> {m.body}
+        <Info className="h-3.5 w-3.5" strokeWidth={1.75} /> {m.body}
       </p>
     );
   }
@@ -52,7 +53,7 @@ export function RoomMessage({
           {agent?.name ?? "Agent"}
           {to.length > 0 && (
             <>
-              <ArrowRight className="h-3 w-3 text-muted" strokeWidth={1.75} />
+              <Arrow className="h-3.5 w-3.5 text-muted" />
               <span className="text-gall">{to.join(", ")}</span>
             </>
           )}

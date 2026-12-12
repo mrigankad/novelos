@@ -1,7 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookPlus, Check, ExternalLink, RotateCcw, Square, Trash2 } from "lucide-react";
+import { BookPlus, Check, Square, Trash2 } from "lucide-react";
+import { ArrowAgain, ArrowOut } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
@@ -70,7 +71,7 @@ function SourceRow({ projectId, source, n, question }: { projectId: string; sour
         )}
         <a href={source.url} target="_blank" rel="noreferrer noopener"
           className="inline-flex h-8 items-center gap-2 rounded-[10px] px-3 text-[13px] font-semibold text-body hover:bg-sheet hover:text-ink">
-          <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} /> Open
+          <ArrowOut className="h-3.5 w-3.5" /> Open
         </a>
       </div>
     </li>
@@ -111,7 +112,7 @@ export function TaskDetail({ projectId, taskId, onDeleted }: { projectId: string
           <Button size="sm" variant="ghost" onClick={() => cancel.mutate()}><Square className="h-3.5 w-3.5" strokeWidth={1.75} /> Stop</Button>
         ) : (
           <Button size="sm" variant="ghost" onClick={() => retry.mutate()} disabled={retry.isPending}>
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Run again
+            <ArrowAgain className="h-3.5 w-3.5" /> Run again
           </Button>
         )}
         <Button size="sm" variant="ghost" aria-label="Delete task" onClick={async () => {
