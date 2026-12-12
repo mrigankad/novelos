@@ -42,6 +42,9 @@ def _dedupe(conn) -> None:
 
 def upgrade() -> None:
     conn = op.get_bind()
+    # A database made by create_all before migrations existed already has the constraint.
+    if any(u['name'] == 'uq_release_project_store' for u in sa.inspect(conn).get_unique_constraints('release')):
+        return
     _dedupe(conn)
     with op.batch_alter_table('release') as b:
         b.create_unique_constraint('uq_release_project_store', ['project_id', 'store'])

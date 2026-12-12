@@ -37,7 +37,10 @@ def _set_ondelete(ondelete: str | None) -> None:
             b.drop_constraint('fk_memory_agent_id_agent', type_='foreignkey')
             b.create_foreign_key(FK_NAME, 'agent', ['agent_id'], ['id'], ondelete=ondelete)
     else:
-        op.drop_constraint('memory_agent_id_fkey', 'memory', type_='foreignkey')
+        # The name depends on history: Postgres' default first, FK_NAME once this migration has run.
+        for fk in sa.inspect(conn).get_foreign_keys('memory'):
+            if fk.get('constrained_columns') == ['agent_id']:
+                op.drop_constraint(fk['name'], 'memory', type_='foreignkey')
         op.create_foreign_key(FK_NAME, 'memory', 'agent', ['agent_id'], ['id'], ondelete=ondelete)
 
 
