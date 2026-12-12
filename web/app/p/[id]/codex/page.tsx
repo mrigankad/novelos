@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { GenerateImageSheet } from "@/components/images/generate-image-sheet";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { ProposalsStrip } from "@/components/transfer/proposals-strip";
@@ -50,6 +51,8 @@ function Codex({ id }: { id: string }) {
   }, [all.data, kind, q]);
   const current = all.data?.find((e) => e.id === selected) ?? null;
   // Unsaved edits live in EntryEditor; it reports them here so switching away asks first.
+  // Set after a rename: the manuscript still says the old name.
+  const [renamed, setRenamed] = useState<Rename | null>(null);
   const [dirty, setDirty] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const select = async (eid: string | null) => {
@@ -121,9 +124,17 @@ function Codex({ id }: { id: string }) {
         </div>
 
         <div className="min-w-0">
+          {current && renamed?.id === current.id && (
+            <p role="status" className="mb-5 max-w-2xl rounded-[10px] bg-sheet px-4 py-3 text-[13px] text-body">
+              The manuscript may still say {renamed.from}.{" "}
+              <Link href={`/p/${id}/find?${new URLSearchParams({ q: renamed.from, r: renamed.to })}`} className="font-semibold text-gall hover:underline">
+                Replace it with {renamed.to}
+              </Link>
+            </p>
+          )}
           {current
             ? <EntryEditor key={current.id + current.updated_at} id={id} entry={current} all={all.data ?? []}
-                onDirtyChange={setDirty} onDeleted={() => router.replace(`/p/${id}/codex`, { scroll: false })} />
+                onDirtyChange={setDirty} onRenamed={setRenamed} onDeleted={() => router.replace(`/p/${id}/codex`, { scroll: false })} />
             : <EmptyState title="Pick an entry" body="Select something on the left, or create a new entry for this tab." />}
         </div>
       </div>
@@ -133,9 +144,11 @@ function Codex({ id }: { id: string }) {
 }
 
 type FactRow = { k: string; v: string };
+type Rename = { id: string; from: string; to: string };
 
-function EntryEditor({ id, entry, all, onDirtyChange, onDeleted }: {
+function EntryEditor({ id, entry, all, onDirtyChange, onDeleted, onRenamed }: {
   id: string; entry: CodexEntry; all: CodexEntry[]; onDirtyChange: (dirty: boolean) => void; onDeleted: () => void;
+  onRenamed: (r: Rename) => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -159,7 +172,12 @@ function EntryEditor({ id, entry, all, onDirtyChange, onDeleted }: {
       aliases: aliases.split(",").map((a) => a.trim()).filter(Boolean),
       facts: Object.fromEntries(facts.filter((f) => f.k.trim()).map((f) => [f.k.trim(), f.v])),
     }),
-    onSuccess: () => { setDirty(false); void invalidate(); toast("Saved", "success"); },
+    onSuccess: (saved) => {
+      setDirty(false);
+      if (saved.name !== entry.name) onRenamed({ id: entry.id, from: entry.name, to: saved.name });
+      void invalidate();
+      toast("Saved", "success");
+    },
     onError: (e) => toast(String(e), "error"),
   });
   const remove = useMutation({
