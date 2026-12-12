@@ -237,5 +237,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Run it and check it
+        run: scripts/docker_smoke.sh novel-os:ci "$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+
       - name: Report image size
         run: docker image ls novel-os:ci --format "{{.Repository}}:{{.Tag}} {{.Size}}"

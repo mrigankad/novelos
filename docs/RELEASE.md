@@ -86,4 +86,6 @@ password manager and the CI secret store only.
       matching CHANGELOG section as the notes. Say plainly when installers are not included.
 - [ ] Desktop release only, after sections 4 to 9: push `desktop-v<version>` to build the installers (the
       workflow uploads artifacts; it does not publish), then attach them and the updater manifest.
-- [ ] Push the Docker images if they are published, with the same version tag as the Python package.
+- [ ] The `v<version>` tag starts `package.yml`, which tests the Docker image and publishes it as
+      `ghcr.io/mrigankad/novelos:<version>` and `latest`. Check that it passed, and update the version in the
+      `docker run` commands in `README.md` and `docs/DOCKER.md`.

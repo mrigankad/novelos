@@ -42,10 +42,22 @@ WITH_BROWSER=1 docker compose build api     # installs Playwright + headless Chr
 
 ## One container
 
+Each release is published as `ghcr.io/mrigankad/novelos:<version>` for amd64 and arm64:
+
+```bash
+docker run -p 127.0.0.1:3000:3000 -v novel-data:/app/data \
+  -e NOVEL_OS_PASSWORD=choose-one ghcr.io/mrigankad/novelos:0.0.1
+```
+
+The password is required: inside a container the server can't tell who is calling, so it won't start
+without one. To update, pull the new version and run it with the same volume, after a backup.
+
+To build the image yourself:
+
 ```bash
 docker build -t novel-os .                  # target "all": uvicorn + node under scripts/supervise.py
 docker build --target api -t novel-os-api . # API only, with the same non-root, slim runtime
-docker run -p 3000:3000 -v novel-data:/app/data --env-file .env novel-os
+docker run -p 127.0.0.1:3000:3000 -v novel-data:/app/data -e NOVEL_OS_PASSWORD=choose-one novel-os
 ```
 
 ## Notes
