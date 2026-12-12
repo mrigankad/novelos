@@ -1,37 +1,22 @@
 # Changelog
 
 All notable changes to Novel OS. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
-versions follow [semantic versioning](https://semver.org/), pre-1.0, so minor
-versions carry features and may change interfaces.
+versions follow [semantic versioning](https://semver.org/). Numbering restarted at 0.0.1 on 2026-12-12:
+while the major version is 0, any release may change interfaces.
 
 ---
 
-## [Unreleased]
+## [0.0.1], 2026-12-12
+
+The first release under the new numbering: find and replace, continuity you can check, a native
+desktop shell and a cleaner studio. This is a source release: the desktop installers are not
+published yet.
 
 ### Added
 - **Find and replace.** Search every chapter, see each change in its sentence, and replace only the
   matches you keep ticked. The earlier text of each chapter is kept as a version, the whole replace
   can be undone, and nothing is written if a chapter changed after the preview. Renaming a Codex
   entry offers to replace the old name in the manuscript.
-
-### Fixed
-- **Desktop app.** Pages inside a book (Codex, Voice Lab and the rest) asked the engine for a book that
-  doesn't exist, so they could not load. They now use the open book.
-
-### Changed
-- **Next.js 16.** The studio moved from Next.js 15 to 16.5. Node 20.9 or newer is required.
-- **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
-  app settings and theme at the bottom while the book's pages scroll between them.
-- **Arrows** are one drawn set with the same line thickness at every size.
-- **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.
-
----
-
-## [2.1.0], 2026-12-11 (unreleased)
-
-Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or published yet.
-
-### Added
 - **Continuity, evidence first.** A three-stage Guardian pass: deterministic findings, a model
   check, and adjudication. Every finding quotes the sentences it rests on, and the Continuity screen
   shows them under each finding. The entity state machine tracks active, lost, destroyed, dead and
@@ -77,6 +62,11 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
   deterministic stub. It is refused anywhere else.
 
 ### Changed
+- **Next.js 16.** The studio moved from Next.js 15 to 16.5. Node 20.9 or newer is required.
+- **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
+  app settings and theme at the bottom while the book's pages scroll between them.
+- **Arrows** are one drawn set with the same line thickness at every size.
+- **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.
 - Continuity scans are saved per chapter, so the first check after a restart takes about 55 ms
   instead of 0.9 s, and a Codex rename rescans only chapters that mention the changed names.
 - Oversized uploads are refused from their declared size before the body is read.
@@ -94,6 +84,8 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 - Compact list rows (40 px single line, 32 px compact) and a quieter visual pass across the studio.
 
 ### Fixed
+- **Desktop app.** Pages inside a book (Codex, Voice Lab and the rest) asked the engine for a book that
+  doesn't exist, so they could not load. They now use the open book.
 - The continuity scan crashed when a Codex entry had been added or removed since the last scan.
 - Cancelling a run that had just been deleted returned a 500; it is a 404 now.
 - Desktop: a launch request that could not be read failed silently, and Help > Documentation opened a
@@ -133,12 +125,16 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 
 ---
 
-## [2.0.0], 2026-11-13
+## Earlier development
+
+Work from before the numbering restarted, under the version numbers used at the time.
+
+### 2.0.0, 2026-11-13
 
 **Novel OS 2 is a rebuild.** The JSON-state CLI and Vite studio are replaced by a FastAPI +
 SQLModel + Alembic server and a Next.js 15 studio. The database is now the source of truth.
 
-### Changed
+#### Changed
 - **Relicensed from MIT to AGPL-3.0-or-later.**
 - Architecture: auto-mounted FastAPI routers, one model gateway (`server/llm.py`), a job runner
   with tracked runs, Server-Sent Events for live updates, Alembic migrations applied on startup,
@@ -149,7 +145,7 @@ SQLModel + Alembic server and a Next.js 15 studio. The database is now the sourc
 - New "inkwell" design: paper and ink tokens, Urbanist / Inter Tight / Newsreader, dark mode,
   responsive shell, custom dropdowns everywhere.
 
-### Added
+#### Added
 - Long-term memory with ranked recall; author rulings are binding for every agent; rejected edits
   are taste hints.
 - Manuscript: chapters by act, versions and diffs, reorder, plot threads board, Codex with
@@ -169,13 +165,13 @@ SQLModel + Alembic server and a Next.js 15 studio. The database is now the sourc
 
 ---
 
-## [0.3.0], 2026-08-08
+### 0.3.0, 2026-08-08
 
 **Novel OS became a studio.** v0.2.0 was a multi-agent CLI with a dashboard. This
 release adds the writing surface, the world model behind it, and a way to get a
 finished book out the other end.
 
-### Added, the studio
+#### Added, the studio
 
 - **Rich-text manuscript** (ProseMirror/TipTap). Final is a real document with
   inline images and comments anchored to positions that survive edits. Agents
@@ -195,7 +191,7 @@ finished book out the other end.
 - **Codex**, typed world entries (character, location, worldbuilding, item)
   with portraits, a relationship chart, and `⌘K` search across all of it.
 
-### Added, the moat
+#### Added, the moat
 
 - **Continuity engine grew to 12 deterministic checks**, including relationship
   integrity, since-anachronisms, contradictory bonds, hostile pairs sharing a
@@ -212,7 +208,7 @@ finished book out the other end.
   before accepting; AI-inferred effects are labelled `predicted`, never fact.
 - **Context packs** replace dump-and-truncate: ranked, budgeted per purpose.
 
-### Added, publishing
+#### Added, publishing
 
 - **Compile engine** split into gather and render, so formats are renderers
   rather than new walks of the manuscript.
@@ -221,7 +217,7 @@ finished book out the other end.
 - **Named styles** drive compile output: change what "Block Quote" means once
   and the whole book follows.
 
-### Added, foundations
+#### Added, foundations
 
 - Ordered document tree (parts / chapters / scenes) with a golden-file migration.
 - Content-addressed media store; images de-duplicate and cache by SHA-256.
@@ -230,7 +226,7 @@ finished book out the other end.
   SQLite.
 - `NOVEL_OS_CORS_ORIGINS` for running the frontend anywhere.
 
-### Fixed
+#### Fixed
 
 - **Scene breaks were destroyed on save.** The house-style pass collapsed a `---`
   thematic break into `" - "` and ate the newlines around it, welding two scenes
@@ -244,19 +240,19 @@ finished book out the other end.
 - CORS allowed exactly one hardcoded origin.
 - 39 lint errors and a broken production build; all four suites now run clean.
 
-### Changed
+#### Changed
 
 - Editor is loaded on demand: opening a chapter no longer downloads TipTap
   before anything paints (593 kB → 166 kB for the chapter route).
 - README rewritten around the studio, with screenshots from the running app.
 
-### Tests
+#### Tests
 
 374 Python · 70 TypeScript · production build and lint clean.
 
 ---
 
-## [0.2.0], 2026-06-10
+### 0.2.0, 2026-06-10
 
 - **Key-free Claude Code backend** (`claude_cli`), run the whole pipeline on a
   Claude subscription with no API key and no per-token billing.
@@ -267,12 +263,10 @@ finished book out the other end.
   endpoint (Kimi, Groq, Together, OpenRouter, DeepSeek, Mistral, Fireworks,
   NVIDIA, Ollama, LM Studio).
 
-## [0.1.0], 2026-05-23
+### 0.1.0, 2026-05-23
 
 Initial release. Five-agent pipeline (Architect, Scribe, Editor, Continuity
 Guardian, Style Curator), persistent `story_state.json`, and the deterministic
 continuity engine.
 
-[0.3.0]: https://github.com/mrigankad/Novel-OS/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/mrigankad/Novel-OS/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/mrigankad/Novel-OS/releases/tag/v0.1.0
+[0.0.1]: https://github.com/mrigankad/novelos/releases/tag/v0.0.1

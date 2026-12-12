@@ -1,6 +1,6 @@
 {
   "name": "novel-os-desktop",
-  "version": "2.1.0",
+  "version": "0.0.1",
   "private": true,
   "description": "Novel OS desktop shell (Tauri 2). Wraps the engine sidecar and the static UI.",
   "scripts": {

@@ -1,19 +1,22 @@
 # Release checklist
 
-Work through this list in order before any version is tagged or published. It names where each
+There are two kinds of release. A **source release** is a tag and release notes: do sections 1 to 3 and
+10. A **desktop release** also publishes installers: do every section.
+
+Work through the list in order before any version is tagged or published. It names where each
 secret lives and what it is for, but it never contains a secret value. Keep values in the
 password manager and the CI secret store only.
 
 ## 1. Version and changelog
 
-- [ ] Choose the version (semantic versioning; pre-1.0, minor versions carry features).
+- [ ] Choose the version (see "Versions" in `CONTRIBUTING.md`).
 - [ ] Set the same version in all of these: `pyproject.toml`, `server/main.py` (`VERSION`),
       `novel_os/__init__.py` (`__version__`), `web/package.json` and `web/package-lock.json`,
       `desktop/package.json` and `desktop/package-lock.json`, `desktop/src-tauri/tauri.conf.json`,
       `desktop/src-tauri/Cargo.toml` and `desktop/src-tauri/Cargo.lock`.
-- [ ] Search the app for version text (`grep -rn "2\.1\.0"` with the new number) and confirm the
+- [ ] Run `python -m pytest tests/test_version.py`, which checks that they match, and confirm the
       health endpoint (`/api/health`) and the launcher print the new version.
-- [ ] Move the `CHANGELOG.md` entry from "(unreleased)" to the release date.
+- [ ] In `CHANGELOG.md`, rename `## [Unreleased]` to the version and date, and add its link at the end.
 
 ## 2. CI is green on every platform
 
@@ -79,7 +82,8 @@ password manager and the CI secret store only.
 
 ## 10. Publish
 
-- [ ] Create the tag and the GitHub release only after items 1 to 9 are done. The desktop workflow
-      uploads artifacts; it does not publish a release by itself.
-- [ ] Attach the installers and the updater manifest, and paste the matching CHANGELOG section.
+- [ ] Tag the release commit on `master` as `v<version>` and create the GitHub release from it, with the
+      matching CHANGELOG section as the notes. Say plainly when installers are not included.
+- [ ] Desktop release only, after sections 4 to 9: push `desktop-v<version>` to build the installers (the
+      workflow uploads artifacts; it does not publish), then attach them and the updater manifest.
 - [ ] Push the Docker images if they are published, with the same version tag as the Python package.

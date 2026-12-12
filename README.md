@@ -1,42 +1,57 @@
-<p align="center"><img src="docs/assets/logo.svg" alt="Novel OS" width="72"></p>
+<p align="center"><img src="docs/assets/images/banner.png" alt="Novel OS: a writing studio for novels, with agents that remember your whole book"></p>
 
 <h1 align="center">Novel OS</h1>
 
-<p align="center">A local-first writing studio for novels: a cast of agents that share one memory of your book, check it for continuity, and draft beat by beat in your voice.</p>
+<p align="center">Write a novel with a cast of agents that share one memory of your book.<br>They plan, draft in your voice, and catch what doesn't add up.</p>
 
 <p align="center">
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="docs/GETTING_STARTED.md">Getting started</a> ·
-  <a href="docs/PROVIDERS.md">Providers</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="LICENSE">AGPL-3.0-or-later</a>
+  <a href="#install"><b>Install</b></a> ·
+  <a href="docs/GETTING_STARTED.md">Write your first chapter</a> ·
+  <a href="docs/PROVIDERS.md">Models</a> ·
+  <a href="https://github.com/mrigankad/novelos/releases">Releases</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
+
+```bash
+git clone https://github.com/mrigankad/novelos.git && cd novelos
+pip install -r requirements.txt
+python -m novel_os
+```
+
+That opens the studio in your browser. It works with a Claude Code or Codex login, a local model through Ollama, or an API key. Books are saved on your computer. With a cloud model, the text an agent needs is sent to that provider; with a local model it isn't.
 
 ## See it working
 
-The library and a new book. Each book starts with its own agents.
+### It notices when the story breaks
 
-<p align="center"><img src="docs/assets/gifs/01-create-a-book.gif" alt="Creating a book from the library"></p>
-
-The Architect plans chapter 1 into five beats with word budgets. The Scribe drafts them, and the chapter opens on the draft.
-
-<p align="center"><img src="docs/assets/gifs/02-plan-and-draft.gif" alt="Planning a chapter and drafting it beat by beat"></p>
-
-The Guardian checks the manuscript against the Codex. Each finding quotes the sentences it rests on. A dead character who speaks in a later chapter is flagged with both quotes, and the author can mark it intentional, which becomes a ruling every agent follows.
+The Guardian reads every chapter against your Codex. Each finding quotes the sentences it rests on. If you meant it, mark it intentional and every agent follows that ruling.
 
 <p align="center"><img src="docs/assets/gifs/03-continuity-evidence.gif" alt="Continuity findings with the quoted evidence from two chapters"></p>
 
-In the writers' room the author mentions the Scribe. The Scribe answers and hands the continuity question to the Guardian. The author approves the handoff.
+### It drafts from a plan you can see
 
-<p align="center"><img src="docs/assets/gifs/04-writers-room-handoff.gif" alt="Writers' room: an @mention, then a handoff that the author approves"></p>
+The Architect splits a chapter into beats with word budgets. The Scribe writes them one by one.
 
-Voice Lab compares a draft with the author's own writing on measured traits and gives a match score.
+<p align="center"><img src="docs/assets/gifs/02-plan-and-draft.gif" alt="Planning a chapter and drafting it beat by beat"></p>
 
-<p align="center"><img src="docs/assets/gifs/05-voice-lab.gif" alt="Voice Lab comparing a draft with the author's voice"></p>
+### You change a name once
 
-Beta readers open a private link on a phone and page through the chapters.
+Find and replace shows every change in its sentence. Keep the ones you want, and undo the lot if you change your mind.
 
-<p align="center"><img src="docs/assets/gifs/06-beta-reader-phone.gif" alt="Beta reader page on a phone-sized screen"></p>
+<p align="center"><img src="docs/assets/images/find-and-replace.png" alt="Find and replace with each change shown in its sentence"></p>
+
+### And the rest of the studio
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/gifs/04-writers-room-handoff.gif" alt="Writers' room: an @mention, then a handoff that the author approves"><br><b>Writers' room.</b> Mention an agent, and approve each handoff between them.</td>
+    <td width="50%" valign="top"><img src="docs/assets/gifs/05-voice-lab.gif" alt="Voice Lab comparing a draft with the author's voice"><br><b>Voice Lab.</b> Measures a draft against your own writing.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/gifs/01-create-a-book.gif" alt="Creating a book from the library"><br><b>Library.</b> Every book starts with its own cast.</td>
+    <td width="50%" valign="top" align="center"><img src="docs/assets/gifs/06-beta-reader-phone.gif" alt="Beta reader page on a phone-sized screen" height="300"><br><b>Beta readers.</b> A private link, made for phones.</td>
+  </tr>
+</table>
 
 ## What it does
 
@@ -54,7 +69,7 @@ Beta readers open a private link on a phone and page through the chapters.
 
 ### Desktop app (Windows, macOS, Linux)
 
-The desktop app is a Tauri 2 shell around the same engine and studio. It starts the engine itself, so there is nothing to run in a terminal. Installers are built by the desktop CI workflow (`.github/workflows/desktop.yml`) and attached to releases. Until a release is published, build it yourself with the steps in [CONTRIBUTING.md](CONTRIBUTING.md#desktop-build). Signing and notarisation depend on release secrets; see [docs/RELEASE.md](docs/RELEASE.md).
+The desktop app is a Tauri 2 shell around the same engine and studio. It starts the engine itself, so there is nothing to run in a terminal. Signed installers are not published yet. Build it yourself with the steps in [CONTRIBUTING.md](CONTRIBUTING.md#desktop-build).
 
 ### Web (Python and Node)
 
@@ -144,7 +159,12 @@ flowchart LR
 | [desktop/README.md](desktop/README.md) | The desktop shell, engine contract and installers |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, tests, migrations and commit style |
 | [docs/RELEASE.md](docs/RELEASE.md) | The release checklist |
+| [SECURITY.md](SECURITY.md) | How to report a security problem |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+
+## Status
+
+Novel OS is at 0.0.1 and changes quickly. Until 1.0, a release may change settings or file formats, so make a backup of each book before you update. Versions are explained in [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
 ## License
 
