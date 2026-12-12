@@ -16,8 +16,8 @@ def test_env_model_false_with_nothing_configured(monkeypatch, client: TestClient
 
 def test_env_model_ignores_bare_claude_cli(monkeypatch):
     monkeypatch.delenv("NOVEL_OS_LLM", raising=False)
-    from core.llm_client import LLMClient
     import server.routers.settings as st
+    from core.llm_client import LLMClient
     monkeypatch.setattr(LLMClient, "_resolve_provider", staticmethod(lambda: "claude_cli"))
     assert st._env_model() is False
     monkeypatch.setattr(LLMClient, "_resolve_provider", staticmethod(lambda: "openrouter"))

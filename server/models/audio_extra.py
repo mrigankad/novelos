@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -15,7 +14,7 @@ class AudioCast(SQLModel, table=True):
 
     id: str = id_field()
     project_id: str = fk("project")
-    codex_entry_id: Optional[str] = fk("codexentry", nullable=True)
+    codex_entry_id: str | None = fk("codexentry", nullable=True)
     provider: str = ""
     voice: str = ""
     style_instructions: str = ""

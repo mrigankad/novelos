@@ -7,8 +7,7 @@ Anything the model invents outside the engine is labeled *predicted*.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Tuple
-
+from typing import Any
 
 _REWRITTEN_RE = re.compile(
     r"\[REWRITTEN\](.*?)\[/REWRITTEN\]",
@@ -24,7 +23,7 @@ _STATE_BLOCK_RE = re.compile(
 )
 
 
-def finding_key(f: Dict[str, Any]) -> Tuple[Any, ...]:
+def finding_key(f: dict[str, Any]) -> tuple[Any, ...]:
     return (
         f.get("category"),
         f.get("message"),
@@ -34,12 +33,12 @@ def finding_key(f: Dict[str, Any]) -> Tuple[Any, ...]:
 
 
 def diff_findings(
-    before: List[Dict[str, Any]],
-    after: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Return findings present after dry-apply that were not present before."""
     prior = {finding_key(f) for f in before}
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
     for f in after:
         if finding_key(f) not in prior:
             out.append(dict(f))
@@ -56,11 +55,11 @@ def extract_rewritten(raw: str) -> str:
     return body.strip()
 
 
-def extract_predicted(raw: str) -> List[str]:
+def extract_predicted(raw: str) -> list[str]:
     m = _PREDICTED_RE.search(raw or "")
     if not m:
         return []
-    lines: List[str] = []
+    lines: list[str] = []
     for line in m.group(1).splitlines():
         s = line.strip().lstrip("-•*").strip()
         if s and s.lower() not in {"none", "n/a", "(none)"}:

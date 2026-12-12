@@ -204,7 +204,7 @@ def parse_docx(data: bytes) -> ParsedBook:
     try:
         import docx  # python-docx
         d = docx.Document(io.BytesIO(data))
-    except Exception as e:  # noqa: BLE001 - any parse failure is a bad file
+    except Exception as e:
         raise ImportError_(f"Couldn't read this .docx: {e}") from e
     blocks: list[tuple[str, str]] = []
     by_style = by_line = False
@@ -424,7 +424,7 @@ def parse_epub(data: bytes) -> ParsedBook:
         opf = _xml(_member(z, opf_path, MAX_EPUB_UNPACKED))
     except ImportError_:
         raise
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         raise ImportError_(f"Couldn't read this .epub: {e}") from e
     base = posixpath.dirname(opf_path)
     manifest = {e.get("id"): e for e in opf.iter() if _local(e.tag) == "item"}

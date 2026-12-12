@@ -21,7 +21,6 @@ import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Optional
 from urllib.parse import urlparse
 
 from sqlmodel import Session, select
@@ -232,7 +231,7 @@ def run_task(task_id: str) -> dict:
         _active.pop(task_id, None)
 
 
-def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], context: str) -> dict:
+def _pipeline(task_id: str, pid: str, question: str, chapter: int | None, context: str) -> dict:
     _update(task_id, pid, status="browsing", progress="Planning the search")
     subs = plan(question, context)
     _update(task_id, pid, progress=f"Searching {len(subs)} angles: " + "; ".join(subs)[:220])
@@ -243,7 +242,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
     def do_search(q: str) -> list[dict]:
         try:
             return search_mod.search(q, RESULTS_PER_QUERY)
-        except Exception:  # noqa: BLE001 - one dead search shouldn't sink the swarm
+        except Exception:
             return []
 
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="research-search") as pool:
@@ -280,7 +279,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
             return []
         try:
             return extract_findings(question, q, page)
-        except Exception:  # noqa: BLE001 - a bad model reply for one page is skippable
+        except Exception:
             return []
 
     findings: list[dict] = []
@@ -320,7 +319,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: Optional[int], con
 
 # ------------------------------------------------------------------ entry points
 
-def create(session: Session, project_id: str, question: str, chapter: Optional[int]) -> ResearchTask:
+def create(session: Session, project_id: str, question: str, chapter: int | None) -> ResearchTask:
     task = ResearchTask(project_id=project_id, question=question.strip(), chapter=chapter,
                         status="queued", progress="Queued")
     session.add(task)
@@ -329,13 +328,13 @@ def create(session: Session, project_id: str, question: str, chapter: Optional[i
     return task
 
 
-def submit(project_id: str, task_id: str, chapter: Optional[int] = None) -> None:
+def submit(project_id: str, task_id: str, chapter: int | None = None) -> None:
     events.publish(project_id, "research.updated", {"id": task_id, "status": "queued"})
     fn = lambda _run_id: run_task(task_id)  # noqa: E731
     if SYNC:
         try:
             jobs.run_inline(fn)
-        except Exception:  # noqa: BLE001 - failure is recorded on the task
+        except Exception:
             pass
     else:
         jobs.submit(project_id, "research", fn, chapter=chapter, input={"task_id": task_id})

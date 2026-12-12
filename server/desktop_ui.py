@@ -11,7 +11,6 @@ Anything under /api or /desktop is left to the FastAPI app.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 from urllib.parse import unquote
 
 from starlette.responses import FileResponse, PlainTextResponse
@@ -20,7 +19,7 @@ PLACEHOLDER = "_"
 APP_PREFIXES = ("/api/", "/desktop/")
 
 
-def _safe_parts(url_path: str) -> Optional[list[str]]:
+def _safe_parts(url_path: str) -> list[str] | None:
     parts: list[str] = []
     for raw in url_path.split("/"):
         if not raw:
@@ -32,7 +31,7 @@ def _safe_parts(url_path: str) -> Optional[list[str]]:
     return parts
 
 
-def _walk(directory: Path, parts: list[str]) -> Optional[Path]:
+def _walk(directory: Path, parts: list[str]) -> Path | None:
     """Find the exported HTML for `parts`, trying the literal name before the placeholder."""
     if not parts:
         index = directory / "index.html"
@@ -51,7 +50,7 @@ def _walk(directory: Path, parts: list[str]) -> Optional[Path]:
     return None
 
 
-def resolve(ui_dir: Path, url_path: str) -> Optional[Path]:
+def resolve(ui_dir: Path, url_path: str) -> Path | None:
     """The file to send for a GET on `url_path`, or None for a 404."""
     parts = _safe_parts(url_path)
     if parts is None:
@@ -76,11 +75,11 @@ def _inside(root: Path, path: Path) -> bool:
 class UIApp:
     """ASGI wrapper: static studio for GET/HEAD, everything else goes to the FastAPI app."""
 
-    def __init__(self, app, ui_dir: Path):  # noqa: ANN001
+    def __init__(self, app, ui_dir: Path):
         self.app = app
         self.ui_dir = Path(ui_dir)
 
-    async def __call__(self, scope, receive, send):  # noqa: ANN001
+    async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] not in ("GET", "HEAD"):
             await self.app(scope, receive, send)
             return

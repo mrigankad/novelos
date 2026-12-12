@@ -123,8 +123,8 @@ def test_a_run_is_resumed_once_when_two_passes_race(client, project):
         calls.append(run_id)
         return {}
 
-    jobs._execute(rid, pid, fn)  # noqa: SLF001
-    jobs._execute(rid, pid, fn)  # noqa: SLF001 - second executor: the run is no longer queued
+    jobs._execute(rid, pid, fn)
+    jobs._execute(rid, pid, fn)
     assert calls == [rid]
 
 

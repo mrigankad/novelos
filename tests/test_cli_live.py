@@ -8,7 +8,6 @@ import os
 import shutil
 
 import pytest
-
 from llm_client import LLMClient
 
 live = pytest.mark.live

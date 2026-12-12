@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from sqlmodel import Session, select
 
@@ -51,7 +51,7 @@ def norm(name: str) -> str:
     return " ".join((name or "").lower().split())
 
 
-def architect(session: Session, project_id: str) -> Optional[Agent]:
+def architect(session: Session, project_id: str) -> Agent | None:
     try:
         from .runtime import ensure_cast
         ensure_cast(session, project_id)
@@ -77,14 +77,14 @@ def known_names(session: Session, project_id: str) -> set[str]:
     return names
 
 
-def chapters_text(session: Session, project_id: str, chapter: Optional[int] = None) -> dict[int, str]:
+def chapters_text(session: Session, project_id: str, chapter: int | None = None) -> dict[int, str]:
     q = select(Chapter).where(Chapter.project_id == project_id)
     if chapter is not None:
         q = q.where(Chapter.number == chapter)
     return {c.number: c.text for c in session.exec(q.order_by(Chapter.number)).all() if c.text.strip()}
 
 
-def candidates(session: Session, project_id: str, chapter: Optional[int] = None) -> list[dict]:
+def candidates(session: Session, project_id: str, chapter: int | None = None) -> list[dict]:
     """Deterministic pass: recurring capitalised names not already known."""
     texts = chapters_text(session, project_id, chapter)
     known = known_names(session, project_id)
@@ -169,7 +169,7 @@ def validate(items: list[dict], cands: list[dict], texts: dict[int, str]) -> lis
     return out
 
 
-def _work(project_id: str, chapter: Optional[int], agent_id: str) -> Callable[[str], dict]:
+def _work(project_id: str, chapter: int | None, agent_id: str) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         with session_scope() as s:
             cands = candidates(s, project_id, chapter)
@@ -202,7 +202,7 @@ def _work(project_id: str, chapter: Optional[int], agent_id: str) -> Callable[[s
     return fn
 
 
-def propose(project_id: str, chapter: Optional[int] = None) -> Run:
+def propose(project_id: str, chapter: int | None = None) -> Run:
     with Session(engine()) as s:
         agent = architect(s, project_id)
         if agent is None:
@@ -218,5 +218,5 @@ def propose(project_id: str, chapter: Optional[int] = None) -> Run:
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run

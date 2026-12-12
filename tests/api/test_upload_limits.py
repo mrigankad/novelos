@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
-from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from server.uploads import MB, MULTIPART_SLACK, UploadLimitMiddleware
@@ -16,11 +14,11 @@ CAP = 2 * MB
 
 
 def _app(seen: dict):
-    async def inner(scope, receive, send):  # noqa: ANN001
+    async def inner(scope, receive, send):
         seen["inner"] = True
         await PlainTextResponse("ok")(scope, receive, send)
 
-    async def guarded(scope, receive, send):  # noqa: ANN001
+    async def guarded(scope, receive, send):
         await UploadLimitMiddleware(inner, [(r"/up/.*", CAP)])(scope, receive, send)
 
     return guarded
@@ -47,18 +45,18 @@ def test_receive_is_never_called_for_a_refused_request():
     calls = {"receive": 0}
     seen: dict = {}
 
-    async def receive():  # noqa: ANN001
+    async def receive():
         calls["receive"] += 1
         return {"type": "http.request", "body": b"", "more_body": False}
 
     async def run():
-        async def inner(scope, receive, send):  # noqa: ANN001
+        async def inner(scope, receive, send):
             seen["inner"] = True
 
         app = UploadLimitMiddleware(inner, [(r"/up/.*", CAP)])
         sent = []
 
-        async def send(message):  # noqa: ANN001
+        async def send(message):
             sent.append(message)
 
         scope = {"type": "http", "method": "POST", "path": "/up/x", "headers": [
@@ -78,17 +76,17 @@ def test_receive_is_never_called_for_a_refused_request():
 def test_requests_without_a_usable_length_pass_through(headers):
     seen: dict = {}
 
-    async def inner(scope, receive, send):  # noqa: ANN001
+    async def inner(scope, receive, send):
         seen["inner"] = True
 
     async def run():
         app = UploadLimitMiddleware(inner, [(r"/up/.*", CAP)])
         scope = {"type": "http", "method": "POST", "path": "/up/x", "headers": headers}
 
-        async def send(message):  # noqa: ANN001
+        async def send(message):
             pass
 
-        async def receive():  # noqa: ANN001
+        async def receive():
             return {"type": "http.request", "body": b"", "more_body": False}
 
         await app(scope, receive, send)

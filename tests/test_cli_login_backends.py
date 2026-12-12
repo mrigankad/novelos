@@ -6,9 +6,8 @@ import io
 import json
 import subprocess
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import CLI_BINARIES, LLMClient, LLMError
 
 

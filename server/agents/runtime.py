@@ -13,23 +13,31 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from sqlalchemy import text, update
 from sqlmodel import Session, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
-from ..models import (Agent, Chapter, ChapterVersion, CodexEntry, ContinuityExemption, EntityState, Message, Project,
-                      Run, Thread)
+from ..models import (
+    Agent,
+    Chapter,
+    ChapterVersion,
+    CodexEntry,
+    ContinuityExemption,
+    EntityState,
+    Message,
+    Project,
+    Run,
+    Thread,
+)
 from ..models.base import now
 from ..services import book as svc
 from ..services.continuity import continuity_findings
 from . import context as ctx
+from . import judge, outline, rerank
 from . import memory as mem
-from . import outline
-from . import judge
-from . import rerank
 
 TASKS = ("plan", "draft", "revise", "edit", "check", "voice", "chat")
 PIPELINE = ("plan", "draft", "edit", "check")
@@ -79,7 +87,7 @@ def ensure_cast(session: Session, project_id: str) -> list[Agent]:
     return _cast_rows(session, project_id)
 
 
-def pick_agent(session: Session, project_id: str, task: str, chapter: Optional[int] = None) -> Optional[Agent]:
+def pick_agent(session: Session, project_id: str, task: str, chapter: int | None = None) -> Agent | None:
     role = ctx.TASK_ROLE.get(task, "scribe")
     agents = [a for a in ensure_cast(session, project_id) if a.enabled]
     if chapter is not None and role == "scribe":
@@ -104,7 +112,7 @@ def candidate_count(s: Session, project_id: str) -> int:
     return max(1, min(4, n))
 
 
-def entity_states(s: Session, project_id: str, chapter: Optional[int]) -> list[tuple[str, str]]:
+def entity_states(s: Session, project_id: str, chapter: int | None) -> list[tuple[str, str]]:
     """Latest author-set state per Codex entity, up to the chapter: [(name, state)]."""
     stmt = (select(EntityState, CodexEntry)
             .join(CodexEntry, CodexEntry.id == EntityState.codex_entry_id)
@@ -117,12 +125,12 @@ def entity_states(s: Session, project_id: str, chapter: Optional[int]) -> list[t
     return list(latest.values())
 
 
-def recall_facts(s: Session, project_id: str, agent: Agent, query: str, chapter: Optional[int]) -> list[str]:
+def recall_facts(s: Session, project_id: str, agent: Agent, query: str, chapter: int | None) -> list[str]:
     return [m.content for m in mem.recall(s, project_id, query, agent_id=agent.id, chapter=chapter,
                                           k=8, touch=False)]
 
 
-def get_chapter(session: Session, project_id: str, n: int) -> Optional[Chapter]:
+def get_chapter(session: Session, project_id: str, n: int) -> Chapter | None:
     return session.exec(select(Chapter).where(Chapter.project_id == project_id, Chapter.number == n)).first()
 
 
@@ -140,7 +148,7 @@ def chapter_thread(session: Session, project_id: str, chapter: int) -> Thread:
 
 
 def post(session: Session, project_id: str, thread_id: str, sender: str, body: str, *, intent: str = "note",
-         recipients: Optional[list] = None, actions: Optional[list] = None, run_id: Optional[str] = None) -> Message:
+         recipients: list | None = None, actions: list | None = None, run_id: str | None = None) -> Message:
     m = Message(thread_id=thread_id, sender=sender, body=body, intent=intent, recipients=recipients or [],
                 actions=actions or [], run_id=run_id)
     session.add(m)
@@ -154,7 +162,7 @@ def post(session: Session, project_id: str, thread_id: str, sender: str, body: s
     return m
 
 
-def resolve_mention(agents: list[Agent], after_at: str) -> Optional[Agent]:
+def resolve_mention(agents: list[Agent], after_at: str) -> Agent | None:
     """Longest agent name the text right after '@' starts with; else first-word/role match."""
     low = after_at.lower()
     best = None
@@ -200,7 +208,7 @@ def transcript(session: Session, thread_id: str, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
-def infer_task(request: str, chapter: Optional[int]) -> str:
+def infer_task(request: str, chapter: int | None) -> str:
     if chapter is None:
         return "chat"
     low = request.lower()
@@ -212,7 +220,7 @@ def infer_task(request: str, chapter: Optional[int]) -> str:
 
 # ---- running ---------------------------------------------------------------------------
 
-def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: str, chapter: Optional[int],
+def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: str, chapter: int | None,
             input: dict) -> Run:
     if not SYNC:
         return jobs.submit(project_id, task, fn, agent_id=agent_id, chapter=chapter, input=input)
@@ -222,11 +230,11 @@ def _submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: 
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run
 
 
-def _task_fn(project_id: str, agent_id: str, task: str, chapter: Optional[int], payload: dict) -> Callable[[str], dict]:
+def _task_fn(project_id: str, agent_id: str, task: str, chapter: int | None, payload: dict) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         followups: list[Callable[[], None]] = []
         with session_scope() as s:
@@ -238,8 +246,8 @@ def _task_fn(project_id: str, agent_id: str, task: str, chapter: Optional[int], 
     return fn
 
 
-def run_task(project_id: str, agent_id: str, task: str, chapter: Optional[int] = None, instruction: str = "", *,
-             thread_id: Optional[str] = None, hops: int = 0, pipeline: Optional[list] = None,
+def run_task(project_id: str, agent_id: str, task: str, chapter: int | None = None, instruction: str = "", *,
+             thread_id: str | None = None, hops: int = 0, pipeline: list | None = None,
              pipeline_index: int = 0, pipeline_total: int = 0) -> Run:
     if task not in TASKS:
         raise ValueError(f"Unknown task {task}")
@@ -268,7 +276,7 @@ partial: dict[str, str] = {}  # run_id -> text streamed so far (kept when a run 
 
 
 def _complete(s: Session, run_id: str, agent: Agent, system: str, user: str,
-              stream_to: Optional[Message] = None) -> str:
+              stream_to: Message | None = None) -> str:
     """One model call for a run. With stream_to, the reply streams into that
     message as message.delta events while it's being written."""
     jobs.check(run_id)  # stopped between steps
@@ -326,7 +334,7 @@ def _checkpoint(s: Session, run_id: str, key: str, value) -> None:
 
 
 def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent, model: str, pool: list,
-                  rerank_log: list, facts: list[str], *, expected: Optional[str] = None) -> tuple[str, bool]:
+                  rerank_log: list, facts: list[str], *, expected: str | None = None) -> tuple[str, bool]:
     """The draft version, its alternates, the chapter text, the canon facts and the checkpoint
     that marks the draft finished: one transaction, so a restart never writes any of them twice.
 
@@ -384,7 +392,7 @@ def _commit_draft(s: Session, run_id: str, ch: Chapter, prose: str, agent: Agent
 
 
 def _version(s: Session, ch: Chapter, kind: str, text: str, agent: Agent, model: str, note: str = "",
-             draft_id: Optional[str] = None) -> ChapterVersion:
+             draft_id: str | None = None) -> ChapterVersion:
     v = ChapterVersion(chapter_id=ch.id, kind=kind, text=text, word_count=len(text.split()),
                        produced_by=f"agent:{agent.id}", model=model, note=note, draft_id=draft_id)
     s.add(v)
@@ -408,8 +416,8 @@ def _already_kept(s: Session, chapter_id: str, before: str, new_text: str) -> bo
     return False
 
 
-def _set_text(s: Session, ch: Chapter, text: str, status: Optional[str] = None, *,
-              expected: Optional[str] = None) -> bool:
+def _set_text(s: Session, ch: Chapter, text: str, status: str | None = None, *,
+              expected: str | None = None) -> bool:
     """Overwrite the chapter text with an agent's output. Returns False when nothing was written.
 
     The text being replaced is always kept first, as a "snapshot" version (unless the latest
@@ -456,7 +464,7 @@ def _clean_prose(text: str) -> str:
         from core.prose_sanitize import sanitize_manuscript
         body, _ = sanitize_manuscript(text)
         return body.strip()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return re.sub(r"\[(\w+)\].*?\[/\1\]", "", text, flags=re.S).strip()
 
 
@@ -479,7 +487,7 @@ def _visible(text: str) -> str:
     return "\n".join(kept).rstrip()
 
 
-def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str, chapter: Optional[int],
+def _execute(s: Session, run_id: str, project_id: str, agent_id: str, task: str, chapter: int | None,
              payload: dict, followups: list) -> dict:
     agent = s.get(Agent, agent_id)
     if not agent:
@@ -766,8 +774,8 @@ def _chat_spec(s: Session, project_id: str, agent: Agent) -> str:
             f"Your teammates: {team}.")
 
 
-def _handoff(s: Session, project_id: str, thread_id: Optional[str], src: Agent, target: Agent, request: str,
-             chapter: Optional[int], hops: int, run_id: str, followups: list) -> None:
+def _handoff(s: Session, project_id: str, thread_id: str | None, src: Agent, target: Agent, request: str,
+             chapter: int | None, hops: int, run_id: str, followups: list) -> None:
     if not thread_id:
         return
     next_hop = hops + 1
@@ -839,7 +847,7 @@ def execute_action(session: Session, project_id: str, msg: Message, action: str)
         raise
 
 
-def _execute_action(session: Session, project_id: str, msg: Message, action: str, spec: Optional[dict]) -> dict:
+def _execute_action(session: Session, project_id: str, msg: Message, action: str, spec: dict | None) -> dict:
     thread = session.get(Thread, msg.thread_id)
     chapter = thread.chapter if thread else None
     runs: list[Run] = []
@@ -897,7 +905,7 @@ def _execute_action(session: Session, project_id: str, msg: Message, action: str
     return {"ok": True, "runs": [r.id for r in runs], "note": note}
 
 
-def start_pipeline(session: Session, project_id: str, chapter: int, steps: Optional[list] = None) -> Run:
+def start_pipeline(session: Session, project_id: str, chapter: int, steps: list | None = None) -> Run:
     steps = [t for t in (steps or PIPELINE) if t in TASKS]
     first = pick_agent(session, project_id, steps[0], chapter)
     if not first:

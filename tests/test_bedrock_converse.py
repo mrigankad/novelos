@@ -1,8 +1,7 @@
 """Contract tests for AWS Bedrock via the Converse / ConverseStream API (boto3 mocked)."""
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import LLMClient, LLMError
 
 

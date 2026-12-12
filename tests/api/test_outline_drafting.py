@@ -6,8 +6,7 @@ import pytest
 from sqlmodel import Session
 
 from server import llm
-from server.agents import outline
-from server.agents import runtime
+from server.agents import outline, runtime
 from server.db import engine
 from server.models import Chapter, Run
 

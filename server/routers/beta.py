@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime, timezone
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -34,23 +33,23 @@ REACTIONS = ("none", "love", "confused", "bored", "hooked")
 class RoundIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     chapters: list[int] = Field(min_length=1)
-    closes_at: Optional[datetime] = None
+    closes_at: datetime | None = None
 
 
 class ReaderIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    email: Optional[str] = None
+    email: str | None = None
 
 
 class ReaderOut(BaseModel):
     id: str
     round_id: str
     name: str
-    email: Optional[str]
+    email: str | None
     token: str
     link: str
     invited_at: str
-    last_seen_at: Optional[str]
+    last_seen_at: str | None
     furthest_chapter: int
     finished: bool
     comments: int = 0
@@ -62,7 +61,7 @@ class RoundOut(BaseModel):
     chapters: list[int]
     status: str
     created_at: str
-    closes_at: Optional[str]
+    closes_at: str | None
     readers: list[ReaderOut] = []
 
 
@@ -73,8 +72,8 @@ class CommentOut(BaseModel):
     reader_name: str = ""
     chapter: int
     quote: str
-    from_offset: Optional[int]
-    to_offset: Optional[int]
+    from_offset: int | None
+    to_offset: int | None
     body: str
     reaction: str
     created_at: str
@@ -88,8 +87,8 @@ class ToMemoryIn(BaseModel):
 class CommentIn(BaseModel):
     chapter: int
     quote: str = Field(default="", max_length=2000)
-    from_offset: Optional[int] = None
-    to_offset: Optional[int] = None
+    from_offset: int | None = None
+    to_offset: int | None = None
     body: str = Field(default="", max_length=4000)
     reaction: str = "none"
 
@@ -100,7 +99,7 @@ class ProgressIn(BaseModel):
     seconds: int = Field(default=0, ge=0, le=3600)
 
 
-def _iso(d: Optional[datetime]) -> Optional[str]:
+def _iso(d: datetime | None) -> str | None:
     return d.isoformat() if d else None
 
 
@@ -219,9 +218,9 @@ def remove_reader(project_id: str, reader_id: str, session: Session = Depends(ge
 # ---- author: comments ---------------------------------------------------------------
 
 @router.get(P + "/comments", response_model=list[CommentOut])
-def list_comments(project_id: str, round_id: Optional[str] = None, chapter: Optional[int] = None,
-                  reader_id: Optional[str] = None, reaction: Optional[str] = None,
-                  resolved: Optional[bool] = None, session: Session = Depends(get_session)):
+def list_comments(project_id: str, round_id: str | None = None, chapter: int | None = None,
+                  reader_id: str | None = None, reaction: str | None = None,
+                  resolved: bool | None = None, session: Session = Depends(get_session)):
     _project(session, project_id)
     q = (select(BetaComment, BetaReader.name).join(BetaReader, BetaReader.id == BetaComment.reader_id)
          .join(BetaRound, BetaRound.id == BetaComment.round_id).where(BetaRound.project_id == project_id))
@@ -269,7 +268,7 @@ def comment_to_memory(project_id: str, cid: str, body: ToMemoryIn | None = None,
 
 
 @router.post(P + "/summarize", status_code=202)
-def summarize(project_id: str, round_id: Optional[str] = None, session: Session = Depends(get_session)):
+def summarize(project_id: str, round_id: str | None = None, session: Session = Depends(get_session)):
     _project(session, project_id)
     if round_id:
         _round(session, project_id, round_id)
@@ -283,7 +282,7 @@ def summarize(project_id: str, round_id: Optional[str] = None, session: Session 
 # ---- author: insights -------------------------------------------------------------
 
 @router.get(P + "/insights")
-def insights(project_id: str, round_id: Optional[str] = None, session: Session = Depends(get_session)):
+def insights(project_id: str, round_id: str | None = None, session: Session = Depends(get_session)):
     _project(session, project_id)
     rounds = session.exec(select(BetaRound).where(BetaRound.project_id == project_id)).all()
     if round_id:

@@ -22,8 +22,8 @@ from __future__ import annotations
 import base64
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 import httpx
 
@@ -80,28 +80,27 @@ IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
 def _download(url: str) -> bytes:
     """Fetch a generated image. Only image types, and at most MAX_IMAGE_BYTES, are accepted;
     the body is streamed so an oversized response is cut off, not buffered whole."""
-    with httpx.Client(timeout=60.0, follow_redirects=True) as c:
-        with c.stream("GET", url) as r:
-            r.raise_for_status()
-            ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
-            if ctype not in IMAGE_TYPES:
-                raise ImageGenError("The provider's image link did not return an image.")
-            try:
-                declared = int(r.headers.get("content-length") or 0)
-            except ValueError:
-                declared = 0
-            if declared > MAX_IMAGE_BYTES:
+    with httpx.Client(timeout=60.0, follow_redirects=True) as c, c.stream("GET", url) as r:
+        r.raise_for_status()
+        ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype not in IMAGE_TYPES:
+            raise ImageGenError("The provider's image link did not return an image.")
+        try:
+            declared = int(r.headers.get("content-length") or 0)
+        except ValueError:
+            declared = 0
+        if declared > MAX_IMAGE_BYTES:
+            raise ImageGenError("The generated image is larger than 15 MB.")
+        buf = bytearray()
+        for chunk in r.iter_bytes():
+            buf.extend(chunk)
+            if len(buf) > MAX_IMAGE_BYTES:
                 raise ImageGenError("The generated image is larger than 15 MB.")
-            buf = bytearray()
-            for chunk in r.iter_bytes():
-                buf.extend(chunk)
-                if len(buf) > MAX_IMAGE_BYTES:
-                    raise ImageGenError("The generated image is larger than 15 MB.")
-            return bytes(buf)
+        return bytes(buf)
 
 
 def generate(provider: str, prompt: str, *, aspect: str = "2:3", model: str = "", api_key: str = "",
-             base_url: str = "", http: Optional[httpx.Client] = None, sleep=time.sleep,
+             base_url: str = "", http: httpx.Client | None = None, sleep=time.sleep,
              download: Fetch = _download) -> bytes:
     """Return the image bytes for one generation, or raise ImageGenError with a readable message."""
     if provider not in PROVIDERS:

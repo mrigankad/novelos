@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -14,7 +13,7 @@ class Suggestion(SQLModel, table=True):
     id: str = id_field()
     project_id: str = fk("project")
     chapter: int = Field(index=True)
-    run_id: Optional[str] = Field(default=None, index=True, nullable=True)
+    run_id: str | None = Field(default=None, index=True, nullable=True)
     quote: str = ""  # the exact original span
     replacement: str = ""
     reason: str = ""

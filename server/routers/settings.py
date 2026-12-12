@@ -11,7 +11,7 @@ import os
 import shutil
 import time
 import urllib.request
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -290,14 +290,14 @@ class ConnectionIn(BaseModel):
     base_url: str = ""
     api_key: str = ""
     default_model: str = ""
-    is_default: Optional[bool] = None
+    is_default: bool | None = None
 
 
 class ConnectionPatch(BaseModel):
-    label: Optional[str] = None
-    base_url: Optional[str] = None
-    api_key: Optional[str] = None  # empty keeps the stored key
-    default_model: Optional[str] = None
+    label: str | None = None
+    base_url: str | None = None
+    api_key: str | None = None  # empty keeps the stored key
+    default_model: str | None = None
 
 
 def out(c: Connection) -> dict:
@@ -322,7 +322,7 @@ def _probe_local_ollama(base: str) -> bool:
     try:
         with urllib.request.urlopen(f"{base}/api/tags", timeout=0.6):  # noqa: S310 - local probe
             ok = True
-    except Exception:  # noqa: BLE001
+    except Exception:
         ok = False
     _probe_cache[base] = (time.monotonic(), ok)
     return ok
@@ -527,7 +527,7 @@ def test_connection(cid: str, session: Session = Depends(get_session)) -> dict:
         client = llm.client_for(route, max_tokens=40)
         text = client.complete(system="You are a terse assistant.",
                                user="Say hello to a novelist in one short sentence.")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         friendly = _friendly(e)
         _last_test[c.provider] = {"ok": False, "unreachable": friendly.startswith("Couldn't reach")}
         return {"ok": False, "latency_ms": int((time.perf_counter() - t0) * 1000), "error": friendly,
@@ -568,7 +568,7 @@ class RoleIn(BaseModel):
     temperature: float = 0.7
 
 
-def _role_out(role: str, rd: Optional[RoleDefault]) -> dict:
+def _role_out(role: str, rd: RoleDefault | None) -> dict:
     return {"role": role, "provider": rd.provider if rd else "", "model": rd.model if rd else "",
             "temperature": rd.temperature if rd else 0.7}
 
@@ -609,10 +609,10 @@ SAMPLES = {
 
 
 class PlaygroundIn(BaseModel):
-    connection_id: Optional[str] = None
-    provider: Optional[str] = None
+    connection_id: str | None = None
+    provider: str | None = None
     model: str = ""
-    role: Optional[str] = None
+    role: str | None = None
     prompt: str = ""
     max_tokens: int = 300
 
@@ -623,7 +623,7 @@ def _sse(data: dict) -> str:
 
 @router.post("/playground")
 def playground(body: PlaygroundIn, session: Session = Depends(get_session)) -> StreamingResponse:
-    route: Optional[llm.Route]
+    route: llm.Route | None
     if body.provider:
         check_provider(body.provider)
     if body.connection_id:
@@ -644,7 +644,7 @@ def playground(body: PlaygroundIn, session: Session = Depends(get_session)) -> S
             for chunk in llm.stream(route, system, prompt, max_tokens=max_tokens):
                 chars += len(chunk)
                 yield _sse({"text": chunk})
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             yield _sse({"error": _friendly(e)})
             return
         secs = max(time.perf_counter() - t0, 1e-3)

@@ -35,8 +35,17 @@ _REDIRECT_CODES = (301, 302, 303, 307, 308)
 # Test seam: an httpx transport (e.g. httpx.MockTransport). None uses the network.
 _transport: httpx.BaseTransport | None = None
 
-__all__ = ["Page", "FetchError", "RobotsDisallowed", "fetch", "extract", "allowed", "backend_name",
-           "check_url", "is_public_ip"]
+__all__ = [
+    "FetchError",
+    "Page",
+    "RobotsDisallowed",
+    "allowed",
+    "backend_name",
+    "check_url",
+    "extract",
+    "fetch",
+    "is_public_ip",
+]
 
 
 class FetchError(Exception):
@@ -83,7 +92,7 @@ class _Extractor(HTMLParser):
         self.buf = []
         self.heading = False
 
-    def handle_starttag(self, tag, attrs):  # noqa: ANN001
+    def handle_starttag(self, tag, attrs):
         if tag in _SKIP:
             if tag not in _VOID:
                 self.skip_depth += 1
@@ -101,7 +110,7 @@ class _Extractor(HTMLParser):
             if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
                 self.heading = True
 
-    def handle_endtag(self, tag):  # noqa: ANN001
+    def handle_endtag(self, tag):
         if tag in _SKIP:
             self.skip_depth = max(0, self.skip_depth - 1)
             return
@@ -110,7 +119,7 @@ class _Extractor(HTMLParser):
         if not self.skip_depth and tag in _BLOCK:
             self._flush()
 
-    def handle_data(self, data):  # noqa: ANN001
+    def handle_data(self, data):
         if self.in_title:
             self.title += data
             return
@@ -124,7 +133,7 @@ def extract(html: str, url: str = "") -> Page:
     try:
         p.feed(html)
         p.close()
-    except Exception:  # noqa: BLE001 - malformed HTML still yields what we parsed
+    except Exception:
         pass
     p._flush()
     text = "\n\n".join(p.blocks)[:MAX_CHARS]
@@ -215,17 +224,16 @@ def _get_once(url: str, headers: dict[str, str], max_bytes: int = MAX_BYTES) -> 
     host, addrs = _resolve_checked(url)
     transport = _PinnedTransport(host, addrs[0], _transport)
     with httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers=headers,
-                      transport=transport) as c:
-        with c.stream("GET", url) as r:
-            chunks, size, truncated = [], 0, False
-            for chunk in r.iter_bytes():
-                size += len(chunk)
-                if size > max_bytes:
-                    truncated = True
-                    break
-                chunks.append(chunk)
-            return _Raw(url=url, status=r.status_code, headers=r.headers, body=b"".join(chunks),
-                        truncated=truncated)
+                      transport=transport) as c, c.stream("GET", url) as r:
+        chunks, size, truncated = [], 0, False
+        for chunk in r.iter_bytes():
+            size += len(chunk)
+            if size > max_bytes:
+                truncated = True
+                break
+            chunks.append(chunk)
+        return _Raw(url=url, status=r.status_code, headers=r.headers, body=b"".join(chunks),
+                    truncated=truncated)
 
 
 def _get_checked(url: str, headers: dict[str, str], max_bytes: int = MAX_BYTES) -> _Raw:
@@ -361,14 +369,14 @@ def _close_browsers() -> None:
         for closer in (b.close, pw.stop):
             try:
                 closer()
-            except Exception:  # noqa: BLE001 - best effort at shutdown
+            except Exception:
                 pass
 
 
 atexit.register(_close_browsers)
 
 
-def route_guard(route, request) -> None:  # noqa: ANN001 - Playwright Route / Request
+def route_guard(route, request) -> None:
     """Playwright request hook. Only top-level documents go out, and only to public
     addresses; scripts, images, XHR and everything else are aborted. The document is
     fetched here through the pinned client (not by Chromium, which would resolve DNS a
@@ -397,7 +405,7 @@ def _fetch_playwright(url: str) -> Page:
             raise FetchError(f"HTTP {resp.status} for {url}")
         try:
             page.wait_for_load_state("networkidle", timeout=3000)
-        except Exception:  # noqa: BLE001 - busy pages never go idle; use what rendered
+        except Exception:
             pass
         html = page.content()[:MAX_BYTES]
         return extract(html, page.url)
@@ -419,7 +427,7 @@ def fetch(url: str) -> Page:
                 return _fetch_playwright(url)
             except FetchError:
                 raise
-            except Exception:  # noqa: BLE001 - chromium missing or crashed: fall back
+            except Exception:
                 pass
         try:
             return _fetch_http(url)

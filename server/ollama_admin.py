@@ -8,13 +8,14 @@ from __future__ import annotations
 import json
 import re
 import time
-from typing import Any, Iterator, Optional
+from collections.abc import Iterator
+from typing import Any
 
 import httpx
 
 from core.llm_client import ollama_local_base
 
-TRANSPORT: Optional[httpx.BaseTransport] = None  # injected by tests
+TRANSPORT: httpx.BaseTransport | None = None  # injected by tests
 MODEL_RE = re.compile(r"^[a-zA-Z0-9._:/-]{1,120}$")
 NOT_RUNNING = "Ollama isn't running. Start Ollama, or install it from ollama.com/download."
 PROGRESS_INTERVAL = 0.2  # at most ~5 progress events per second
@@ -43,14 +44,14 @@ def valid_model(name: str) -> bool:
     return bool(MODEL_RE.match(name or "")) and ".." not in name
 
 
-def resolve_base(base_url: Optional[str]) -> str:
+def resolve_base(base_url: str | None) -> str:
     root = (base_url or "").strip().rstrip("/") or ollama_local_base()
     if not root.startswith(("http://", "https://")):
         root = "http://" + root
     return root[:-3] if root.endswith("/v1") else root
 
 
-def _client(base: str, read_timeout: Optional[float] = 10.0) -> httpx.Client:
+def _client(base: str, read_timeout: float | None = 10.0) -> httpx.Client:
     timeout = httpx.Timeout(10.0, read=read_timeout, connect=3.0)
     return httpx.Client(base_url=base, timeout=timeout, transport=TRANSPORT)
 
@@ -64,7 +65,7 @@ def human_size(n: int) -> str:
     return f"{size:.1f} TB"
 
 
-def list_installed(base_url: Optional[str]) -> dict[str, Any]:
+def list_installed(base_url: str | None) -> dict[str, Any]:
     base = resolve_base(base_url)
     empty = {"reachable": False, "base_url": base, "version": "", "models": [], "running": []}
     try:
@@ -97,7 +98,7 @@ def list_installed(base_url: Optional[str]) -> dict[str, Any]:
             "running": running, "error": None}
 
 
-def delete_model(base_url: Optional[str], name: str) -> None:
+def delete_model(base_url: str | None, name: str) -> None:
     try:
         with _client(resolve_base(base_url)) as c:
             r = c.request("DELETE", "/api/delete", json={"model": name})
@@ -113,7 +114,7 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-def pull_events(base_url: Optional[str], model: str) -> Iterator[str]:
+def pull_events(base_url: str | None, model: str) -> Iterator[str]:
     """Yield SSE strings: throttled ``progress`` events, then ``done`` or ``error``."""
     last_emit = 0.0
     last_status = None

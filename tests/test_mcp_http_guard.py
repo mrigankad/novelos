@@ -11,7 +11,7 @@ from server import mcp_server
 TOKEN = "t0k3n-for-tests"
 
 
-async def _inner(scope, receive, send):  # noqa: ANN001 - stands in for the MCP app
+async def _inner(scope, receive, send):
     await PlainTextResponse("inner-ok")(scope, receive, send)
 
 

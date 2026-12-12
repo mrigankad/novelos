@@ -48,7 +48,7 @@ def make_ui(root: Path) -> Path:
     return root
 
 
-def fake_api(scope, receive, send):  # noqa: ANN001
+def fake_api(scope, receive, send):
     """Stands in for the FastAPI app behind UIApp."""
     raise AssertionError("UIApp should not call the API for this path")
 
@@ -158,7 +158,7 @@ def test_unknown_and_traversal_paths_are_not_found(ui):
 def test_uiapp_serves_pages_and_passes_api_through(ui):
     seen: list[str] = []
 
-    async def api(scope, receive, send):  # noqa: ANN001
+    async def api(scope, receive, send):
         seen.append(scope["path"])
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"api"})
@@ -187,7 +187,7 @@ def start_engine(tmp: Path, *extra: str, ui: Path | None = None, parent: int | N
                             stdin=subprocess.DEVNULL, text=True, encoding="utf-8")
 
 
-def read_lines(proc: subprocess.Popen) -> "queue.Queue[str]":
+def read_lines(proc: subprocess.Popen) -> queue.Queue[str]:
     q: queue.Queue[str] = queue.Queue()
 
     def pump() -> None:
@@ -211,7 +211,7 @@ def request(url: str, *, method: str = "GET", headers: dict | None = None):
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):  # noqa: ANN002, ANN003
+    def redirect_request(self, *args, **kwargs):
         return None
 
 

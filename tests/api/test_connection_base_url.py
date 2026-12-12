@@ -22,8 +22,8 @@ def test_settings_api_refuses_metadata_endpoint_on_update(client):
 
 def test_models_listing_never_contacts_a_stored_bad_endpoint(client, monkeypatch):
     from core import model_catalog
-    from server.models import Connection
     from server import db
+    from server.models import Connection
     created = client.post("/api/settings/connections", json={"provider": "openai_compatible",
                                                     "base_url": "https://api.example.com/v1",
                                                     "api_key": "sk-test", "default_model": "m"})

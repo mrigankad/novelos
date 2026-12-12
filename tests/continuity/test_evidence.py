@@ -9,13 +9,13 @@ import re
 import time
 
 import pytest
+from plant import PLANTS, POSITIONS, build, detected, manuscript, oracle_claims
 from sqlmodel import Session, select
 
 from server import llm
 from server.db import engine
 from server.models import Run
 from server.services import guardian_evidence as ge
-from plant import PLANTS, POSITIONS, build, detected, manuscript, oracle_claims
 
 
 def _sentence_number(user: str, quote: str) -> int:

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import zipfile
 from io import BytesIO
-from typing import List
 from xml.sax.saxutils import escape, quoteattr
 
 from compile_book import CompiledBook, inline_runs
@@ -62,7 +61,7 @@ def _twips_from_em(em: float, size_pt: float) -> int:
 
 
 def _paragraph_properties(style: Style) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if style.page_break_before:
         parts.append("<w:pageBreakBefore/>")
     parts.append(f'<w:jc w:val="{_ALIGN.get(style.align, "left")}"/>')
@@ -113,7 +112,7 @@ def _paragraph(text: str, style: Style) -> str:
 
 
 def _document(book: CompiledBook, sheet: StyleSheet) -> str:
-    body: List[str] = [_paragraph(book.title, sheet.get("title"))]
+    body: list[str] = [_paragraph(book.title, sheet.get("title"))]
 
     byline = " · ".join(p for p in (book.author, book.genre) if p)
     if byline:

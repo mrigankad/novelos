@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
@@ -23,7 +21,7 @@ P = "/projects/{project_id}/codex/proposals"
 
 
 class ProposeIn(BaseModel):
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
 
 class ProposalOut(BaseModel):
@@ -31,7 +29,7 @@ class ProposalOut(BaseModel):
     name: str
     kind: str
     summary: str
-    first_chapter: Optional[int]
+    first_chapter: int | None
     evidence: str
     status: str
     created_at: str

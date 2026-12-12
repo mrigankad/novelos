@@ -32,9 +32,9 @@ os.environ.pop("NOVEL_OS_PASSWORD", None)
 os.environ.pop("NOVEL_OS_DATABASE_URL", None)
 
 from fastapi.testclient import TestClient  # noqa: E402
+from plant import PLANTS, POSITIONS, build, detected  # noqa: E402
 from sqlmodel import Session  # noqa: E402
 
-from plant import PLANTS, POSITIONS, build, detected  # noqa: E402
 from server.db import engine, reset_engine  # noqa: E402
 from server.main import create_app  # noqa: E402
 from server.services import guardian_evidence as ge  # noqa: E402
@@ -51,7 +51,7 @@ def _model_pass(pid: str, errors: list[str]) -> None:
         with Session(engine()) as s:
             agent = ge.guardian_agent(s, pid)
             ge.run_check(s, pid, "bench", agent)
-    except Exception as e:  # noqa: BLE001 - a failed model call is a miss, reported below
+    except Exception as e:
         errors.append(f"{type(e).__name__}: {e}")
 
 

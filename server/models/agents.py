@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import JSON, Column, Index
 from sqlmodel import Field, SQLModel
@@ -45,24 +44,24 @@ class Memory(SQLModel, table=True):
     id: str = id_field()
     project_id: str = fk("project")
     # Deleting an agent keeps its memories: they become shared project memory (agent_id NULL).
-    agent_id: Optional[str] = Field(default=None, foreign_key="agent.id", index=True, nullable=True,
+    agent_id: str | None = Field(default=None, foreign_key="agent.id", index=True, nullable=True,
                                     ondelete="SET NULL")
     kind: str = Field(index=True)
     content: str
-    chapter: Optional[int] = Field(default=None, index=True)
+    chapter: int | None = Field(default=None, index=True)
     source: str = ""  # message:<id> | chapter:<n> | research:<id> | author
     importance: float = 0.5  # 0..1, used in recall ranking
     pinned: bool = False
-    embedding: Optional[list] = Field(default=None, sa_column=Column(JSON, nullable=True))
+    embedding: list | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     created_at: datetime = created_field()
-    last_recalled_at: Optional[datetime] = None
+    last_recalled_at: datetime | None = None
     recall_count: int = 0
     # Bi-temporal validity (Zep/Graphiti style): the fact holds from valid_from_chapter
     # up to, not including, valid_to_chapter. NULL valid_to means still current. A retcon
     # closes the old row and points superseded_by at its replacement instead of deleting it.
     valid_from_chapter: int = Field(default=0)
-    valid_to_chapter: Optional[int] = Field(default=None, nullable=True)
-    superseded_by: Optional[str] = Field(default=None, nullable=True)
+    valid_to_chapter: int | None = Field(default=None, nullable=True)
+    superseded_by: str | None = Field(default=None, nullable=True)
 
 
 class Thread(SQLModel, table=True):
@@ -71,7 +70,7 @@ class Thread(SQLModel, table=True):
     id: str = id_field()
     project_id: str = fk("project")
     title: str = ""
-    chapter: Optional[int] = Field(default=None, index=True)
+    chapter: int | None = Field(default=None, index=True)
     kind: str = "room"  # room | direct | research
     created_at: datetime = created_field()
     updated_at: datetime = Field(default_factory=now)
@@ -91,7 +90,7 @@ class Message(SQLModel, table=True):
     intent: str = "note"
     # quick replies the author can click: [{"label": "...", "action": "..."}]
     actions: list = json_field([])
-    run_id: Optional[str] = Field(default=None, foreign_key="run.id", nullable=True)
+    run_id: str | None = Field(default=None, foreign_key="run.id", nullable=True)
     created_at: datetime = created_field()
 
 
@@ -100,9 +99,9 @@ class Run(SQLModel, table=True):
 
     id: str = id_field()
     project_id: str = fk("project")
-    agent_id: Optional[str] = Field(default=None, foreign_key="agent.id", nullable=True, ondelete="SET NULL")
+    agent_id: str | None = Field(default=None, foreign_key="agent.id", nullable=True, ondelete="SET NULL")
     task: str  # draft | revise | edit | check | plan | research | voice | chat
-    chapter: Optional[int] = None
+    chapter: int | None = None
     status: str = "queued"  # queued | running | done | failed | cancelled
     input: dict = json_field()
     output: dict = json_field()
@@ -115,4 +114,4 @@ class Run(SQLModel, table=True):
     tokens_in: int = 0
     tokens_out: int = 0
     created_at: datetime = created_field()
-    finished_at: Optional[datetime] = None
+    finished_at: datetime | None = None

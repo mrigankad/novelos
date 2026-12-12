@@ -7,12 +7,13 @@ to a prompt marker shows up as a failing test instead of a silent E2E flake.
 import json
 import re
 
-import pytest
-
 import llm_fake
+import pytest
 from llm_client import LLMClient, LLMError
-from server.agents import judge, memory as mem, outline, rerank, reflect, suggest
+
 from server.agents import extract as codex_extract
+from server.agents import judge, outline, reflect, rerank, suggest
+from server.agents import memory as mem
 
 CHAPTER = (
     "Mara reached the harbour before dawn and found the boat gone. She stood on the wet planks for a long "

@@ -33,13 +33,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, select
 
 from ..config import settings
-
 from ..models.agents import Agent, Memory, Message, Thread
 from ..models.audio_extra import AudioCast, AudioTrack, Pronunciation
 from ..models.base import new_id, now
 from ..models.beta_extra import BetaComment, BetaProgress, BetaReader, BetaRound
 from ..models.book import (
-    Chapter, ChapterVersion, CodexEntry, CodexLink, ContinuityExemption, Media, PlotThread, Project,
+    Chapter,
+    ChapterVersion,
+    CodexEntry,
+    CodexLink,
+    ContinuityExemption,
+    Media,
+    PlotThread,
+    Project,
 )
 from ..models.codex_extra import CodexProposal
 from ..models.continuity_extra import EntityState, GuardianFinding
@@ -47,7 +53,14 @@ from ..models.judge_extra import VersionDecision
 from ..models.publish_extra import MarketingAsset
 from ..models.settings_extra import RoleDefault
 from ..models.studio import (
-    BookMetadata, Connection, CoverDesign, Release, ResearchSource, ResearchTask, VoiceProfile, VoiceSample,
+    BookMetadata,
+    Connection,
+    CoverDesign,
+    Release,
+    ResearchSource,
+    ResearchTask,
+    VoiceProfile,
+    VoiceSample,
 )
 from ..models.suggest_extra import Suggestion
 from ..publish import media as store

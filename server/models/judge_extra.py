@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -24,4 +23,4 @@ class VersionDecision(SQLModel, table=True):
     judge_prefers: str = ""
     decision: str = Field(default="", index=True)
     created_at: datetime = created_field()
-    decided_at: Optional[datetime] = None
+    decided_at: datetime | None = None

@@ -9,7 +9,7 @@ An empty provider means "use the default route" and is always allowed.
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 from fastapi import HTTPException
 

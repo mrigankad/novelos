@@ -15,8 +15,9 @@ name and returns a Provider. Nothing outside scripts/eval depends on this module
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional, Protocol
+from typing import Protocol
 
 BILLING_TOKENS = "per-token"  # billed per token by the provider's price list
 BILLING_SUBSCRIPTION = "subscription"  # flat plan (Claude login, Ollama Cloud): tokens counted, no $ estimate
@@ -26,8 +27,8 @@ BILLING_FREE = "free"  # the stub: no cost at all
 @dataclass
 class Reply:
     text: str
-    input_tokens: Optional[int] = None  # None when the provider did not report usage
-    output_tokens: Optional[int] = None
+    input_tokens: int | None = None  # None when the provider did not report usage
+    output_tokens: int | None = None
 
 
 class Provider(Protocol):
@@ -35,7 +36,7 @@ class Provider(Protocol):
     model: str
     billing: str
 
-    def complete(self, system: str, user: str, max_tokens: Optional[int] = None) -> Reply: ...
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> Reply: ...
 
 
 # ---- stub ---------------------------------------------------------------------------------
@@ -73,7 +74,7 @@ class StubProvider:
     def __init__(self, model: str = "") -> None:
         self.model = model or "stub"
 
-    def complete(self, system: str, user: str, max_tokens: Optional[int] = None) -> Reply:
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> Reply:
         return Reply(self._respond(system, user))
 
     def _respond(self, system: str, user: str) -> str:
@@ -117,7 +118,7 @@ class ClientProvider:
         self._client = LLMClient(provider=client_provider, model=model or None)
         self.model = self._client.model
 
-    def complete(self, system: str, user: str, max_tokens: Optional[int] = None) -> Reply:
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> Reply:
         text = self._client.complete(system=system, user=user, max_tokens=max_tokens)
         usage = self._client.last_usage or {}
         inp, out = usage.get("input"), usage.get("output")

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import difflib
 import re
-from typing import Optional
 
 from sqlmodel import Session, select
 
@@ -36,7 +35,7 @@ def changed_words(old: str, new: str) -> int:
     return changed
 
 
-def last_version(session: Session, chapter_id: str) -> Optional[ChapterVersion]:
+def last_version(session: Session, chapter_id: str) -> ChapterVersion | None:
     return session.exec(
         select(ChapterVersion).where(ChapterVersion.chapter_id == chapter_id)
         .order_by(ChapterVersion.created_at.desc())
@@ -44,7 +43,7 @@ def last_version(session: Session, chapter_id: str) -> Optional[ChapterVersion]:
 
 
 def snapshot(session: Session, ch: Chapter, kind: str = "snapshot", note: str = "",
-             produced_by: str = "author", text: Optional[str] = None) -> ChapterVersion:
+             produced_by: str = "author", text: str | None = None) -> ChapterVersion:
     """Record a version of the chapter. `text` defaults to the chapter's current text; pass it when the
     caller must record the text it is about to overwrite, not whatever the object holds now."""
     body = ch.text if text is None else text
@@ -54,7 +53,7 @@ def snapshot(session: Session, ch: Chapter, kind: str = "snapshot", note: str = 
     return v
 
 
-def maybe_auto_snapshot(session: Session, ch: Chapter, previous_text: str) -> Optional[ChapterVersion]:
+def maybe_auto_snapshot(session: Session, ch: Chapter, previous_text: str) -> ChapterVersion | None:
     """Snapshot when the text has moved more than AUTO_SNAPSHOT_WORDS since the last version."""
     last = last_version(session, ch.id)
     base = last.text if last else previous_text if previous_text else ""

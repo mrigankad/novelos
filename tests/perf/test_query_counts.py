@@ -28,7 +28,7 @@ ENDPOINTS = [
 def _statements(client, engine, url: str) -> int:
     seen: list[str] = []
 
-    def before(conn, cursor, statement, params, context, executemany):  # noqa: ANN001
+    def before(conn, cursor, statement, params, context, executemany):
         seen.append(statement)
 
     event.listen(engine, "before_cursor_execute", before)

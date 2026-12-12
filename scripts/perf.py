@@ -25,11 +25,11 @@ import statistics
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -139,8 +139,17 @@ def _codex_plan(rng: random.Random, n: int) -> list[tuple[str, str]]:
 def seed(session, scale: float = 1.0, rng_seed: int = 1234) -> Seeded:
     """Fill an empty, migrated database. Every count is multiplied by `scale`."""
     from server.models import (
-        Agent, Chapter, ChapterVersion, CodexEntry, EntityState, GuardianFinding, Memory, Message,
-        PlotThread, Project, Thread,
+        Agent,
+        Chapter,
+        ChapterVersion,
+        CodexEntry,
+        EntityState,
+        GuardianFinding,
+        Memory,
+        Message,
+        PlotThread,
+        Project,
+        Thread,
     )
     from server.models.base import now
     from server.services import book as svc

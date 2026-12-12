@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -35,14 +35,14 @@ class AgentIn(BaseModel):
 
 
 class AgentPatch(BaseModel):
-    name: Optional[str] = None
-    brief: Optional[str] = None
-    provider: Optional[str] = None
-    model: Optional[str] = None
-    temperature: Optional[float] = None
-    use_voice_dna: Optional[bool] = None
-    autonomy: Optional[Autonomy] = None
-    enabled: Optional[bool] = None
+    name: str | None = None
+    brief: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    temperature: float | None = None
+    use_voice_dna: bool | None = None
+    autonomy: Autonomy | None = None
+    enabled: bool | None = None
 
 
 class AgentOut(BaseModel):
@@ -64,9 +64,9 @@ class AgentOut(BaseModel):
 
 class RunOut(BaseModel):
     id: str
-    agent_id: Optional[str]
+    agent_id: str | None
     task: str
-    chapter: Optional[int]
+    chapter: int | None
     status: str
     error: str
     provider: str
@@ -75,19 +75,19 @@ class RunOut(BaseModel):
     tokens_out: int
     output: dict
     created_at: str
-    finished_at: Optional[str]
+    finished_at: str | None
     retryable: bool = False  # a failed run the UI may offer to re-submit
     resume_count: int = 0
 
 
 class TaskIn(BaseModel):
     task: str
-    chapter: Optional[int] = None
+    chapter: int | None = None
     instruction: str = ""
 
 
 class AssigneeIn(BaseModel):
-    agent_id: Optional[str] = None
+    agent_id: str | None = None
 
 
 class AutonomyIn(BaseModel):
@@ -95,7 +95,7 @@ class AutonomyIn(BaseModel):
 
 
 class PipelineIn(BaseModel):
-    steps: Optional[list[str]] = None
+    steps: list[str] | None = None
 
 
 def _project(s: Session, pid: str) -> Project:
@@ -249,7 +249,7 @@ def start_task(pid: str, aid: str, body: TaskIn, s: Session = Depends(get_sessio
 
 
 @router.post("/projects/{pid}/chapters/{n}/tasks/{task}", response_model=RunOut, status_code=202)
-def start_chapter_task(pid: str, n: int, task: str, body: Optional[TaskIn] = None, s: Session = Depends(get_session)):
+def start_chapter_task(pid: str, n: int, task: str, body: TaskIn | None = None, s: Session = Depends(get_session)):
     """Plan / Draft / Edit / Check buttons: the right agent for the chapter picks it up."""
     _chapter(s, pid, n)
     if task not in runtime.TASKS:
@@ -261,7 +261,7 @@ def start_chapter_task(pid: str, n: int, task: str, body: Optional[TaskIn] = Non
 
 
 @router.post("/projects/{pid}/chapters/{n}/pipeline", response_model=RunOut, status_code=202)
-def pipeline(pid: str, n: int, body: Optional[PipelineIn] = None, s: Session = Depends(get_session)):
+def pipeline(pid: str, n: int, body: PipelineIn | None = None, s: Session = Depends(get_session)):
     _chapter(s, pid, n)
     try:
         return run_out(runtime.start_pipeline(s, pid, n, body.steps if body else None))
@@ -279,7 +279,7 @@ def room_chapters(pid: str, s: Session = Depends(get_session)):
 
 
 @router.get("/projects/{pid}/runs", response_model=list[RunOut])
-def list_runs(pid: str, chapter: Optional[int] = None, agent_id: Optional[str] = None, limit: int = 50,
+def list_runs(pid: str, chapter: int | None = None, agent_id: str | None = None, limit: int = 50,
               s: Session = Depends(get_session)):
     q = select(Run).where(Run.project_id == pid)
     if chapter is not None:

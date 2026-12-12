@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -29,14 +28,14 @@ class ProjectIn(BaseModel):
 
 
 class ProjectPatch(BaseModel):
-    title: Optional[str] = None
-    author: Optional[str] = None
-    genre: Optional[str] = None
-    premise: Optional[str] = None
-    bible: Optional[dict] = None
-    target_words: Optional[int] = None
-    status: Optional[str] = None
-    quiet_mode: Optional[bool] = None
+    title: str | None = None
+    author: str | None = None
+    genre: str | None = None
+    premise: str | None = None
+    bible: dict | None = None
+    target_words: int | None = None
+    status: str | None = None
+    quiet_mode: bool | None = None
 
 
 class ProjectOut(BaseModel):
@@ -52,7 +51,7 @@ class ProjectOut(BaseModel):
     word_count: int = 0
     chapter_count: int = 0
     # Selected cover design (or the newest), for Library thumbnails.
-    cover: Optional[dict] = None
+    cover: dict | None = None
     updated_at: str
 
 
@@ -90,8 +89,8 @@ def _totals(session: Session, ids: list[str]) -> dict[str, tuple[int, int]]:
     return {pid: (int(words), int(count)) for pid, words, count in rows}
 
 
-def _out(session: Session, p: Project, cover: Optional[dict] = None,
-         totals: Optional[tuple[int, int]] = None) -> ProjectOut:
+def _out(session: Session, p: Project, cover: dict | None = None,
+         totals: tuple[int, int] | None = None) -> ProjectOut:
     if totals is None:
         words, count = session.exec(
             select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id))
@@ -156,7 +155,7 @@ def set_draft_candidates(project_id: str, body: DraftCandidatesIn, session: Sess
     return _out(session, p)
 
 
-def project_files_dir(project_id: str) -> Optional[Path]:
+def project_files_dir(project_id: str) -> Path | None:
     """The directory holding a project's media, covers and audio (<media_dir>/<project>/, with
     audio under audio/). None unless it resolves to a folder strictly inside the media dir, which
     itself sits inside the data dir: a crafted id can never point the delete elsewhere."""

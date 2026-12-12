@@ -13,8 +13,8 @@ from context_pack import (  # noqa: E402
     slice_chapter_for_llm,
 )
 from state_manager import (  # noqa: E402
-    Character,
     ChapterState,
+    Character,
     CodexEntry,
     RelationshipEdge,
     StoryState,

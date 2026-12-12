@@ -36,7 +36,7 @@ def say(msg: str) -> None:
         print(f"[novel-os] {msg}", flush=True)
 
 
-def fail(msg: str) -> "None":
+def fail(msg: str) -> None:
     say(msg)
     sys.exit(1)
 

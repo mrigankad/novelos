@@ -24,14 +24,27 @@ from server.models.agents import Agent, Memory, Message, Run, Thread
 from server.models.audio_extra import AudioCast, AudioTrack, Pronunciation
 from server.models.beta_extra import BetaComment, BetaProgress, BetaReader, BetaRound
 from server.models.book import (
-    Chapter, ChapterVersion, CodexEntry, CodexLink, ContinuityExemption, Media, PlotThread, Project,
+    Chapter,
+    ChapterVersion,
+    CodexEntry,
+    CodexLink,
+    ContinuityExemption,
+    Media,
+    PlotThread,
+    Project,
 )
 from server.models.codex_extra import CodexProposal
 from server.models.continuity_extra import EntityState, GuardianFinding
 from server.models.judge_extra import VersionDecision
 from server.models.publish_extra import MarketingAsset
 from server.models.studio import (
-    BookMetadata, CoverDesign, Release, ResearchSource, ResearchTask, VoiceProfile, VoiceSample,
+    BookMetadata,
+    CoverDesign,
+    Release,
+    ResearchSource,
+    ResearchTask,
+    VoiceProfile,
+    VoiceSample,
 )
 from server.models.suggest_extra import Suggestion
 from server.publish import media as store

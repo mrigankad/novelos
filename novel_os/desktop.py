@@ -21,8 +21,8 @@ import os
 import socket
 import sys
 import threading
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence
 
 READY_PREFIX = "NOVEL_OS_READY"
 ERROR_PREFIX = "NOVEL_OS_ERROR"
@@ -39,7 +39,7 @@ def _fail(message: str) -> int:
     return 1
 
 
-def _parse(argv: Optional[Sequence[str]]) -> argparse.Namespace:
+def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="novel-os-engine", description="Novel OS desktop engine.")
     parser.add_argument("--port", type=int, default=0, help="0 picks a free port (default)")
     parser.add_argument("--data-dir", required=True, help="where the SQLite database and media live")
@@ -86,14 +86,14 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def _watch_parent(pid: int, on_gone, done: threading.Event) -> None:  # noqa: ANN001
+def _watch_parent(pid: int, on_gone, done: threading.Event) -> None:
     while not done.wait(WATCHDOG_SECONDS):
         if not pid_alive(pid):
             on_gone()
             return
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parse(argv)
     try:
         ui_dir = Path(args.ui_dir).resolve()
@@ -110,17 +110,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # Provider keys come from the OS keychain through the shell and stay in memory (server/keystore.py).
         os.environ["NOVEL_OS_DESKTOP"] = "1"
 
-        from server.db import init_db  # noqa: E402  (after the env is set)
+        from server.db import init_db
 
         init_db()
-        from server.desktop_ui import UIApp  # noqa: E402
-        import uvicorn  # noqa: E402
-        from server.main import create_app  # noqa: E402
+        import uvicorn
+
+        from server.desktop_ui import UIApp
+        from server.main import create_app
 
         sock = _bind(args.port)
     except SystemExit:
         raise
-    except Exception as exc:  # noqa: BLE001 - every startup failure becomes one error line
+    except Exception as exc:
         return _fail(f"{type(exc).__name__}: {exc}")
 
     port = sock.getsockname()[1]
@@ -136,7 +137,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     asgi = UIApp(app, ui_dir)
 
     class _Server(uvicorn.Server):
-        async def startup(self, sockets=None):  # noqa: ANN001, ANN202
+        async def startup(self, sockets=None):
             await super().startup(sockets=sockets)
             ready["done"] = True
             _emit(f"{READY_PREFIX} http://127.0.0.1:{port}")
@@ -160,7 +161,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         server.run(sockets=[sock])
     except SystemExit as exc:  # uvicorn exits this way when the lifespan startup fails
         return _fail(f"startup failed (exit {exc.code})")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return _fail(f"{type(exc).__name__}: {exc}")
     finally:
         sock.close()

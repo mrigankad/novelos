@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import LLMClient, LLMError, is_retryable, llm_timeout, with_retry
 
 

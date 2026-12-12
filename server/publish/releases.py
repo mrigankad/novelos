@@ -6,8 +6,8 @@ marketing assets) or *manual* (the author ticks it; stored in Release.checklist)
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
@@ -43,7 +43,7 @@ class Item:
     key: str
     label: str
     required: bool
-    check: Optional[Callable[[Ctx], tuple[bool, str]]] = None  # None => manual
+    check: Callable[[Ctx], tuple[bool, str]] | None = None  # None => manual
     file: str = ""  # label shown in the Files column when satisfied
 
 
@@ -254,5 +254,5 @@ def overview(session: Session, project_id: str) -> dict:
     return {"releases": out, "steps_done": sum(steps.values()), "steps_total": len(steps)}
 
 
-def media_for(session: Session, media_id: Optional[str]) -> Optional[Media]:
+def media_for(session: Session, media_id: str | None) -> Media | None:
     return session.get(Media, media_id) if media_id else None

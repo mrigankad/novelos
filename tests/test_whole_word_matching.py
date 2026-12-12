@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from context_pack import _name_in_text
 from continuity_engine import _is_dead_character, check_dead_characters_reappearing
 

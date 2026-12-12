@@ -17,8 +17,8 @@ continues where it stopped and never stores a fact twice.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
-from typing import Callable, Optional
 
 from sqlmodel import Session, select
 
@@ -27,7 +27,7 @@ from ..db import engine, session_scope
 from ..importer.parse import ParsedBook, ParsedChapter
 from ..models import Agent, Chapter, ChapterVersion, Project, Run
 from ..models.base import now
-from . import context, extract
+from . import extract
 from . import memory as mem
 
 SYNC = False  # tests flip this to run the job inline
@@ -94,7 +94,7 @@ def _write_chapters(project_id: str, run_id: str, book: ParsedBook, filename: st
     return len(book.chapters)
 
 
-def _facts(project_id: str, agent_id: Optional[str], run_id: str, errors: list[str], start: int,
+def _facts(project_id: str, agent_id: str | None, run_id: str, errors: list[str], start: int,
            stored: int) -> int:
     """One facts call per chapter; each fact is stored as a memory tied to its chapter.
     Chapters up to `start` are done (checkpoint); the rest continue from there."""
@@ -120,7 +120,7 @@ def _facts(project_id: str, agent_id: Optional[str], run_id: str, errors: list[s
                 _mark(s, run_id, {"facts_done": i, "facts_stored": stored, "errors": list(errors)})
         except jobs.Cancelled:
             raise
-        except Exception as e:  # noqa: BLE001 - one chapter's failure should not stop the rest
+        except Exception as e:
             errors.append(f"Facts for chapter {number}: {type(e).__name__}: {e}")
             jobs.checkpoint(run_id, {"facts_done": i, "errors": list(errors)})
     _progress(project_id, run_id, "facts", len(chapters), len(chapters), errors)
@@ -144,7 +144,7 @@ def abandon_import(project_id: str) -> None:
         s.add(project)
 
 
-def _work(project_id: str, book: ParsedBook, filename: str, agent_id: Optional[str]) -> Callable[[str], dict]:
+def _work(project_id: str, book: ParsedBook, filename: str, agent_id: str | None) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         try:
             return _run(run_id)
@@ -171,11 +171,11 @@ def _work(project_id: str, book: ParsedBook, filename: str, agent_id: Optional[s
                     agent = extract.architect(s, project_id)
                     extract_agent = agent.id if agent else None
                 if extract_agent:
-                    out = extract._work(project_id, None, extract_agent)(run_id)  # noqa: SLF001
+                    out = extract._work(project_id, None, extract_agent)(run_id)
                     proposals = int(out.get("proposals", 0))
             except jobs.Cancelled:
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 errors.append(f"Codex extraction: {type(e).__name__}: {e}")
             jobs.checkpoint(run_id, {"codex": proposals, "errors": list(errors)})
         _progress(project_id, run_id, "codex", 1, 1, errors)
@@ -212,5 +212,5 @@ def start(project_id: str, book: ParsedBook, filename: str) -> Run:
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run

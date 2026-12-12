@@ -155,6 +155,7 @@ def test_cookie_secure_env_setting(monkeypatch):
 
 def test_session_secret_is_created_once_with_restricted_mode(tmp_path, monkeypatch):
     import os
+
     from server.config import settings
     monkeypatch.delenv("NOVEL_OS_SECRET", raising=False)
     monkeypatch.setenv("NOVEL_OS_DATA_DIR", str(tmp_path))

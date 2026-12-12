@@ -24,10 +24,10 @@ from __future__ import annotations
 
 import inspect
 import re
-from dataclasses import dataclass, field, asdict
-from functools import lru_cache
+from dataclasses import asdict, dataclass
+from functools import cache
 from pathlib import Path
-from typing import List, Optional, Set, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from state_manager import StoryState
@@ -40,7 +40,7 @@ DEAD_KEYWORDS = ("dead", "killed", "deceased", "died")
 _DEAD_RE = re.compile(r"\b(?:" + "|".join(DEAD_KEYWORDS) + r")\b", re.IGNORECASE)
 
 
-def _has_dead_keyword(text: Optional[str]) -> bool:
+def _has_dead_keyword(text: str | None) -> bool:
     """Whole words only: "embodied" contains "died" and "skilled" contains "killed"."""
     return bool(_DEAD_RE.search(text or ""))
 
@@ -53,8 +53,8 @@ class Finding:
     category: str          # short tag, e.g. "dormant_thread"
     message: str
     suggestion: str = ""
-    chapter: Optional[int] = None
-    entity_id: Optional[str] = None  # character_id, thread_id, etc.
+    chapter: int | None = None
+    entity_id: str | None = None  # character_id, thread_id, etc.
 
     @property
     def key(self) -> str:
@@ -81,7 +81,7 @@ class Finding:
 
 # --------------------------------------------------------------------- checks
 
-def _current_chapter(state: "StoryState") -> int:
+def _current_chapter(state: StoryState) -> int:
     """The highest-numbered chapter that is at least drafted; 0 if none."""
     drafted = [
         c.number for c in state.chapters.values()
@@ -90,11 +90,11 @@ def _current_chapter(state: "StoryState") -> int:
     return max(drafted) if drafted else 0
 
 
-def check_dormant_threads(state: "StoryState", as_of_chapter: Optional[int] = None) -> List[Finding]:
+def check_dormant_threads(state: StoryState, as_of_chapter: int | None = None) -> list[Finding]:
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
     if cur == 0:
         return []
-    out: List[Finding] = []
+    out: list[Finding] = []
     for thread in state.plot_threads.values():
         if thread.status != "active":
             continue
@@ -113,9 +113,9 @@ def check_dormant_threads(state: "StoryState", as_of_chapter: Optional[int] = No
     return out
 
 
-def check_overdue_threads(state: "StoryState", as_of_chapter: Optional[int] = None) -> List[Finding]:
+def check_overdue_threads(state: StoryState, as_of_chapter: int | None = None) -> list[Finding]:
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
-    out: List[Finding] = []
+    out: list[Finding] = []
     for thread in state.plot_threads.values():
         if thread.status != "active":
             continue
@@ -133,7 +133,7 @@ def check_overdue_threads(state: "StoryState", as_of_chapter: Optional[int] = No
     return out
 
 
-def check_unresolved_foreshadowing(state: "StoryState", as_of_chapter: Optional[int] = None) -> List[Finding]:
+def check_unresolved_foreshadowing(state: StoryState, as_of_chapter: int | None = None) -> list[Finding]:
     """Foreshadowing planted in early chapters but never matched by a 'resolved' note."""
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
     if cur == 0:
@@ -142,7 +142,7 @@ def check_unresolved_foreshadowing(state: "StoryState", as_of_chapter: Optional[
     for ch in state.chapters.values():
         for r in ch.foreshadowing_resolved:
             resolved_all.add(r.strip().lower())
-    out: List[Finding] = []
+    out: list[Finding] = []
     for ch in sorted(state.chapters.values(), key=lambda c: c.number):
         if ch.number > cur:
             continue
@@ -167,11 +167,11 @@ def check_unresolved_foreshadowing(state: "StoryState", as_of_chapter: Optional[
     return out
 
 
-def check_absent_characters(state: "StoryState", as_of_chapter: Optional[int] = None) -> List[Finding]:
+def check_absent_characters(state: StoryState, as_of_chapter: int | None = None) -> list[Finding]:
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
     if cur == 0:
         return []
-    out: List[Finding] = []
+    out: list[Finding] = []
     for char in state.characters.values():
         if char.role in ("minor",):
             continue
@@ -200,8 +200,8 @@ def check_absent_characters(state: "StoryState", as_of_chapter: Optional[int] = 
     return out
 
 
-def check_dead_characters_reappearing(state: "StoryState") -> List[Finding]:
-    out: List[Finding] = []
+def check_dead_characters_reappearing(state: StoryState) -> list[Finding]:
+    out: list[Finding] = []
     for char in state.characters.values():
         if not (_has_dead_keyword(char.emotional_state) or _has_dead_keyword(char.notes)):
             continue
@@ -218,9 +218,9 @@ def check_dead_characters_reappearing(state: "StoryState") -> List[Finding]:
     return out
 
 
-def check_chapter_file_consistency(state: "StoryState", project_path: Path) -> List[Finding]:
+def check_chapter_file_consistency(state: StoryState, project_path: Path) -> list[Finding]:
     """Mismatches between chapter.status and what files exist on disk."""
-    out: List[Finding] = []
+    out: list[Finding] = []
     manuscript = project_path / "outputs" / "manuscript"
     for ch in state.chapters.values():
         draft = manuscript / f"chapter_{ch.number:03d}_draft.md"
@@ -246,8 +246,8 @@ def check_chapter_file_consistency(state: "StoryState", project_path: Path) -> L
     return out
 
 
-def check_required_character_fields(state: "StoryState") -> List[Finding]:
-    out: List[Finding] = []
+def check_required_character_fields(state: StoryState) -> list[Finding]:
+    out: list[Finding] = []
     for char in state.characters.values():
         if char.role in ("protagonist", "antagonist") and not char.internal_desire:
             out.append(Finding(
@@ -270,7 +270,7 @@ _INTIMATE_LABELS = frozenset({
 })
 
 
-def _present_ids_for_chapter(state: "StoryState", cur: int) -> Set[str]:
+def _present_ids_for_chapter(state: StoryState, cur: int) -> set[str]:
     chapter = state.chapters.get(cur)
     if not chapter:
         return set()
@@ -290,10 +290,10 @@ def _is_dead_character(char) -> bool:
     return any(_has_dead_keyword(t) for t in (char.emotional_state, char.notes, char.role))
 
 
-def check_relationship_integrity(state: "StoryState") -> List[Finding]:
+def check_relationship_integrity(state: StoryState) -> list[Finding]:
     """Orphan / broken relationship edges in the Codex graph."""
     known = set(state.characters) | set(getattr(state, "codex", {}) or {})
-    out: List[Finding] = []
+    out: list[Finding] = []
     for edge in getattr(state, "relationships", {}).values():
         if edge.source_id == edge.target_id:
             out.append(Finding(
@@ -317,8 +317,8 @@ def check_relationship_integrity(state: "StoryState") -> List[Finding]:
 
 
 def check_hostile_pairs_co_present(
-    state: "StoryState", as_of_chapter: Optional[int] = None,
-) -> List[Finding]:
+    state: StoryState, as_of_chapter: int | None = None,
+) -> list[Finding]:
     """Warn when enemy/rival pairs share a chapter cast without an edge update."""
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
     if cur == 0:
@@ -327,7 +327,7 @@ def check_hostile_pairs_co_present(
     if len(present_ids) < 2:
         return []
 
-    out: List[Finding] = []
+    out: list[Finding] = []
     for edge in getattr(state, "relationships", {}).values():
         if edge.status not in ("", "active"):
             continue
@@ -354,8 +354,8 @@ def check_hostile_pairs_co_present(
 
 
 def check_relationship_since_anachronism(
-    state: "StoryState", as_of_chapter: Optional[int] = None,
-) -> List[Finding]:
+    state: StoryState, as_of_chapter: int | None = None,
+) -> list[Finding]:
     """Warn when a bond's since_chapter is after the chapter where both are already present."""
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
     if cur == 0:
@@ -363,7 +363,7 @@ def check_relationship_since_anachronism(
     present_ids = _present_ids_for_chapter(state, cur)
     if len(present_ids) < 2:
         return []
-    out: List[Finding] = []
+    out: list[Finding] = []
     for edge in getattr(state, "relationships", {}).values():
         since = int(getattr(edge, "since_chapter", 0) or 0)
         if since <= 0 or since <= cur:
@@ -389,7 +389,7 @@ def check_relationship_since_anachronism(
     return out
 
 
-def check_contradictory_relationships(state: "StoryState") -> List[Finding]:
+def check_contradictory_relationships(state: StoryState) -> list[Finding]:
     """Warn when the same pair has both hostile and intimate active edges."""
     by_pair: dict[tuple[str, str], list] = {}
     for edge in getattr(state, "relationships", {}).values():
@@ -398,7 +398,7 @@ def check_contradictory_relationships(state: "StoryState") -> List[Finding]:
         key = tuple(sorted((edge.source_id, edge.target_id)))
         by_pair.setdefault(key, []).append(edge)
 
-    out: List[Finding] = []
+    out: list[Finding] = []
     for (aid, bid), edges in by_pair.items():
         labels = {(e.label or "").strip().lower() for e in edges}
         hostile = labels & _HOSTILE_LABELS
@@ -421,8 +421,8 @@ def check_contradictory_relationships(state: "StoryState") -> List[Finding]:
 
 
 def check_dead_bonded_co_presence(
-    state: "StoryState", as_of_chapter: Optional[int] = None,
-) -> List[Finding]:
+    state: StoryState, as_of_chapter: int | None = None,
+) -> list[Finding]:
     """Critical when a dead-flagged character shares a scene with a living partner."""
     cur = as_of_chapter if as_of_chapter is not None else _current_chapter(state)
     if cur == 0:
@@ -430,7 +430,7 @@ def check_dead_bonded_co_presence(
     present_ids = _present_ids_for_chapter(state, cur)
     if not present_ids:
         return []
-    out: List[Finding] = []
+    out: list[Finding] = []
     for edge in getattr(state, "relationships", {}).values():
         if edge.status not in ("", "active"):
             continue
@@ -458,8 +458,8 @@ def check_dead_bonded_co_presence(
 
 # --------------------------------------------------------------------- runners
 
-def _check_stalled_middle(state: "StoryState",
-                          as_of_chapter: Optional[int] = None) -> List[Finding]:
+def _check_stalled_middle(state: StoryState,
+                          as_of_chapter: int | None = None) -> list[Finding]:
     """Sagging-middle detection (design spec §4.3). Thin delegate so the
     detector can be developed and tested on its own."""
     from stall_detector import check_stalled_middle
@@ -483,16 +483,16 @@ ALL_CHECKS = (
 )
 
 
-@lru_cache(maxsize=None)
+@cache
 def _takes_as_of_chapter(check) -> bool:
     """True when `check` accepts the as_of_chapter argument."""
     return "as_of_chapter" in inspect.signature(check).parameters
 
 
-def run_all(state: "StoryState", project_path: Optional[Path] = None,
-            as_of_chapter: Optional[int] = None) -> List[Finding]:
+def run_all(state: StoryState, project_path: Path | None = None,
+            as_of_chapter: int | None = None) -> list[Finding]:
     """Run every check that applies. project_path enables file-consistency checks."""
-    out: List[Finding] = []
+    out: list[Finding] = []
     for check in ALL_CHECKS:
         # Some checks take only `state`. Decide from the signature rather than
         # by catching TypeError: a TypeError raised *inside* a two-arg check
@@ -507,7 +507,7 @@ def run_all(state: "StoryState", project_path: Optional[Path] = None,
     return drop_exempt(state, out)
 
 
-def drop_exempt(state: "StoryState", findings: List[Finding]) -> List[Finding]:
+def drop_exempt(state: StoryState, findings: list[Finding]) -> list[Finding]:
     """Remove findings the writer has marked intentional.
 
     Applied inside `run_all`, so every consumer - the panel, the CLI summary and
@@ -521,7 +521,7 @@ def drop_exempt(state: "StoryState", findings: List[Finding]) -> List[Finding]:
     return [f for f in findings if f.key not in exempt]
 
 
-def summarize(findings: List[Finding]) -> str:
+def summarize(findings: list[Finding]) -> str:
     if not findings:
         return "✅ continuity engine: no findings."
     by_severity = {"critical": [], "warning": [], "info": []}
@@ -540,7 +540,7 @@ def summarize(findings: List[Finding]) -> str:
     return "\n".join(lines).rstrip()
 
 
-def to_context_block(findings: List[Finding]) -> str:
+def to_context_block(findings: list[Finding]) -> str:
     """Render findings as a context block to inject into the LLM Guardian's prompt."""
     if not findings:
         return "Deterministic pre-check: no automated findings.\n"

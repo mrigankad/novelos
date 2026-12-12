@@ -21,7 +21,7 @@ distinction is the whole reason this is trustworthy enough to show.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # pragma: no cover
     from state_manager import StoryState
@@ -64,7 +64,7 @@ class ChapterActivity:
     def is_flat(self) -> bool:
         return self.written and self.movement == 0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "number": self.number,
             "title": self.title,
@@ -87,13 +87,13 @@ class StallRun:
     start: int
     end: int
     reason: str
-    chapters: List[int] = field(default_factory=list)
+    chapters: list[int] = field(default_factory=list)
 
     @property
     def length(self) -> int:
         return len(self.chapters)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "start": self.start,
             "end": self.end,
@@ -103,14 +103,14 @@ class StallRun:
         }
 
 
-def _threads_touched_in(state: "StoryState", number: int) -> int:
+def _threads_touched_in(state: StoryState, number: int) -> int:
     return sum(
         1 for t in state.plot_threads.values()
         if getattr(t, "last_updated_chapter", 0) == number
     )
 
 
-def chapter_activity(state: "StoryState", number: int) -> ChapterActivity:
+def chapter_activity(state: StoryState, number: int) -> ChapterActivity:
     """Measure what changed in a single chapter."""
     chapter = state.chapters.get(number)
     if chapter is None:
@@ -129,24 +129,24 @@ def chapter_activity(state: "StoryState", number: int) -> ChapterActivity:
     )
 
 
-def book_shape(state: "StoryState") -> List[ChapterActivity]:
+def book_shape(state: StoryState) -> list[ChapterActivity]:
     """Per-chapter activity in reading order - the data behind the shape strip."""
     return [chapter_activity(state, n) for n in sorted(state.chapters)]
 
 
 def find_stalls(
-    state: "StoryState",
+    state: StoryState,
     *,
     run_length: int = STALL_RUN_LENGTH,
-) -> List[StallRun]:
+) -> list[StallRun]:
     """Consecutive written chapters in which nothing measurably moved.
 
     Only written chapters count, and only *consecutive* ones: an unwritten
     chapter in between breaks the run rather than extending it, because the sag
     might simply not be drafted yet.
     """
-    runs: List[StallRun] = []
-    current: List[ChapterActivity] = []
+    runs: list[StallRun] = []
+    current: list[ChapterActivity] = []
 
     def flush() -> None:
         if len(current) >= run_length:
@@ -167,7 +167,7 @@ def find_stalls(
     return runs
 
 
-def _describe(run: List[ChapterActivity]) -> str:
+def _describe(run: list[ChapterActivity]) -> str:
     """Name the failure in the writer's own terms, not the data model's."""
     povs = {a.pov for a in run if a.pov}
     if len(povs) == 1:
@@ -183,9 +183,9 @@ def _describe(run: List[ChapterActivity]) -> str:
 
 
 def check_stalled_middle(
-    state: "StoryState",
-    as_of_chapter: Optional[int] = None,
-) -> List:
+    state: StoryState,
+    as_of_chapter: int | None = None,
+) -> list:
     """Continuity check: report sagging runs (design spec §4.3).
 
     Imported lazily by `continuity_engine` so this module stays independently
@@ -193,7 +193,7 @@ def check_stalled_middle(
     """
     from continuity_engine import Finding  # local import avoids a cycle
 
-    findings: List = []
+    findings: list = []
     for run in find_stalls(state):
         if as_of_chapter is not None and run.start > as_of_chapter:
             continue

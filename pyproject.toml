@@ -38,3 +38,28 @@ dependencies = { file = ["requirements.txt"] }
 
 [tool.setuptools.packages.find]
 include = ["novel_os*", "server*", "core*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "ASYNC", "PERF", "SIM", "RUF", "S"]
+ignore = [
+  "E501",    # line length is left to the author
+  "B008",    # Depends()/Query() defaults are how FastAPI works
+  "PERF203", # try/except inside loops is deliberate per-item error handling
+  "SIM905",  # "a b c".split() word lists read better than long literals
+  "RUF001", "RUF002", "RUF003",  # typographic quotes and dashes are part of the domain
+  "S603", "S607",  # CLIs are run by name with argument lists, never through a shell
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"scripts/**" = ["S"]
+"desktop/dev/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+files = ["core", "server", "novel_os"]

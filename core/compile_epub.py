@@ -20,7 +20,6 @@ from __future__ import annotations
 import uuid
 import zipfile
 from io import BytesIO
-from typing import Dict, List
 from xml.sax.saxutils import escape
 
 from compile_book import Block, CompiledBook, inline_runs
@@ -94,8 +93,8 @@ def _page(title: str, body: str) -> str:
     )
 
 
-def _blocks_to_xhtml(blocks: List[Block], sheet: StyleSheet) -> str:
-    out: List[str] = []
+def _blocks_to_xhtml(blocks: list[Block], sheet: StyleSheet) -> str:
+    out: list[str] = []
     for block in blocks:
         css_class = block.kind.replace("_", "-")
         if block.kind == "scene_break":
@@ -114,10 +113,10 @@ def _blocks_to_xhtml(blocks: List[Block], sheet: StyleSheet) -> str:
     return "".join(out)
 
 
-def _chapter_files(book: CompiledBook, sheet: StyleSheet) -> Dict[str, str]:
+def _chapter_files(book: CompiledBook, sheet: StyleSheet) -> dict[str, str]:
     """One XHTML document per chapter, so navigation and progress work."""
-    grouped: Dict[object, List[Block]] = {}
-    order: List[object] = []
+    grouped: dict[object, list[Block]] = {}
+    order: list[object] = []
     for block in book.blocks:
         key = block.chapter
         if key not in grouped:
@@ -125,7 +124,7 @@ def _chapter_files(book: CompiledBook, sheet: StyleSheet) -> Dict[str, str]:
             order.append(key)
         grouped[key].append(block)
 
-    files: Dict[str, str] = {}
+    files: dict[str, str] = {}
     for index, key in enumerate(order, start=1):
         blocks = grouped[key]
         heading = next(
@@ -137,7 +136,7 @@ def _chapter_files(book: CompiledBook, sheet: StyleSheet) -> Dict[str, str]:
     return files
 
 
-def _package(book: CompiledBook, files: List[str], book_id: str) -> str:
+def _package(book: CompiledBook, files: list[str], book_id: str) -> str:
     manifest = "".join(
         f'<item id="c{i}" href="{name}" media-type="application/xhtml+xml"/>'
         for i, name in enumerate(files, start=1)
@@ -162,7 +161,7 @@ def _package(book: CompiledBook, files: List[str], book_id: str) -> str:
     )
 
 
-def _nav(book: CompiledBook, files: List[str]) -> str:
+def _nav(book: CompiledBook, files: list[str]) -> str:
     items = "".join(
         f'<li><a href="{name}">{escape(chapter.get("title") or f"Chapter {i}")}</a></li>'
         for i, (name, chapter) in enumerate(zip(files, book.chapters), start=1)

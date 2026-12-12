@@ -7,7 +7,7 @@ LLM round-trip. Scores are 1–10 integers stored on binder `derived`.
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
 _SENTENCE_RE = re.compile(r"[^.!?]+[.!?]+|[^.!?]+$")

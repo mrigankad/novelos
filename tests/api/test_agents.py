@@ -376,7 +376,7 @@ def test_cancel_queued_run(client, project):
     r = client.post(f"/api/projects/{pid}/runs/{rid}/cancel")
     assert r.status_code == 200 and r.json()["status"] == "cancelled"
     ran = []
-    jobs._execute(rid, pid, lambda _rid: ran.append(1) or {})  # noqa: SLF001 - a worker picks it up late
+    jobs._execute(rid, pid, lambda _rid: ran.append(1) or {})
     assert not ran
     assert client.get(f"/api/projects/{pid}/runs/{rid}").json()["status"] == "cancelled"
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 # Keys we are willing to set from the Studio UI into the process env.
 _ENV_KEYS = (
@@ -120,7 +120,7 @@ def llm_status() -> dict[str, Any]:
     saved = load_settings()
     apply_to_environ(saved)
     configured = True
-    error: Optional[str] = None
+    error: str | None = None
     provider = os.environ.get("NOVEL_OS_LLM_PROVIDER") or ""
     model = os.environ.get("NOVEL_OS_MODEL") or ""
     try:

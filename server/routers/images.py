@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
@@ -25,12 +23,12 @@ class GenerateIn(BaseModel):
     model: str = ""
     aspect: str = "2:3"
     kind: str = "image"
-    codex_entry_id: Optional[str] = None  # set as this entry's portrait when done
+    codex_entry_id: str | None = None  # set as this entry's portrait when done
 
 
 class PromptIn(BaseModel):
     kind: str = "cover"
-    codex_entry_id: Optional[str] = None
+    codex_entry_id: str | None = None
 
 
 def _connections(session: Session) -> dict[str, Connection]:

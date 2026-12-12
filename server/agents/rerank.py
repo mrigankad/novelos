@@ -13,8 +13,8 @@ outside those limits changes nothing.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence
 
 from .. import jobs
 from . import memory as mem
@@ -68,7 +68,7 @@ def judge_prompt(beat_text: str, facts: Sequence[str], states: Sequence[tuple[st
             f"## Candidates\n{cands}\n\nWhich candidate is best? Reply: BEST: <number 1-{len(candidates)}>")
 
 
-def parse_vote(reply: str, n: int) -> Optional[int]:
+def parse_vote(reply: str, n: int) -> int | None:
     m = re.search(r"BEST:\s*(\d+)", reply or "", re.I)
     if not m:
         return None
@@ -78,7 +78,7 @@ def parse_vote(reply: str, n: int) -> Optional[int]:
 
 def rerank(beat_text: str, budget: int, candidates: Sequence[str], *,
            facts: Sequence[str] = (), states: Sequence[tuple[str, str]] = (),
-           judge: Optional[Callable[[str, str], str]] = None) -> tuple[int, list[Scored]]:
+           judge: Callable[[str, str], str] | None = None) -> tuple[int, list[Scored]]:
     """Return (index of the best candidate, scored list in candidate order).
 
     judge(system, user) -> reply text. None skips the model call entirely.
@@ -92,7 +92,7 @@ def rerank(beat_text: str, budget: int, candidates: Sequence[str], *,
             vote = parse_vote(judge(JUDGE_SYSTEM, judge_prompt(beat_text, facts, states, candidates)), n)
         except jobs.Cancelled:
             raise
-        except Exception:  # noqa: BLE001 - a failed judge must not sink the draft
+        except Exception:
             vote = None
     scored: list[Scored] = []
     for i, seg in enumerate(candidates):

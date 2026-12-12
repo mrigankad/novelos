@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Iterator
+from collections.abc import Iterator
 
 FAKE_PROVIDER = "fake"
 FAKE_MODEL = "fake-deterministic"

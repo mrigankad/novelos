@@ -6,7 +6,6 @@ import hashlib
 import io
 import re
 from pathlib import Path
-from typing import Optional
 
 import httpx
 from sqlmodel import Session, select
@@ -35,7 +34,7 @@ class MediaError(ValueError):
         self.status = status
 
 
-def _sniff(data: bytes) -> Optional[str]:
+def _sniff(data: bytes) -> str | None:
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     if data[:3] == b"\xff\xd8\xff":
@@ -80,7 +79,7 @@ def _dimensions(data: bytes, ctype: str) -> tuple[int, int]:
     try:
         with Image.open(io.BytesIO(data)) as im:
             return int(im.width), int(im.height)
-    except Exception:  # noqa: BLE001
+    except Exception:
         raise MediaError(415, "That file is not a readable image.")
 
 

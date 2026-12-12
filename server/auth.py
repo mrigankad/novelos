@@ -22,7 +22,6 @@ import ipaddress
 import os
 import secrets
 import time
-from typing import Optional
 
 from .config import settings
 
@@ -119,7 +118,7 @@ def issue() -> str:
     return f"{body}.{_sign(body)}"
 
 
-def valid(token: Optional[str]) -> bool:
+def valid(token: str | None) -> bool:
     if not token or token.count(".") != 3:
         return False
     version, expires, ver, sig = token.split(".")
@@ -240,7 +239,7 @@ def _is_loopback(host: str) -> bool:
         return host.strip().lower() == "localhost"
 
 
-def client_ip(peer: Optional[str], forwarded_for: Optional[str]) -> str:
+def client_ip(peer: str | None, forwarded_for: str | None) -> str:
     """The address to trust for this request.
 
     Only the Next proxy (a loopback peer) may tell us the real client, and it does so
@@ -255,7 +254,7 @@ def client_ip(peer: Optional[str], forwarded_for: Optional[str]) -> str:
     return last or peer
 
 
-def client_is_local(peer: Optional[str], forwarded_for: Optional[str]) -> bool:
+def client_is_local(peer: str | None, forwarded_for: str | None) -> bool:
     """True when the real client is this computer (see client_ip)."""
     if not peer or not _is_loopback(peer):
         return False
@@ -266,7 +265,7 @@ def is_public(path: str) -> bool:
     return path.startswith(PUBLIC_PREFIXES) or path == "/api/health"
 
 
-def allowed(path: str, peer: Optional[str], forwarded_for: Optional[str], cookie: Optional[str]) -> tuple[bool, int, str]:
+def allowed(path: str, peer: str | None, forwarded_for: str | None, cookie: str | None) -> tuple[bool, int, str]:
     """(ok, status, message) for one request."""
     if not path.startswith("/api/") or is_public(path):
         return True, 200, ""

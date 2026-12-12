@@ -23,8 +23,9 @@ created afterwards get random ids.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any
 
 # Node types. `folder` exists for research and other non-manuscript material.
 PART = "part"
@@ -55,31 +56,31 @@ class DocumentNode:
     id: str = field(default_factory=_new_id)
     type: str = SCENE
     title: str = ""
-    parent_id: Optional[str] = None
+    parent_id: str | None = None
     order: int = 0
 
-    chapter_number: Optional[int] = None
+    chapter_number: int | None = None
 
     # Metadata every node carries (Scrivener's outliner columns).
     synopsis: str = ""
     status: str = "to_do"          # to_do | proposed | in_review | final
     label: str = ""                 # colour label
-    keywords: List[str] = field(default_factory=list)
+    keywords: list[str] = field(default_factory=list)
     pov: str = ""
     target_words: int = 0
     word_count: int = 0
 
     # AI-derived, human-confirmable: tension, emotional_intensity, pacing, …
     # Kept open rather than typed so agents can add columns without a migration.
-    derived: Dict[str, Any] = field(default_factory=dict)
+    derived: dict[str, Any] = field(default_factory=dict)
 
     include_in_compile: bool = True
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "DocumentNode":
+    def from_dict(cls, data: dict[str, Any]) -> DocumentNode:
         # Tolerate unknown keys so an older client can't crash a newer state
         # file, and vice versa.
         known = {f for f in cls.__dataclass_fields__}
@@ -89,8 +90,8 @@ class DocumentNode:
 class Binder:
     """The document tree. Flat node storage, tree operations."""
 
-    def __init__(self, nodes: Optional[List[DocumentNode]] = None) -> None:
-        self._nodes: Dict[str, DocumentNode] = {n.id: n for n in (nodes or [])}
+    def __init__(self, nodes: list[DocumentNode] | None = None) -> None:
+        self._nodes: dict[str, DocumentNode] = {n.id: n for n in (nodes or [])}
 
     # ------------------------------------------------------------- accessors
 
@@ -100,28 +101,28 @@ class Binder:
     def __contains__(self, node_id: object) -> bool:
         return node_id in self._nodes
 
-    def get(self, node_id: str) -> Optional[DocumentNode]:
+    def get(self, node_id: str) -> DocumentNode | None:
         return self._nodes.get(node_id)
 
-    def all_nodes(self) -> List[DocumentNode]:
+    def all_nodes(self) -> list[DocumentNode]:
         return list(self._nodes.values())
 
-    def children(self, parent_id: Optional[str]) -> List[DocumentNode]:
+    def children(self, parent_id: str | None) -> list[DocumentNode]:
         kids = [n for n in self._nodes.values() if n.parent_id == parent_id]
         return sorted(kids, key=lambda n: (n.order, n.title))
 
-    def roots(self) -> List[DocumentNode]:
+    def roots(self) -> list[DocumentNode]:
         return self.children(ROOT)
 
-    def walk(self, parent_id: Optional[str] = ROOT) -> Iterator[DocumentNode]:
+    def walk(self, parent_id: str | None = ROOT) -> Iterator[DocumentNode]:
         """Depth-first, in document order the order a reader would meet them."""
         for node in self.children(parent_id):
             yield node
             yield from self.walk(node.id)
 
-    def ancestors(self, node_id: str) -> List[DocumentNode]:
+    def ancestors(self, node_id: str) -> list[DocumentNode]:
         """Nearest parent first. Also the cycle guard for `move`."""
-        out: List[DocumentNode] = []
+        out: list[DocumentNode] = []
         seen = {node_id}
         node = self._nodes.get(node_id)
         while node is not None and node.parent_id is not None:
@@ -135,7 +136,7 @@ class Binder:
             node = parent
         return out
 
-    def chapter_node(self, number: int) -> Optional[DocumentNode]:
+    def chapter_node(self, number: int) -> DocumentNode | None:
         for n in self._nodes.values():
             if n.type == CHAPTER and n.chapter_number == number:
                 return n
@@ -143,8 +144,8 @@ class Binder:
 
     # -------------------------------------------------------------- mutation
 
-    def add(self, node: DocumentNode, parent_id: Optional[str] = ROOT,
-            index: Optional[int] = None) -> DocumentNode:
+    def add(self, node: DocumentNode, parent_id: str | None = ROOT,
+            index: int | None = None) -> DocumentNode:
         if node.type not in NODE_TYPES:
             raise BinderError(f"Unknown node type {node.type!r}")
         if parent_id is not None and parent_id not in self._nodes:
@@ -157,8 +158,8 @@ class Binder:
         self._place(node, index)
         return node
 
-    def move(self, node_id: str, new_parent_id: Optional[str],
-             index: Optional[int] = None) -> DocumentNode:
+    def move(self, node_id: str, new_parent_id: str | None,
+             index: int | None = None) -> DocumentNode:
         node = self._require(node_id)
         if new_parent_id is not None:
             if new_parent_id not in self._nodes:
@@ -192,7 +193,7 @@ class Binder:
             setattr(node, key, value)
         return node
 
-    def remove(self, node_id: str) -> List[DocumentNode]:
+    def remove(self, node_id: str) -> list[DocumentNode]:
         """Remove a node and everything under it. Returns what was removed."""
         node = self._require(node_id)
         doomed = [node] + list(self.walk(node_id))
@@ -210,7 +211,7 @@ class Binder:
             raise BinderError(f"No such node {node_id!r}")
         return node
 
-    def _place(self, node: DocumentNode, index: Optional[int]) -> None:
+    def _place(self, node: DocumentNode, index: int | None) -> None:
         """Insert `node` among its siblings at `index` (append if None)."""
         siblings = [n for n in self.children(node.parent_id) if n.id != node.id]
         if index is None or index >= len(siblings):
@@ -220,21 +221,21 @@ class Binder:
         for i, n in enumerate(siblings):
             n.order = i
 
-    def _renumber(self, parent_id: Optional[str]) -> None:
+    def _renumber(self, parent_id: str | None) -> None:
         for i, n in enumerate(self.children(parent_id)):
             n.order = i
 
     # ----------------------------------------------------------- persistence
 
-    def to_list(self) -> List[Dict[str, Any]]:
+    def to_list(self) -> list[dict[str, Any]]:
         """Serialise in document order, so the JSON reads top to bottom."""
         return [n.to_dict() for n in self.walk()]
 
     @classmethod
-    def from_list(cls, rows: List[Dict[str, Any]]) -> "Binder":
+    def from_list(cls, rows: list[dict[str, Any]]) -> Binder:
         return cls([DocumentNode.from_dict(r) for r in rows or []])
 
-    def to_tree(self, parent_id: Optional[str] = ROOT) -> List[Dict[str, Any]]:
+    def to_tree(self, parent_id: str | None = ROOT) -> list[dict[str, Any]]:
         """Nested form, for the API and the binder UI."""
         out = []
         for node in self.children(parent_id):
@@ -257,7 +258,7 @@ def scene_id(number: int, index: int) -> str:
     return f"ch-{number:03d}-s{index:02d}"
 
 
-def build_from_chapters(chapters: Dict[int, Any]) -> Binder:
+def build_from_chapters(chapters: dict[int, Any]) -> Binder:
     """Migrate a flat chapter map into `Manuscript → chapters → scenes`.
 
     Every chapter gets at least one scene, so the tree has a writable leaf even

@@ -14,8 +14,8 @@ format, still accepted everywhere) or {"text": str, "words": int}.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from difflib import SequenceMatcher
-from typing import Iterable
 
 from . import memory as mem
 

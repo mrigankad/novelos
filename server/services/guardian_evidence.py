@@ -19,7 +19,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Optional
 
 from sqlmodel import Session, select
 
@@ -84,7 +83,7 @@ def _numbered(text: str) -> tuple[list[str], str]:
     return sents, body
 
 
-def _sentence(sents: list[str], index) -> Optional[str]:
+def _sentence(sents: list[str], index) -> str | None:
     try:
         i = int(index)
     except (TypeError, ValueError):
@@ -92,7 +91,7 @@ def _sentence(sents: list[str], index) -> Optional[str]:
     return sents[i - 1] if 1 <= i <= len(sents) else None
 
 
-def extract_claims(session: Session, agent: Optional[Agent], chapter: Chapter) -> list[dict]:
+def extract_claims(session: Session, agent: Agent | None, chapter: Chapter) -> list[dict]:
     sents, body = _numbered(chapter.text)
     raw, _route, _model = llm.complete(session, EXTRACT_SYSTEM,
                                        f"Chapter {chapter.number}, sentences:\n\n{body}", agent=agent)
@@ -152,12 +151,12 @@ def _pair_text(a: dict, b: dict) -> str:
             f"Sentence B (chapter {b['chapter']}, sentence {b['index']}): {b['quote']}")
 
 
-def adjudicate_batch(session: Session, agent: Optional[Agent], pairs: list[tuple[dict, dict]],
+def adjudicate_batch(session: Session, agent: Agent | None, pairs: list[tuple[dict, dict]],
                      sentences: dict[int, list[str]], entries: list[CodexEntry] = ()
-                     ) -> list[tuple[Optional[dict], bool]]:
+                     ) -> list[tuple[dict | None, bool]]:
     """One model call decides up to PAIRS_PER_CALL pairs. Per pair returns (finding or None, unverified);
     unverified is True when the model cited something that is not a verbatim sentence of the chapter it names."""
-    out: list[tuple[Optional[dict], bool]] = []
+    out: list[tuple[dict | None, bool]] = []
     for start in range(0, len(pairs), PAIRS_PER_CALL):
         chunk = pairs[start:start + PAIRS_PER_CALL]
         user = "\n\n".join(f"PAIR {k}\n{_pair_text(a, b)}" for k, (a, b) in enumerate(chunk, 1))
@@ -175,7 +174,7 @@ def adjudicate_batch(session: Session, agent: Optional[Agent], pairs: list[tuple
 
 
 def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[str]],
-                          entries: list[CodexEntry]) -> tuple[Optional[dict], bool]:
+                          entries: list[CodexEntry]) -> tuple[dict | None, bool]:
     if not isinstance(verdict, dict) or verdict.get("conflict") is not True:
         return None, False
     evidence = verdict.get("evidence")
@@ -210,7 +209,7 @@ def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[s
     return finding, False
 
 
-def run_check(session: Session, project_id: str, run_id: str = "", agent: Optional[Agent] = None) -> dict:
+def run_check(session: Session, project_id: str, run_id: str = "", agent: Agent | None = None) -> dict:
     """The whole pass for a project. Replaces the project's stored evidence findings."""
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
                             .order_by(Chapter.number)).all()
@@ -244,5 +243,5 @@ def run_check(session: Session, project_id: str, run_id: str = "", agent: Option
             "findings": len(seen_keys), "dropped": dropped}
 
 
-def guardian_agent(session: Session, project_id: str) -> Optional[Agent]:
+def guardian_agent(session: Session, project_id: str) -> Agent | None:
     return session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == "guardian")).first()

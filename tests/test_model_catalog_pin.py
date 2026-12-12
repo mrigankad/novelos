@@ -13,7 +13,7 @@ def _fake_dns(monkeypatch, answers):
     """getaddrinfo returns the given answers in order, one list per call, and counts the calls."""
     calls = []
 
-    def fake(host, port, *a, **kw):  # noqa: ANN001
+    def fake(host, port, *a, **kw):
         calls.append(host)
         ip = answers[min(len(calls), len(answers)) - 1]
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 443))]
@@ -25,7 +25,7 @@ def _fake_dns(monkeypatch, answers):
 def _recording_inner(monkeypatch, body=b'{"data": [{"id": "m1"}]}'):
     seen = []
 
-    def handler(request):  # noqa: ANN001
+    def handler(request):
         seen.append({"host": request.url.host, "header_host": request.headers.get("host"),
                      "sni": request.extensions.get("sni_hostname")})
         return httpx.Response(200, content=body, headers={"content-type": "application/json"})
@@ -66,7 +66,7 @@ def test_name_resolving_to_private_address_is_refused_at_connect_time(monkeypatc
 
 
 def test_unresolvable_name_is_a_url_error(monkeypatch):
-    def nope(host, port, *a, **kw):  # noqa: ANN001
+    def nope(host, port, *a, **kw):
         raise socket.gaierror("no such host")
 
     monkeypatch.setattr(model_catalog.socket, "getaddrinfo", nope)
@@ -77,7 +77,7 @@ def test_unresolvable_name_is_a_url_error(monkeypatch):
 def test_redirect_is_refused_for_a_pinned_public_host(monkeypatch):
     _fake_dns(monkeypatch, ["93.184.216.34"])
 
-    def handler(request):  # noqa: ANN001
+    def handler(request):
         return httpx.Response(302, headers={"location": "http://169.254.169.254/latest/"})
 
     monkeypatch.setattr(httpx, "HTTPTransport", lambda **kw: httpx.MockTransport(handler))
@@ -88,7 +88,7 @@ def test_redirect_is_refused_for_a_pinned_public_host(monkeypatch):
 
 def test_loopback_endpoints_are_not_pinned(monkeypatch):
     """localhost may resolve to IPv6 and IPv4 both; it is connected to by name, as before."""
-    def boom(*a, **kw):  # noqa: ANN002, ANN003
+    def boom(*a, **kw):
         raise AssertionError("loopback names are not resolved by the catalog")
 
     monkeypatch.setattr(model_catalog.socket, "getaddrinfo", boom)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -44,8 +43,8 @@ async def preview_import(file: UploadFile = File(...)):
 
 
 @router.post("/projects/import", status_code=201)
-async def import_manuscript(file: UploadFile = File(...), title: Optional[str] = Form(None),
-                            author: Optional[str] = Form(None), genre: Optional[str] = Form(None),
+async def import_manuscript(file: UploadFile = File(...), title: str | None = Form(None),
+                            author: str | None = Form(None), genre: str | None = Form(None),
                             session: Session = Depends(get_session)):
     book = await _parse(file)
     p = Project(title=(title or "").strip() or book.title, author=(author or "").strip(),
@@ -66,8 +65,8 @@ async def import_manuscript(file: UploadFile = File(...), title: Optional[str] =
 
 
 @router.post("/projects/import/start", status_code=202)
-async def start_import(file: UploadFile = File(...), title: Optional[str] = Form(None),
-                       author: Optional[str] = Form(None), genre: Optional[str] = Form(None),
+async def start_import(file: UploadFile = File(...), title: str | None = Form(None),
+                       author: str | None = Form(None), genre: str | None = Form(None),
                        session: Session = Depends(get_session)):
     """First-run import: creates the book and starts one tracked job that writes the chapters,
     runs Codex extraction and records memory facts. Poll the run for progress."""

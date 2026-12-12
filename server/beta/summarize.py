@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from sqlmodel import Session, select
 
@@ -23,7 +23,7 @@ TASK_SPEC = (
 )
 
 
-def editor(session: Session, project_id: str) -> Optional[Agent]:
+def editor(session: Session, project_id: str) -> Agent | None:
     rt.ensure_cast(session, project_id)
     return session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == "editor")
                         .order_by(Agent.created_at)).first()
@@ -44,7 +44,7 @@ def _feedback(rows: list[tuple[BetaComment, str]]) -> str:
     return "\n".join(out)
 
 
-def _work(project_id: str, agent_id: str, round_id: Optional[str]) -> Callable[[str], dict]:
+def _work(project_id: str, agent_id: str, round_id: str | None) -> Callable[[str], dict]:
     def fn(run_id: str) -> dict:
         with session_scope() as s:
             agent = s.get(Agent, agent_id)
@@ -77,7 +77,7 @@ def _work(project_id: str, agent_id: str, round_id: Optional[str]) -> Callable[[
     return fn
 
 
-def submit(project_id: str, round_id: Optional[str] = None) -> Run:
+def submit(project_id: str, round_id: str | None = None) -> Run:
     with Session(engine()) as s:
         agent = editor(s, project_id)
         if agent is None:
@@ -93,5 +93,5 @@ def submit(project_id: str, round_id: Optional[str] = None) -> Run:
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run

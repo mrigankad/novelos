@@ -27,7 +27,7 @@ def recover_interrupted(*, inline: bool = False) -> dict:
     """Re-queue resumable runs, fail the rest, fail interrupted research tasks.
 
     inline=True runs the resumed jobs on this thread (tests). Returns counts."""
-    import server.agents.onboard  # noqa: F401 - registers the job builders
+    import server.agents.onboard
     import server.agents.runtime  # noqa: F401
 
     to_resume: list[str] = []

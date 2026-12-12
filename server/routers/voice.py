@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -51,8 +51,8 @@ def _sample_out(s: VoiceSample) -> SampleOut:
 class SampleIn(BaseModel):
     text: str = ""
     title: str = ""
-    chapter: Optional[int] = None
-    source: Optional[str] = None  # "chapter:<n>" also accepted
+    chapter: int | None = None
+    source: str | None = None  # "chapter:<n>" also accepted
 
 
 @router.get("/projects/{project_id}/voice/samples", response_model=list[SampleOut])
@@ -135,7 +135,7 @@ class ProfileOut(BaseModel):
     sample_count: int
     sample_words: int
     trait_rows: list = []
-    updated_at: Optional[str] = None
+    updated_at: str | None = None
 
 
 def _profile_out(session: Session, pid: str) -> ProfileOut:
@@ -158,9 +158,9 @@ def get_profile(project_id: str, session: Session = Depends(get_session)):
 
 
 class ProfilePatch(BaseModel):
-    lift: Optional[Literal["pure_me", "me_plus_lift", "experiment"]] = None
-    never: Optional[list[str]] = None
-    style_guide: Optional[str] = None
+    lift: Literal["pure_me", "me_plus_lift", "experiment"] | None = None
+    never: list[str] | None = None
+    style_guide: str | None = None
 
 
 @router.patch("/projects/{project_id}/voice/profile", response_model=ProfileOut)

@@ -3,24 +3,32 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.orm import defer
-from sqlmodel import Session, func, or_, select
+from sqlmodel import Session, or_, select
 
 from .. import events
 from ..agents import reflect
 from ..db import get_session
 from ..models import (
-    Agent, Chapter, ChapterVersion, CodexEntry, CodexLink, ContinuityExemption, Memory, PlotThread, Project,
+    Agent,
+    Chapter,
+    ChapterVersion,
+    CodexEntry,
+    CodexLink,
+    ContinuityExemption,
+    Memory,
+    PlotThread,
+    Project,
 )
 from ..models.base import now
 from ..services import book as svc
 from ..services.continuity import continuity_findings
-from .projects import ProjectOut, _out as project_out, get_project
+from .projects import ProjectOut, get_project
+from .projects import _out as project_out
 
 router = APIRouter(tags=["book"])
 P = "/projects/{project_id}"
@@ -46,8 +54,8 @@ class ChapterRow(BaseModel):
     beats: list
     word_count: int
     target_words: int
-    assigned_agent_id: Optional[str]
-    assigned_agent_name: Optional[str] = None
+    assigned_agent_id: str | None
+    assigned_agent_name: str | None = None
     updated_at: str
 
 
@@ -58,7 +66,7 @@ class ChapterOut(ChapterRow):
 
 class ChapterIn(BaseModel):
     title: str = ""
-    act: Optional[int] = None
+    act: int | None = None
     pov: str = ""
     status: str = "planned"
     synopsis: str = ""
@@ -68,16 +76,16 @@ class ChapterIn(BaseModel):
 
 
 class ChapterPatch(BaseModel):
-    title: Optional[str] = None
-    act: Optional[int] = None
-    pov: Optional[str] = None
-    status: Optional[str] = None
-    synopsis: Optional[str] = None
-    beats: Optional[list] = None
-    target_words: Optional[int] = None
-    text: Optional[str] = None
-    doc: Optional[dict] = None
-    assigned_agent_id: Optional[str] = None
+    title: str | None = None
+    act: int | None = None
+    pov: str | None = None
+    status: str | None = None
+    synopsis: str | None = None
+    beats: list | None = None
+    target_words: int | None = None
+    text: str | None = None
+    doc: dict | None = None
+    assigned_agent_id: str | None = None
 
 
 class ReorderIn(BaseModel):
@@ -218,7 +226,7 @@ class VersionOut(BaseModel):
     note: str
     created_at: str
     # For a candidate (best-of-N alternate): the id of the draft it lost to. Parsed from the note.
-    draft_id: Optional[str] = None
+    draft_id: str | None = None
 
 
 class SnapshotIn(BaseModel):
@@ -312,26 +320,26 @@ class CodexIn(BaseModel):
     summary: str = ""
     facts: dict = {}
     notes: str = ""
-    first_chapter: Optional[int] = None
-    last_chapter: Optional[int] = None
+    first_chapter: int | None = None
+    last_chapter: int | None = None
 
 
 class CodexPatch(BaseModel):
-    kind: Optional[str] = None
-    name: Optional[str] = None
-    aliases: Optional[list] = None
-    role: Optional[str] = None
-    summary: Optional[str] = None
-    facts: Optional[dict] = None
-    notes: Optional[str] = None
-    image_media_id: Optional[str] = None
-    first_chapter: Optional[int] = None
-    last_chapter: Optional[int] = None
+    kind: str | None = None
+    name: str | None = None
+    aliases: list | None = None
+    role: str | None = None
+    summary: str | None = None
+    facts: dict | None = None
+    notes: str | None = None
+    image_media_id: str | None = None
+    first_chapter: int | None = None
+    last_chapter: int | None = None
 
 
 class CodexOut(CodexIn):
     id: str
-    image_media_id: Optional[str]
+    image_media_id: str | None
     updated_at: str
 
 
@@ -348,7 +356,7 @@ def _entry(session: Session, project_id: str, entry_id: str) -> CodexEntry:
 
 
 @router.get(P + "/codex", response_model=list[CodexOut])
-def list_codex(project_id: str, kind: Optional[str] = None, q: Optional[str] = None,
+def list_codex(project_id: str, kind: str | None = None, q: str | None = None,
                session: Session = Depends(get_session)):
     get_project(session, project_id)
     stmt = select(CodexEntry).where(CodexEntry.project_id == project_id)
@@ -408,7 +416,7 @@ class LinkIn(BaseModel):
     source_id: str
     target_id: str
     label: str = ""
-    since_chapter: Optional[int] = None
+    since_chapter: int | None = None
 
 
 class LinkOut(LinkIn):
@@ -416,7 +424,7 @@ class LinkOut(LinkIn):
 
 
 @router.get(P + "/codex-links", response_model=list[LinkOut])
-def list_links(project_id: str, entry: Optional[str] = None, session: Session = Depends(get_session)):
+def list_links(project_id: str, entry: str | None = None, session: Session = Depends(get_session)):
     stmt = select(CodexLink).where(CodexLink.project_id == project_id)
     if entry:
         stmt = stmt.where(or_(CodexLink.source_id == entry, CodexLink.target_id == entry))
@@ -452,21 +460,21 @@ class ThreadIn(BaseModel):
     kind: str = "subplot"
     status: str = "open"
     priority: int = 2
-    planted_chapter: Optional[int] = None
-    target_chapter: Optional[int] = None
-    last_advanced_chapter: Optional[int] = None
+    planted_chapter: int | None = None
+    target_chapter: int | None = None
+    last_advanced_chapter: int | None = None
     notes: str = ""
 
 
 class ThreadPatch(BaseModel):
-    name: Optional[str] = None
-    kind: Optional[str] = None
-    status: Optional[str] = None
-    priority: Optional[int] = None
-    planted_chapter: Optional[int] = None
-    target_chapter: Optional[int] = None
-    last_advanced_chapter: Optional[int] = None
-    notes: Optional[str] = None
+    name: str | None = None
+    kind: str | None = None
+    status: str | None = None
+    priority: int | None = None
+    planted_chapter: int | None = None
+    target_chapter: int | None = None
+    last_advanced_chapter: int | None = None
+    notes: str | None = None
 
 
 class ThreadOut(ThreadIn):
@@ -533,7 +541,7 @@ class ExemptionOut(BaseModel):
 
 
 @router.get(P + "/continuity")
-def get_continuity(project_id: str, chapter: Optional[int] = Query(None), session: Session = Depends(get_session)):
+def get_continuity(project_id: str, chapter: int | None = Query(None), session: Session = Depends(get_session)):
     get_project(session, project_id)
     findings = continuity_findings(session, project_id, chapter)
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in ("critical", "warning", "info")}

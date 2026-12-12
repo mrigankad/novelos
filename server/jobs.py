@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import threading
 import traceback
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, Optional
 
 from sqlalchemy import update
 from sqlmodel import Session
@@ -100,7 +100,7 @@ def check(run_id: str) -> None:
         raise Cancelled(run_id)
 
 
-def cancel(run_id: str) -> Optional[str]:
+def cancel(run_id: str) -> str | None:
     """Stop a run. Queued runs become cancelled at once; running runs are flagged
     and stop at their next check. Returns the run's status afterwards (None if missing)."""
     with session_scope() as s:
@@ -123,9 +123,9 @@ def cancel(run_id: str) -> Optional[str]:
     return status
 
 
-def submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: Optional[str] = None,
-           chapter: Optional[int] = None, input: Optional[dict] = None,
-           checkpoint: Optional[dict] = None) -> Run:
+def submit(project_id: str, task: str, fn: Callable[[str], dict], *, agent_id: str | None = None,
+           chapter: int | None = None, input: dict | None = None,
+           checkpoint: dict | None = None) -> Run:
     with Session(engine()) as s:
         run = Run(project_id=project_id, agent_id=agent_id, task=task, chapter=chapter, input=input or {},
                   checkpoint=dict(checkpoint or {}))
@@ -215,7 +215,7 @@ def _execute(run_id: str, project_id: str, fn: Callable[[str], dict]) -> None:
     except Cancelled:
         _set(run_id, status="cancelled", error="Stopped by the author", finished_at=now())
         events.publish(project_id, "run.updated", {"id": run_id, "status": "cancelled"})
-    except Exception as e:  # noqa: BLE001 - surface every failure to the UI
+    except Exception as e:
         traceback.print_exc()
         _set(run_id, status="failed", error=f"{type(e).__name__}: {e}", finished_at=now())
         events.publish(project_id, "run.updated", {"id": run_id, "status": "failed", "error": str(e)})

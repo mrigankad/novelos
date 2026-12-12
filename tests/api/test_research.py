@@ -27,7 +27,7 @@ PAGES = {
 LONG_QUOTE = "Sheet glass became cheap after the repeal of the glass tax in 1845, " + "and more. " * 80
 
 
-def fake_complete(session, system, user, **kw):  # noqa: ANN001
+def fake_complete(session, system, user, **kw):
     if system == swarm.PLAN_SYSTEM:
         return json.dumps(["victorian glasshouse heating", "victorian glass tax"]), None, "fake"
     if system == swarm.EXTRACT_SYSTEM:
@@ -50,7 +50,7 @@ def fake_complete(session, system, user, **kw):  # noqa: ANN001
     raise AssertionError(system)
 
 
-def fake_search(query, n=5):  # noqa: ANN001
+def fake_search(query, n=5):
     if "heating" in query:
         return [{"title": "Orchards", "url": "https://www.si.edu/orchards", "snippet": ""},
                 {"title": "Blog", "url": "https://blog.example.com/post", "snippet": ""}]
@@ -152,7 +152,7 @@ def test_cancel_delete_retry(client, project, swarm_stubs):
 
 
 def test_failed_llm_marks_task_failed(client, project, swarm_stubs, monkeypatch):
-    def boom(*a, **k):  # noqa: ANN002, ANN003
+    def boom(*a, **k):
         raise RuntimeError("no model configured")
     monkeypatch.setattr("server.llm.complete", boom)
     task = _start(client, project)
@@ -163,8 +163,9 @@ def test_failed_llm_marks_task_failed(client, project, swarm_stubs, monkeypatch)
 # ------------------------------------------------------------------ browser module (unit)
 
 def test_robots_disallow_respected(monkeypatch):
-    import httpx
     import socket
+
+    import httpx
     browser.clear_cache()
     robots = "User-agent: *\nDisallow: /private/\n"
     # DNS and HTTP are both faked: museum.example resolves to a public address, robots.txt is served.

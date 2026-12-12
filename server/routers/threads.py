@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
@@ -18,13 +16,13 @@ router = APIRouter(tags=["threads"])
 class ThreadIn(BaseModel):
     title: str = ""
     kind: str = "direct"
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
 
 class ThreadOut(BaseModel):
     id: str
     title: str
-    chapter: Optional[int]
+    chapter: int | None
     kind: str
     updated_at: str
 
@@ -41,7 +39,7 @@ class MessageOut(BaseModel):
     body: str
     intent: str
     actions: list
-    run_id: Optional[str]
+    run_id: str | None
     created_at: str
 
 

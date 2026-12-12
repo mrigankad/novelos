@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from sqlmodel import Session, select
 
@@ -39,7 +39,7 @@ TASK_SPEC = (
 )
 
 
-def editor_agent(session: Session, project_id: str) -> Optional[Agent]:
+def editor_agent(session: Session, project_id: str) -> Agent | None:
     try:
         from .runtime import ensure_cast
         ensure_cast(session, project_id)
@@ -134,5 +134,5 @@ def suggest(project_id: str, chapter: int, focus: str = "", trigger: str = "manu
         s.commit()
         s.refresh(run)
         s.expunge(run)
-    jobs._execute(run.id, project_id, fn)  # noqa: SLF001 - inline mode for tests
+    jobs._execute(run.id, project_id, fn)
     return run

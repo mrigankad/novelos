@@ -7,8 +7,7 @@ from sqlmodel import Session, select
 
 from server import llm
 from server.agents import memory as mem
-from server.agents import reflect
-from server.agents import runtime
+from server.agents import reflect, runtime
 from server.db import engine
 from server.models import Memory, Run
 

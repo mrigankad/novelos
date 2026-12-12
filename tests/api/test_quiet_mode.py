@@ -5,11 +5,10 @@ from __future__ import annotations
 import pytest
 from sqlmodel import Session, select
 
+from server import llm
 from server.agents import suggest as sg
 from server.db import engine
-from server.models import Run
-from server import llm
-from server.models import Chapter
+from server.models import Chapter, Run
 
 TEXT = ("Iris walked very slowly across the old wooden bridge. The river below was loud and angry. "
         "She really, truly did not want to look down at the water.")

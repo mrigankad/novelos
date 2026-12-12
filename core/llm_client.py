@@ -53,8 +53,9 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Callable, Iterator, Optional, Tuple, TypeVar
+from typing import TypeVar
 
 try:  # package import (server) or top-level import (orchestrator, tests)
     from . import llm_fake
@@ -86,7 +87,7 @@ _RETRYABLE_AWS_CODES = {"ThrottlingException", "Throttling", "ServiceUnavailable
                         "ModelTimeoutException", "ModelNotReadyException", "InternalServerException"}
 
 
-def _status_of(exc: BaseException) -> Optional[int]:
+def _status_of(exc: BaseException) -> int | None:
     resp = getattr(exc, "response", None)
     if isinstance(resp, dict):  # botocore ClientError
         meta = resp.get("ResponseMetadata") or {}
@@ -114,13 +115,13 @@ def is_retryable(exc: BaseException) -> bool:
     return status == 429 or (status is not None and 500 <= status < 600)
 
 
-def with_retry(call: Callable[[], _T], *, sleep: Optional[Callable[[float], None]] = None) -> _T:
+def with_retry(call: Callable[[], _T], *, sleep: Callable[[float], None] | None = None) -> _T:
     """Run call(); on a retryable failure wait with backoff and try again, up to
     LLM_MAX_ATTEMPTS in total. The last error is re-raised."""
     for attempt in range(LLM_MAX_ATTEMPTS):
         try:
             return call()
-        except Exception as e:  # noqa: BLE001 - classified below
+        except Exception as e:
             if attempt == LLM_MAX_ATTEMPTS - 1 or not is_retryable(e):
                 raise
             (sleep or time.sleep)(LLM_RETRY_DELAYS[min(attempt, len(LLM_RETRY_DELAYS) - 1)])
@@ -393,12 +394,12 @@ class LLMClient:
 
     def __init__(
         self,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
-        max_tokens: Optional[int] = None,
-        base_url: Optional[str] = None,
-        api_key: Optional[str] = None,
-        temperature: Optional[float] = None,
+        provider: str | None = None,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        temperature: float | None = None,
     ):
         # NOVEL_OS_LLM=fake routes every call to the deterministic stub (core/llm_fake.py).
         self.provider_name = (llm_fake.FAKE_PROVIDER if llm_fake.forced()
@@ -449,7 +450,7 @@ class LLMClient:
             "then run `python -m core.setup_wizard`."
         )
 
-    def _build_backend(self, model: Optional[str]) -> Tuple[object, str]:
+    def _build_backend(self, model: str | None) -> tuple[object, str]:
         name = self.provider_name
         env_model = os.environ.get("NOVEL_OS_MODEL")
 
@@ -550,7 +551,7 @@ class LLMClient:
             raise LLMError("Install: pip install openai") from e
         return OpenAI(api_key=api_key, base_url=base_url, timeout=self.timeout, max_retries=0)
 
-    def _build_azure(self, deployment: Optional[str]):
+    def _build_azure(self, deployment: str | None):
         try:
             from openai import AzureOpenAI  # type: ignore
         except ImportError as e:
@@ -566,7 +567,7 @@ class LLMClient:
                              timeout=self.timeout, max_retries=0)
         return client, deployment
 
-    def _require_model(self, model: Optional[str], label: str) -> str:
+    def _require_model(self, model: str | None, label: str) -> str:
         if not model:
             raise LLMError(f"{label} needs a model (deployment or model id) in the connection's default model.")
         return model
@@ -604,7 +605,7 @@ class LLMClient:
                            "pip install azure-identity") from e
         try:
             token = DefaultAzureCredential().get_token("https://cognitiveservices.azure.com/.default")
-        except Exception as e:  # noqa: BLE001 - credential chain failures vary by environment
+        except Exception as e:
             raise LLMError(f"Azure sign-in failed: {e}") from e
         return token.token
 
@@ -682,7 +683,7 @@ class LLMClient:
     # ----- CLI-login backends: codex_cli, cursor_cli, gemini_cli
 
     def _cli_invocation(self, name: str, system: str, user: str, *, stream: bool,
-                        out_file: Optional[str] = None) -> tuple[list, str]:
+                        out_file: str | None = None) -> tuple[list, str]:
         """Command line and stdin text. Cursor takes the prompt as an argument; the others read stdin."""
         binary, prompt = self._backend, _cli_prompt(system, user)
         if name == "codex_cli":
@@ -882,7 +883,7 @@ class LLMClient:
     def provider(self) -> str:
         return self.provider_name
 
-    def complete(self, system: str, user: str, max_tokens: Optional[int] = None) -> str:
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> str:
         """Single-turn message → assistant text."""
         if max_tokens:
             saved, self.max_tokens = self.max_tokens, max_tokens
@@ -908,7 +909,7 @@ class LLMClient:
         # openai, azure, openai_compatible, and all aliases share the chat-completions shape
         return self._complete_openai_shape(system, user)
 
-    def complete_stream(self, system: str, user: str, max_tokens: Optional[int] = None) -> Iterator[str]:
+    def complete_stream(self, system: str, user: str, max_tokens: int | None = None) -> Iterator[str]:
         """Yield text chunks as they arrive. Anthropic and every OpenAI-shaped backend
         stream natively; other backends yield the whole completion once."""
         limit = max_tokens or self.max_tokens
@@ -956,7 +957,7 @@ class LLMClient:
     def _temperature_kw(self) -> dict:
         return {} if self.temperature is None else {"temperature": float(self.temperature)}
 
-    def run_agent(self, agent_name: str, user: str, agents_dir: Optional[Path] = None) -> str:
+    def run_agent(self, agent_name: str, user: str, agents_dir: Path | None = None) -> str:
         base = agents_dir or (Path(__file__).resolve().parent.parent / "agents")
         prompt_path = base / agent_name / "prompt.md"
         if not prompt_path.exists():

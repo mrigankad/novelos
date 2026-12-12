@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -17,7 +16,7 @@ class CodexProposal(SQLModel, table=True):
     # character | location | item | lore | faction | event
     kind: str = "character"
     summary: str = ""
-    first_chapter: Optional[int] = None
+    first_chapter: int | None = None
     evidence: str = ""  # verbatim quote from the manuscript, <= 200 chars
     # open | accepted | dismissed (dismissed names are never proposed again)
     status: str = Field(default="open", index=True)

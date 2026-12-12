@@ -30,7 +30,7 @@ def engine():
         )
         if is_sqlite:
             @event.listens_for(_engine, "connect")
-            def _pragmas(conn, _record):  # noqa: ANN001
+            def _pragmas(conn, _record):
                 cur = conn.cursor()
                 cur.execute("PRAGMA journal_mode=WAL")
                 cur.execute("PRAGMA synchronous=NORMAL")
@@ -39,7 +39,7 @@ def engine():
                 cur.close()
         else:
             @event.listens_for(_engine, "connect")
-            def _utc(conn, _record):  # noqa: ANN001
+            def _utc(conn, _record):
                 # models.base.now() is tz-aware UTC, stored in naive DateTime
                 # columns. Postgres converts aware values into the session zone,
                 # so pin the session to UTC to match what SQLite stores.

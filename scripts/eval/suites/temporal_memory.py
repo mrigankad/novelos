@@ -28,7 +28,7 @@ def _ratio(num: int, den: int):
     return round(num / den, 3) if den else None
 
 
-def run(meter: Meter) -> dict:  # noqa: ARG001 - retrieval only, no model calls
+def run(meter: Meter) -> dict:
     from sqlmodel import Session, SQLModel
 
     from server import models  # noqa: F401 - registers every table on SQLModel.metadata

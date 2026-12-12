@@ -59,7 +59,7 @@ def test_host_that_resolves_to_private_is_refused(monkeypatch):
 
     from core import model_catalog
 
-    def fake_getaddrinfo(host, port, *a, **kw):  # noqa: ANN001
+    def fake_getaddrinfo(host, port, *a, **kw):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.1.1.1", 443))]
 
     monkeypatch.setattr(model_catalog.socket, "getaddrinfo", fake_getaddrinfo)
@@ -72,7 +72,7 @@ def test_host_that_resolves_to_public_is_allowed(monkeypatch):
 
     from core import model_catalog
 
-    def fake_getaddrinfo(host, port, *a, **kw):  # noqa: ANN001
+    def fake_getaddrinfo(host, port, *a, **kw):
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
 
     monkeypatch.setattr(model_catalog.socket, "getaddrinfo", fake_getaddrinfo)
@@ -87,12 +87,12 @@ def test_model_listing_does_not_follow_redirects():
     from core import model_catalog
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             self.send_response(302)
             self.send_header("Location", "http://127.0.0.1:9/elsewhere")
             self.end_headers()
 
-        def log_message(self, *a):  # noqa: ANN002
+        def log_message(self, *a):
             pass
 
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)

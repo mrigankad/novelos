@@ -3,8 +3,7 @@
 import pytest
 from sqlmodel import Session, select
 
-from server import keystore
-from server import db
+from server import db, keystore
 from server.models import Connection
 
 SECRET = "sk-desktop-SECRETVALUE-7c1d"

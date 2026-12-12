@@ -6,7 +6,6 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 from sqlmodel import Session, select
 
@@ -105,7 +104,7 @@ RULING_KINDS = ("decision", "preference")
 MAX_RULINGS = 24
 
 
-def author_rulings(session: Session, project_id: str, agent_id: Optional[str]) -> list[Memory]:
+def author_rulings(session: Session, project_id: str, agent_id: str | None) -> list[Memory]:
     """Everything the author has ruled on: decisions ("this is intentional"),
     preferences ("Iris never swears") and pinned memories. These are binding,
     so they bypass ranked recall and always reach every agent."""
@@ -122,7 +121,7 @@ def author_rulings(session: Session, project_id: str, agent_id: Optional[str]) -
     return list(rows)
 
 
-def build(session: Session, project_id: str, agent: Agent, task: str, chapter: Optional[int],
+def build(session: Session, project_id: str, agent: Agent, task: str, chapter: int | None,
           instruction: str = "", transcript: str = "", task_spec: str = "") -> ContextPack:
     project = session.get(Project, project_id)
     ch = None

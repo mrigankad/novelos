@@ -63,11 +63,10 @@ def render(session: Session, project: Project, fmt: str) -> bytes:
 
 def render_pdf(book, sheet, trim: tuple[float, float] = (5.5, 8.5)) -> bytes:
     """Simple print interior. Raises ImportError when reportlab is missing."""
+    from compile_book import inline_runs  # type: ignore[import-not-found]
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
-
-    from compile_book import inline_runs  # type: ignore[import-not-found]
 
     pt = 72
     buf = io.BytesIO()

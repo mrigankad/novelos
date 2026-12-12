@@ -56,6 +56,5 @@ def test_app_lifespan_refuses_to_start(monkeypatch):
     from server.main import create_app
 
     monkeypatch.setenv(auth.BIND_HOST_ENV, "0.0.0.0")
-    with pytest.raises(RuntimeError, match="NOVEL_OS_PASSWORD"):
-        with TestClient(create_app()):
-            pass
+    with pytest.raises(RuntimeError, match="NOVEL_OS_PASSWORD"), TestClient(create_app()):
+        pass

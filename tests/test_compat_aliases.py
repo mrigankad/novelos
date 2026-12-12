@@ -1,10 +1,10 @@
 """Contract test for every OpenAI-compatible alias: base URL, bearer auth, request shape,
 streaming chunks and catalogue consistency. The OpenAI SDK call is mocked."""
 
-import pytest
-
 import llm_client
+import pytest
 from llm_client import OPENAI_COMPAT_ALIASES, LLMClient
+
 from server.routers import settings as st
 
 ALIAS_IDS = sorted(OPENAI_COMPAT_ALIASES)

@@ -7,7 +7,6 @@ import json
 import re
 import zipfile
 from pathlib import Path
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -54,7 +53,7 @@ def _cast(session: Session, pid: str) -> list[AudioCast]:
     return list(session.exec(select(AudioCast).where(AudioCast.project_id == pid)).all())
 
 
-def _narrator(cast: list[AudioCast]) -> Optional[AudioCast]:
+def _narrator(cast: list[AudioCast]) -> AudioCast | None:
     return next((c for c in cast if c.codex_entry_id is None), None)
 
 
@@ -94,7 +93,7 @@ def _plan(session: Session, pid: str, text: str) -> tuple[list[tuple[AudioCast, 
     return plan, render.text_sha(fp)
 
 
-def _track_out(t: Optional[AudioTrack]) -> Optional[dict]:
+def _track_out(t: AudioTrack | None) -> dict | None:
     if not t:
         return None
     return {"id": t.id, "chapter": t.chapter, "provider": t.provider, "voice": t.voice,
@@ -130,7 +129,7 @@ def voices(provider: str, session: Session = Depends(get_session)) -> list[dict]
 # --------------------------------------------------------------- cast
 
 class CastIn(BaseModel):
-    codex_entry_id: Optional[str] = None
+    codex_entry_id: str | None = None
     provider: str = ""
     voice: str = ""
     style_instructions: str = Field(default="", max_length=1000)
@@ -144,7 +143,7 @@ def get_cast(pid: str, session: Session = Depends(get_session)) -> list[dict]:
     by_entry = {c.codex_entry_id: c for c in cast}
     rows = []
 
-    def row(c: Optional[AudioCast], entry: Optional[CodexEntry]) -> dict:
+    def row(c: AudioCast | None, entry: CodexEntry | None) -> dict:
         return {"id": c.id if c else None, "codex_entry_id": entry.id if entry else None,
                 "name": entry.name if entry else "Narrator", "role": entry.role if entry else "narrator",
                 "provider": c.provider if c else "", "voice": c.voice if c else "",
@@ -264,7 +263,7 @@ class RenderIn(BaseModel):
 
 
 @router.post("/projects/{pid}/audio/chapters/{n}/render", status_code=202)
-def render_chapter(pid: str, n: int, body: Optional[RenderIn] = None, session: Session = Depends(get_session)) -> dict:
+def render_chapter(pid: str, n: int, body: RenderIn | None = None, session: Session = Depends(get_session)) -> dict:
     _project(session, pid)
     force = bool(body and body.force)
     ch = session.exec(select(Chapter).where(Chapter.project_id == pid, Chapter.number == n)).first()

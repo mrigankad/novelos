@@ -2,7 +2,6 @@
 and no false positives on the clean seed. The model pass is measured by scripts/continuity_bench.py."""
 
 import pytest
-
 from plant import DETERMINISTIC_SUBTYPES, PLANTS, POSITIONS, build, detected
 
 STATE_KINDS = {"dead_character_activity", "absent_character_activity", "lost_object_activity"}

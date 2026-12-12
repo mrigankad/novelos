@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
@@ -12,7 +10,8 @@ from .. import events
 from ..db import get_session
 from ..models import CodexEntry, Memory, ResearchSource, ResearchTask
 from ..models.base import now
-from ..research import browser, search as search_mod, swarm
+from ..research import browser, swarm
+from ..research import search as search_mod
 from .projects import get_project
 
 router = APIRouter(tags=["research"])
@@ -20,12 +19,12 @@ router = APIRouter(tags=["research"])
 
 class ResearchIn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
-    chapter: Optional[int] = None
+    chapter: int | None = None
 
 
 class FileIn(BaseModel):
-    entry_id: Optional[str] = None  # append to this Codex entry
-    name: Optional[str] = None  # or find/create an entry by name
+    entry_id: str | None = None  # append to this Codex entry
+    name: str | None = None  # or find/create an entry by name
     kind: str = "lore"
 
 
@@ -38,7 +37,7 @@ class SourceOut(BaseModel):
     excerpt: str
     note: str
     reliability: float
-    filed_to_codex_id: Optional[str]
+    filed_to_codex_id: str | None
     created_at: str
 
 
@@ -46,13 +45,13 @@ class TaskOut(BaseModel):
     id: str
     project_id: str
     question: str
-    chapter: Optional[int]
+    chapter: int | None
     status: str
     progress: str
     summary: str
     source_count: int = 0
     created_at: str
-    finished_at: Optional[str]
+    finished_at: str | None
 
 
 class TaskDetail(TaskOut):
@@ -215,7 +214,7 @@ def file_source(project_id: str, source_id: str, body: FileIn, session: Session 
     task = session.get(ResearchTask, src.task_id) if src else None
     if not src or not task or task.project_id != project_id:
         raise HTTPException(404, "Source not found")
-    entry: Optional[CodexEntry] = None
+    entry: CodexEntry | None = None
     if body.entry_id:
         entry = session.get(CodexEntry, body.entry_id)
         if not entry or entry.project_id != project_id:

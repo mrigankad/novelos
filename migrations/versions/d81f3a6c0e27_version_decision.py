@@ -4,10 +4,9 @@ Revision ID: d81f3a6c0e27
 Revises: c4e7a2b19d05
 Create Date: 2026-12-11 12:00:00.000000
 """
-from alembic import op
 import sqlalchemy as sa
 import sqlmodel
-
+from alembic import op
 
 revision = 'd81f3a6c0e27'
 down_revision = 'c4e7a2b19d05'

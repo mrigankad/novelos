@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
@@ -23,15 +21,15 @@ P = "/projects/{project_id}/chapters/{n}/suggestions"
 
 
 class SuggestIn(BaseModel):
-    focus: Optional[str] = ""
+    focus: str | None = ""
     # "manual" (button or shortcut) or "idle" (quiet-mode timer after 8 s of no typing).
-    trigger: Optional[str] = "manual"
+    trigger: str | None = "manual"
 
 
 class SuggestionOut(BaseModel):
     id: str
     chapter: int
-    run_id: Optional[str]
+    run_id: str | None
     quote: str
     replacement: str
     reason: str
