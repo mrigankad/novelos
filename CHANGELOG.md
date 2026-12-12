@@ -6,6 +6,16 @@ while the major version is 0, any release may change interfaces.
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Docker package.** Each version tag publishes a tested image for amd64 and arm64 to
+  `ghcr.io/mrigankad/novelos`.
+
+### Fixed
+- The one-container `docker run` command in `docs/DOCKER.md` could not start, because the server needs a
+  password inside a container.
+
 ## [0.0.1], 2026-12-12
 
 The first release under the new numbering: find and replace, continuity you can check, a native

@@ -84,6 +84,17 @@ The launcher offers to run `npm install` in `web/` the first time. To run the tw
 
 ### Docker
 
+The published image has the whole studio in it, for Intel and ARM computers. Open http://localhost:3000 and sign in with the password you chose.
+
+```bash
+docker run -p 127.0.0.1:3000:3000 -v novel-data:/app/data \
+  -e NOVEL_OS_PASSWORD=choose-one ghcr.io/mrigankad/novelos:0.0.1
+```
+
+Your books are kept in the `novel-data` volume. Add an API key or an Ollama connection in the studio; a Claude Code or Codex login on your computer can't be used from inside the container.
+
+To build it from source instead:
+
 ```bash
 cp .env.example .env              # optional: keys can also be added in the studio
 docker compose up --build         # studio on http://localhost:3000
