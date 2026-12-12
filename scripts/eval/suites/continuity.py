@@ -22,13 +22,12 @@ def _ratio(num: int, den: int):
 
 def run(meter: Meter) -> dict:
     from fastapi.testclient import TestClient
-    from plant import PLANTS, POSITIONS, build, detected
 
-    # isort: off - continuity_bench puts tests/continuity on sys.path, which plant needs
     from scripts import continuity_bench as cb
-
-    # isort: on
     from server.main import create_app
+
+    # Through the bench, which puts tests/continuity on sys.path before importing plant.
+    PLANTS, POSITIONS, build, detected = cb.PLANTS, cb.POSITIONS, cb.build, cb.detected
 
     errors: list[str] = []
     det_hit: dict[tuple[str, str], bool] = {}
