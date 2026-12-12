@@ -33,7 +33,7 @@ export default function BetaScreen({ projectId }: { projectId: string }) {
   return (
     <Page wide>
       <PageHeader
-        eyebrow="Ship"
+        eyebrow="Publish"
         title="Beta readers"
         description="Share chapters by private link, see where readers slow down or light up, and hand the notes to your agents."
         actions={<Button onClick={() => setCreating((v) => !v)}><Plus className="h-4 w-4" strokeWidth={1.75} /> New round</Button>}

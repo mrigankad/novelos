@@ -69,7 +69,7 @@ export function CoverStudio({ projectId }: { projectId: string }) {
       <section className="flex min-w-0 flex-1 flex-col bg-sheet">
         <header className="flex flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-8 sm:pt-8">
           <div>
-            <p className="eyebrow mb-1">Ship</p>
+            <p className="eyebrow mb-1">Publish</p>
             <h1 className="font-display text-[32px] font-bold leading-none tracking-[-0.03em] text-ink">Cover studio</h1>
           </div>
           <Tabs base="cover-format" label="Cover format" items={FORMATS} value={format} onChange={setFormat}

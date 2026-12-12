@@ -4,7 +4,7 @@ import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BrandLogo, BrandMark } from "./brand";
-import { NavList, openCommandPalette, useNav } from "./sidebar";
+import { NavList, openCommandPalette, SettingsNav, useNav } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { Drawer } from "./ui/drawer";
 
@@ -36,7 +36,10 @@ export default function MobileNav() {
         <div id="mobile-nav" className="flex min-h-full flex-col bg-sheet gap-5 px-3 py-5">
           <Link href="/" onClick={close} className="self-start px-2"><BrandLogo /></Link>
           <NavList onNavigate={close} />
-          <div className="mt-auto pt-2"><ThemeToggle /></div>
+          <div className="mt-auto flex flex-col gap-2 border-t border-rule pt-3">
+            <SettingsNav onNavigate={close} />
+            <ThemeToggle />
+          </div>
         </div>
       </Drawer>
     </>
