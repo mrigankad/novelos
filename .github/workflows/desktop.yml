@@ -221,14 +221,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Smoke test: launch the AppImage under a virtual X server with the fake
-      # engine standing in for the sidecar, and require the shell to report ready.
-      - name: Smoke test AppImage (fake engine)
+      # Smoke test: launch the AppImage under a virtual X server with the real bundled
+      # engine, and require the shell to report ready.
+      - name: Smoke test AppImage
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         shell: bash
         env:
-          NOVELOS_ENGINE_DEV_SCRIPT: ${{ github.workspace }}/desktop/dev/fake-engine.py
-          NOVELOS_PYTHON: python3
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           APPIMAGE=$(ls desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage | head -n 1)

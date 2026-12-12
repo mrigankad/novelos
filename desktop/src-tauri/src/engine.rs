@@ -254,6 +254,9 @@ fn start_once(sh: &Arc<EngineShared>) -> Result<String, String> {
         .arg(&token)
         .arg("--parent-pid")
         .arg(std::process::id().to_string())
+        // The AppImage launcher points these at its own folder, which breaks any Python we start.
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONPATH")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
