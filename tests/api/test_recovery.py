@@ -3,9 +3,11 @@ from sqlmodel import Session
 from server.db import engine
 from server.models import ResearchTask, Run
 from server.recovery import INTERRUPTED, recover_interrupted
+from server.research import swarm
 
 
-def test_interrupted_work_is_marked_failed_and_retryable(client, project):
+def test_interrupted_work_is_marked_failed_and_retryable(client, project, monkeypatch):
+    monkeypatch.setattr(swarm, "run_task", lambda task_id: {})  # only that a retry is accepted matters here
     pid = project["id"]
     with Session(engine()) as s:
         s.add(Run(project_id=pid, task="draft", status="running"))

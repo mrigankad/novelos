@@ -11,6 +11,7 @@ the same tests run against Postgres, each in its own schema that is dropped afte
 import os
 import sys
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,19 @@ PG_TEST_URL_ENV = "NOVEL_OS_TEST_DATABASE_URL"
 
 
 @pytest.fixture
-def isolated_database(tmp_path, monkeypatch):
+def job_pool(monkeypatch):
+    """Background jobs of this test only. It is drained before the test's database goes away: a job
+    still reading while the schema is dropped deadlocks on Postgres."""
+    from server import jobs
+
+    pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="novel-os-test")
+    monkeypatch.setattr(jobs, "_pool", pool)
+    yield lambda: pool.shutdown(wait=True, cancel_futures=True)
+    pool.shutdown(wait=True, cancel_futures=True)
+
+
+@pytest.fixture
+def isolated_database(tmp_path, monkeypatch, job_pool):
     """Point Novel OS at a database that no other test can see.
 
     Yields the schema name on Postgres, None on SQLite. Callers still call
@@ -36,6 +49,7 @@ def isolated_database(tmp_path, monkeypatch):
     if not base:
         monkeypatch.delenv("NOVEL_OS_DATABASE_URL", raising=False)
         yield None
+        job_pool()
         return
 
     schema = f"novelos_test_{uuid.uuid4().hex[:12]}"
@@ -51,6 +65,7 @@ def isolated_database(tmp_path, monkeypatch):
     finally:
         from server import db
 
+        job_pool()
         db.reset_engine()  # disposes pooled connections so the DROP does not wait on them
         with admin.connect() as conn:
             conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
