@@ -9,7 +9,6 @@ Linux. Lives in `desktop/`; the engine and the web UI are built elsewhere and bu
 ```
 desktop/
   package.json            Tauri CLI, stage-ui / fake-engine scripts (npm install here only)
-  bridge.ts               JS bridge for the web UI (docs + implementation, not built here)
   splash/splash.html      splash and engine-error screen (the Tauri frontendDist)
   ui-staging/             generated; the static UI copied into the bundle as resources/ui
   scripts/stage-ui.mjs    stages NOVELOS_UI_DIR (or a placeholder) into ui-staging/
@@ -149,8 +148,7 @@ Menu ids sent on `novelos:menu`:
 `file.quit` is handled by the shell. The UI gets the rest.
 
 The web app wraps these in `web/lib/desktop.ts` (no npm package; it uses the globals that
-`withGlobalTauri` injects) with browser fallbacks. `bridge.ts` here is the older design note and is
-not used by the build.
+`withGlobalTauri` injects) with browser fallbacks.
 
 ## File association and deep links
 
