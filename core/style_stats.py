@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable
+from itertools import pairwise
 
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
 _SENTENCE_RE = re.compile(r"[^.!?]+[.!?]+|[^.!?]+$")
@@ -83,7 +84,7 @@ def find_echoes(
         if len(idxs) < min_count:
             continue
         close = 0
-        for a, b in zip(idxs, idxs[1:]):
+        for a, b in pairwise(idxs):
             if b - a <= window:
                 close += 1
         if close == 0:

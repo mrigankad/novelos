@@ -109,7 +109,7 @@ def complete(session: Session, system: str, user: str, *, agent: Agent | None = 
     client = client_for(route, max_tokens)
     text = client.complete(system=system, user=user)
     _usage.value = dict(client.last_usage) if client.last_usage else {}
-    return text, route, client.model
+    return text, route, client.model or ""
 
 
 _usage = threading.local()
@@ -140,4 +140,4 @@ def complete_streaming(session: Session, system: str, user: str, *, on_text: Cal
         text += chunk
         on_text(text)
     _usage.value = dict(client.last_usage) if client.last_usage else {}
-    return text, route, client.model
+    return text, route, client.model or ""

@@ -46,6 +46,7 @@ Provider-native keys also work as fallbacks:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -55,7 +56,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 try:  # package import (server) or top-level import (orchestrator, tests)
     from . import llm_fake
@@ -309,10 +310,8 @@ def _feed_stdin(stream, text: str) -> threading.Thread:
         except (OSError, ValueError):  # the CLI exited before reading; its exit status says why
             pass
         finally:
-            try:
+            with contextlib.suppress(OSError, ValueError):
                 stream.close()
-            except (OSError, ValueError):
-                pass
 
     feeder = threading.Thread(target=run, name="cli-stdin", daemon=True)
     feeder.start()
@@ -450,7 +449,7 @@ class LLMClient:
             "then run `python -m core.setup_wizard`."
         )
 
-    def _build_backend(self, model: str | None) -> tuple[object, str]:
+    def _build_backend(self, model: str | None) -> tuple[Any, str]:
         name = self.provider_name
         env_model = os.environ.get("NOVEL_OS_MODEL")
 
@@ -480,7 +479,7 @@ class LLMClient:
         if name == "bedrock":
             if not (model or env_model):
                 raise LLMError("Bedrock needs a model id, e.g. us.anthropic.claude-sonnet-4-5-20250929-v1:0.")
-            return self._build_bedrock(), model or env_model
+            return self._build_bedrock(), model or env_model or ""  # both guarded above
         if name in OPENAI_COMPAT_ALIASES:
             base_url, default_model, key_env = OPENAI_COMPAT_ALIASES[name]
             key = self._explicit_api_key or os.environ.get(key_env) or os.environ.get("NOVEL_OS_API_KEY") or "not-needed"
@@ -489,13 +488,13 @@ class LLMClient:
             base_url = self._explicit_base_url or os.environ.get(f"{name.upper()}_BASE_URL", base_url)
             return self._build_openai_compatible(base_url, key), model or env_model or default_model
         if name == "openai_compatible":
-            base_url = self._explicit_base_url or os.environ.get("NOVEL_OS_BASE_URL")
+            compat_url = self._explicit_base_url or os.environ.get("NOVEL_OS_BASE_URL")
             key = self._explicit_api_key or os.environ.get("NOVEL_OS_API_KEY") or "not-needed"
-            if not base_url:
+            if not compat_url:
                 raise LLMError("openai_compatible requires NOVEL_OS_BASE_URL (or base_url=).")
             if not (model or env_model):
                 raise LLMError("openai_compatible requires NOVEL_OS_MODEL (or model=).")
-            return self._build_openai_compatible(base_url, key), model or env_model
+            return self._build_openai_compatible(compat_url, key), model or env_model or ""  # guarded above
         raise LLMError(f"Unknown provider '{name}'.")
 
     # ----- backend builders
@@ -694,12 +693,12 @@ class LLMClient:
             cmd += ["--json"] if stream else ["--output-last-message", out_file or ""]
             if self.model:
                 cmd += ["--model", self.model]
-            return cmd + ["-"], prompt
+            return [*cmd, "-"], prompt
         if name == "cursor_cli":
             cmd = [binary, "-p", "--trust", "--output-format", "stream-json" if stream else "text"]
             if self.model:
                 cmd += ["--model", self.model]
-            return cmd + [_argv_prompt(CLI_BINARIES[name][1], prompt)], ""
+            return [*cmd, _argv_prompt(CLI_BINARIES[name][1], prompt)], ""
         if name == "gemini_cli":
             cmd = [binary, "-p", "Complete the task given on stdin.", "--approval-mode", "plan", "--skip-trust",
                    "--output-format", "stream-json" if stream else "json"]
@@ -718,7 +717,7 @@ class LLMClient:
             cmd = list(text_cmds[name])
             if self.model and name in ("opencode_cli", "qwen_cli", "copilot_cli"):
                 cmd += ["--model", self.model]
-            return cmd + [_argv_prompt(CLI_BINARIES[name][1], prompt)], ""
+            return [*cmd, _argv_prompt(CLI_BINARIES[name][1], prompt)], ""
         raise LLMError(f"Unknown CLI provider '{name}'.")
 
     def _cli_error(self, name: str, detail: str) -> LLMError:
@@ -768,7 +767,7 @@ class LLMClient:
         cmd, stdin_text = self._cli_invocation(name, system, user, stream=True)
         handler = {"codex_cli": self._codex_events, "cursor_cli": self._cursor_events,
                    "gemini_cli": self._gemini_events}[name]
-        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")  # noqa: SIM115  closed in the finally block or on the Popen error path
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file,
                                     text=True, encoding="utf-8", env=_cli_env(name))
@@ -787,7 +786,8 @@ class LLMClient:
         feeder = _feed_stdin(proc.stdin, stdin_text)
         streamed = False
         try:
-            assert proc.stdout
+            if proc.stdout is None:
+                raise LLMError(f"The {label} has no output pipe.")
             for line in proc.stdout:
                 line = line.strip()
                 if not line:
@@ -993,7 +993,7 @@ class LLMClient:
         temp file (a full stderr pipe would stall the child), and cleanup always runs."""
         label = "Claude Code CLI"
         cmd, prompt = self._claude_cli_call(system, user, stream=True)
-        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+        err_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")  # noqa: SIM115  closed in the finally block or on the Popen error path
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file,
                                     text=True, encoding="utf-8", env=_cli_env("claude"))
@@ -1013,7 +1013,8 @@ class LLMClient:
         streamed = False
         rc = None
         try:
-            assert proc.stdout
+            if proc.stdout is None:
+                raise LLMError(f"The {label} has no output pipe.")
             for line in proc.stdout:
                 line = line.strip()
                 if not line:

@@ -13,9 +13,11 @@ import threading
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any, cast
 
 from sqlalchemy import update
-from sqlmodel import Session
+from sqlalchemy.engine import CursorResult
+from sqlmodel import Session, col
 
 from . import events
 from .db import engine, session_scope
@@ -161,6 +163,8 @@ def retry(old: Run, *, inline: bool = False) -> Run:
 def _load(run_id: str) -> Run:
     with Session(engine()) as s:
         run = s.get(Run, run_id)
+        if run is None:
+            raise LookupError(f"run {run_id} not found")
         s.expunge(run)
         return run
 
@@ -175,15 +179,17 @@ def claim_for_resume(run_id: str, status: str, resume_count: int) -> bool:
     """Atomic re-queue: succeeds only if the run is still in the state we read and its resume
     count is the one we read. A second recovery pass (or a second worker) loses the race."""
     with session_scope() as s:
-        res = s.execute(update(Run).where(
-            Run.id == run_id, Run.status == status, Run.resume_count == resume_count).values(
-            status="queued", resume_count=resume_count + 1, error="", finished_at=None))
+        res = cast("CursorResult[Any]", s.execute(update(Run).where(
+            col(Run.id) == run_id, col(Run.status) == status, col(Run.resume_count) == resume_count).values(
+            status="queued", resume_count=resume_count + 1, error="", finished_at=None)))
         return res.rowcount == 1
 
 
 def _set(run_id: str, **fields) -> Run:
     with session_scope() as s:
         run = s.get(Run, run_id)
+        if run is None:
+            raise LookupError(f"run {run_id} not found")
         for k, v in fields.items():
             setattr(run, k, v)
         s.add(run)
@@ -196,8 +202,8 @@ def _set(run_id: str, **fields) -> Run:
 def _execute(run_id: str, project_id: str, fn: Callable[[str], dict]) -> None:
     # Claim the run atomically: only one executor may move it from queued to running.
     with session_scope() as s:
-        claimed = s.execute(update(Run).where(Run.id == run_id, Run.status == "queued")
-                            .values(status="running")).rowcount
+        claimed = cast("CursorResult[Any]", s.execute(update(Run).where(
+            col(Run.id) == run_id, col(Run.status) == "queued").values(status="running"))).rowcount
     if not claimed:
         with session_scope() as s:
             run = s.get(Run, run_id)

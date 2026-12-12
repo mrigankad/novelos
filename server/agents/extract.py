@@ -14,7 +14,7 @@ import json
 import re
 from collections.abc import Callable
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from core.codex_extract import extract_proposals
 
@@ -59,7 +59,7 @@ def architect(session: Session, project_id: str) -> Agent | None:
         pass
     for role in ("architect", "guardian"):
         a = session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == role)
-                         .order_by(Agent.created_at)).first()
+                         .order_by(col(Agent.created_at))).first()
         if a:
             return a
     return None
@@ -81,7 +81,7 @@ def chapters_text(session: Session, project_id: str, chapter: int | None = None)
     q = select(Chapter).where(Chapter.project_id == project_id)
     if chapter is not None:
         q = q.where(Chapter.number == chapter)
-    return {c.number: c.text for c in session.exec(q.order_by(Chapter.number)).all() if c.text.strip()}
+    return {c.number: c.text for c in session.exec(q.order_by(col(Chapter.number))).all() if c.text.strip()}
 
 
 def candidates(session: Session, project_id: str, chapter: int | None = None) -> list[dict]:
@@ -159,7 +159,8 @@ def validate(items: list[dict], cands: list[dict], texts: dict[int, str]) -> lis
             quote = cand["excerpt"][:MAX_EVIDENCE] if cand.get("excerpt") and cand["excerpt"][:MAX_EVIDENCE] in full \
                 else ""
         try:
-            first = int(d.get("first_chapter")) if d.get("first_chapter") is not None else cand["first_chapter"]
+            raw_first = d.get("first_chapter")
+            first = int(raw_first) if raw_first is not None else cand["first_chapter"]
         except (TypeError, ValueError):
             first = cand["first_chapter"]
         if first not in texts:
@@ -176,6 +177,8 @@ def _work(project_id: str, chapter: int | None, agent_id: str) -> Callable[[str]
             if not cands:
                 return {"candidates": 0, "proposals": 0}
             agent = s.get(Agent, agent_id)
+            if agent is None:
+                raise ValueError("Agent not found")
             texts = chapters_text(s, project_id, chapter)
             pack = context.build(s, project_id, agent, "plan", chapter, instruction="Codex extraction",
                                  task_spec=TASK_SPEC)

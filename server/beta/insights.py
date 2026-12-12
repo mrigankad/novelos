@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from typing import Any
 
 BUCKETS = 10
 FINISHED_AT = 95  # percent at which a chapter counts as finished
@@ -41,7 +42,7 @@ def dropoff(chapters: list[int], progress: Iterable) -> list[dict]:
 
 
 def heat(chapters: list[int], texts: dict[int, str], comments: Iterable) -> list[dict]:
-    rows = {n: {"chapter": n, "comments": [0] * BUCKETS,
+    rows: dict[int, dict[str, Any]] = {n: {"chapter": n, "comments": [0] * BUCKETS,
                 "reactions": {r: [0] * BUCKETS for r in REACTIONS if r != "none"}} for n in chapters}
     for c in comments:
         row = rows.get(c.chapter)

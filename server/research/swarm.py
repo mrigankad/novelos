@@ -21,9 +21,10 @@ import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from urllib.parse import urlparse
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
@@ -222,10 +223,8 @@ def run_task(task_id: str) -> dict:
     except Cancelled:
         return {"cancelled": True}
     except Exception as e:
-        try:
+        with suppress(Cancelled):
             _update(task_id, pid, status="failed", progress=f"Failed: {e}"[:300], finished_at=now())
-        except Cancelled:
-            pass
         raise
     finally:
         _active.pop(task_id, None)
@@ -250,7 +249,7 @@ def _pipeline(task_id: str, pid: str, question: str, chapter: int | None, contex
 
     seen: set[str] = set()
     plan_pages: list[tuple[str, str]] = []  # (sub-query, url)
-    for q, hits in zip(subs, results):
+    for q, hits in zip(subs, results, strict=True):  # pool.map yields one result per sub-query
         taken = 0
         for h in hits:
             url = h.get("url", "")
@@ -332,10 +331,8 @@ def submit(project_id: str, task_id: str, chapter: int | None = None) -> None:
     events.publish(project_id, "research.updated", {"id": task_id, "status": "queued"})
     fn = lambda _run_id: run_task(task_id)  # noqa: E731
     if SYNC:
-        try:
+        with suppress(Exception):
             jobs.run_inline(fn)
-        except Exception:
-            pass
     else:
         jobs.submit(project_id, "research", fn, chapter=chapter, input={"task_id": task_id})
 
@@ -346,4 +343,4 @@ def active_workers() -> int:
 
 def list_sources(session: Session, task_id: str) -> list[ResearchSource]:
     return list(session.exec(select(ResearchSource).where(ResearchSource.task_id == task_id)
-                             .order_by(ResearchSource.reliability.desc())).all())
+                             .order_by(col(ResearchSource.reliability).desc())).all())

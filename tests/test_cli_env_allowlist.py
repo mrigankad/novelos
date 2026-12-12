@@ -43,7 +43,7 @@ def test_claude_is_not_given_the_api_key_that_would_replace_the_subscription(env
 DOCUMENTED_RUNTIME = {("qwen_cli", "OPENAI_API_KEY")}
 
 
-@pytest.mark.parametrize("name", sorted(llm_client.CLI_BINARIES) + ["claude"])
+@pytest.mark.parametrize("name", [*sorted(llm_client.CLI_BINARIES), "claude"])
 def test_no_cli_receives_foreign_secrets(environ, name):
     environ({})
     env = llm_client._cli_env(name)
@@ -53,7 +53,7 @@ def test_no_cli_receives_foreign_secrets(environ, name):
         assert secret not in env, f"{name} was given {secret}"
 
 
-@pytest.mark.parametrize("name", sorted(llm_client.CLI_BINARIES) + ["claude"])
+@pytest.mark.parametrize("name", [*sorted(llm_client.CLI_BINARIES), "claude"])
 def test_every_cli_gets_the_base_variables(environ, name):
     environ({})
     env = llm_client._cli_env(name)

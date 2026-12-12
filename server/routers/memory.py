@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..agents import memory as mem
@@ -92,7 +92,7 @@ def list_memory(pid: str, kind: str | None = None, agent_id: str | None = None, 
         stmt = stmt.where(Memory.agent_id == agent_id)
     if chapter is not None:
         stmt = stmt.where(Memory.chapter == chapter)
-    rows = list(s.exec(stmt.order_by(Memory.pinned.desc(), Memory.created_at.desc()).limit(mem.MAX_CANDIDATES)).all())
+    rows = list(s.exec(stmt.order_by(col(Memory.pinned).desc(), col(Memory.created_at).desc()).limit(mem.MAX_CANDIDATES)).all())
     if q.strip():
         qt = set(mem.tokens(q))
         low = q.lower().strip()
@@ -120,7 +120,7 @@ def supersede_memory(pid: str, mid: str, body: SupersedeIn, s: Session = Depends
     try:
         new = mem.supersede(s, pid, mid, body.content, body.chapter)
     except ValueError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
     return out(new)
 
 

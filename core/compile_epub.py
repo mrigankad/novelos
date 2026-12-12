@@ -164,7 +164,7 @@ def _package(book: CompiledBook, files: list[str], book_id: str) -> str:
 def _nav(book: CompiledBook, files: list[str]) -> str:
     items = "".join(
         f'<li><a href="{name}">{escape(chapter.get("title") or f"Chapter {i}")}</a></li>'
-        for i, (name, chapter) in enumerate(zip(files, book.chapters), start=1)
+        for i, (name, chapter) in enumerate(zip(files, book.chapters, strict=False), start=1)
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

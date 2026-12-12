@@ -34,9 +34,7 @@ def _book(**extra) -> dict:
 
 
 def _file(book: dict, media: dict[str, bytes] | None = None) -> bytes:
-    members = {backup.BOOK_JSON: json.dumps(book).encode()}
-    for name, data in (media or {}).items():
-        members[name] = data
+    members = {backup.BOOK_JSON: json.dumps(book).encode(), **(media or {})}
     return _zip(members)
 
 
@@ -212,7 +210,8 @@ def test_audio_file_is_restored_under_the_new_track_id(client):
         from server.models.audio_extra import AudioTrack
         t = s.exec(select(AudioTrack).where(AudioTrack.project_id == r.json()["id"])).one()
         assert "secret" not in t.path and t.id != "t1"
-        assert open(t.path, "rb").read() == b"ID3audio"
+        with open(t.path, "rb") as fh:
+            assert fh.read() == b"ID3audio"
 
 
 def test_export_never_includes_local_audio_paths(client):

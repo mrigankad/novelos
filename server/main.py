@@ -82,7 +82,8 @@ def create_app(*, desktop_token: str | None = None,
         async def access_control(request: Request, call_next):
             ok, code, message = auth.allowed(
                 request.url.path, request.client.host if request.client else None,
-                request.headers.get("x-forwarded-for"), request.cookies.get(auth.COOKIE))
+                request.headers.get("x-forwarded-for"), request.cookies.get(auth.COOKIE),
+                request.headers.get("host"), request.headers.get("x-forwarded-host"))
             if not ok:
                 return JSONResponse({"detail": message}, status_code=code)
             return await call_next(request)
@@ -116,10 +117,9 @@ def _install_desktop(app: FastAPI, token: str, on_shutdown: Callable[[], None] |
     @app.middleware("http")
     async def desktop_token_gate(request: Request, call_next):
         path = request.url.path
-        if path == "/api" or path.startswith("/api/"):
-            if not desktop_auth.request_authorised(
-                    token, request.headers.get(desktop_auth.HEADER), request.cookies.get(desktop_auth.COOKIE)):
-                return JSONResponse({"detail": "Missing or wrong desktop token."}, status_code=401)
+        if (path == "/api" or path.startswith("/api/")) and not desktop_auth.request_authorised(
+                token, request.headers.get(desktop_auth.HEADER), request.cookies.get(desktop_auth.COOKIE)):
+            return JSONResponse({"detail": "Missing or wrong desktop token."}, status_code=401)
         return await call_next(request)
 
     @app.get("/desktop/session")

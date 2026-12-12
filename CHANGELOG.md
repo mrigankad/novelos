@@ -73,6 +73,10 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 - Compact list rows (40 px single line, 32 px compact) and a quieter visual pass across the studio.
 
 ### Fixed
+- The continuity scan crashed when a Codex entry had been added or removed since the last scan.
+- Cancelling a run that had just been deleted returned a 500; it is a 404 now.
+- Desktop: a launch request that could not be read failed silently, and Help > Documentation opened a
+  placeholder address.
 - Words that merely contain a death word ("embodied", "skilled", "deadline") no longer mark a living
   character as dead in the core continuity checks, and names match whole words in context packs.
   Thanks to @galadREAL ([#3](https://github.com/mrigankad/novelos/issues/3)).
@@ -88,6 +92,11 @@ Waves E to K and the round-3 and round-4 audit fixes. Nothing here is tagged or 
 - Burrows' Delta refuses texts under 1,000 words instead of reporting a number.
 
 ### Security
+- In local-only mode the API refuses requests addressed to an unknown host name (DNS rebinding). Add
+  names such as a local proxy domain with `NOVEL_OS_ALLOWED_HOSTS`.
+- Signing out every device now needs a valid session.
+- Imported .docx files are limited to 200 MB unpacked, and an .epub spine cannot re-read a document.
+- `postcss` is pinned to a patched release; `npm audit` reports no known vulnerabilities.
 - Provider ids in requests are validated: a book cannot be routed to the fake provider outside
   `NOVEL_OS_LLM=fake`, and unknown ids are refused.
 - Sessions are bound to the password and a session version. Login is rate limited. Only the last

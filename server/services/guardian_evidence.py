@@ -19,8 +19,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Sequence
+from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import jobs, llm
 from ..models import Agent, Chapter, CodexEntry, GuardianFinding
@@ -119,11 +121,11 @@ def canonical_subject(subject: str, entries: list[CodexEntry]) -> str:
     return _norm(subject).lower()
 
 
-def _subject_key(c: dict, entries: list[CodexEntry] = ()) -> tuple[str, str]:
+def _subject_key(c: dict, entries: Sequence[CodexEntry] = ()) -> tuple[str, str]:
     return c["type"], canonical_subject(c["subject"], list(entries))
 
 
-def pair_claims(claims: list[dict], entries: list[CodexEntry] = (), limit: int = MAX_PAIRS
+def pair_claims(claims: list[dict], entries: Sequence[CodexEntry] = (), limit: int = MAX_PAIRS
                 ) -> list[tuple[dict, dict]]:
     """Candidate conflicts: same type and subject, different chapters, different wording."""
     groups: dict[tuple[str, str], list[dict]] = {}
@@ -152,7 +154,7 @@ def _pair_text(a: dict, b: dict) -> str:
 
 
 def adjudicate_batch(session: Session, agent: Agent | None, pairs: list[tuple[dict, dict]],
-                     sentences: dict[int, list[str]], entries: list[CodexEntry] = ()
+                     sentences: dict[int, list[str]], entries: Sequence[CodexEntry] = ()
                      ) -> list[tuple[dict | None, bool]]:
     """One model call decides up to PAIRS_PER_CALL pairs. Per pair returns (finding or None, unverified);
     unverified is True when the model cited something that is not a verbatim sentence of the chapter it names."""
@@ -174,7 +176,7 @@ def adjudicate_batch(session: Session, agent: Agent | None, pairs: list[tuple[di
 
 
 def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[str]],
-                          entries: list[CodexEntry]) -> tuple[dict | None, bool]:
+                          entries: Sequence[CodexEntry]) -> tuple[dict | None, bool]:
     if not isinstance(verdict, dict) or verdict.get("conflict") is not True:
         return None, False
     evidence = verdict.get("evidence")
@@ -185,7 +187,8 @@ def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[s
         if not isinstance(ev, dict):
             return None, True
         try:
-            ch = int(ev.get("chapter"))
+            ev_chapter: Any = ev.get("chapter")
+            ch = int(ev_chapter)
         except (TypeError, ValueError):
             return None, True
         quote = _sentence(sentences.get(ch, []), ev.get("sentence"))
@@ -203,7 +206,7 @@ def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[s
     message = str(verdict.get("message") or "").strip() or f"{a['subject']}: claims conflict across chapters."
     lo, hi = sorted((a["chapter"], b["chapter"]))
     subject_id = _subject_key(a, entries)[1]
-    digest = hashlib.sha1(f"{a['type']}|{subject_id}|{lo}|{hi}|{subtype}".encode()).hexdigest()[:12]
+    digest = hashlib.sha1(f"{a['type']}|{subject_id}|{lo}|{hi}|{subtype}".encode(), usedforsecurity=False).hexdigest()[:12]
     finding = {"key": f"evidence:{digest}", "severity": severity, "kind": f"evidence_{subtype}",
                "message": message, "chapter_a": lo, "chapter_b": hi, "spans": unique}
     return finding, False
@@ -212,7 +215,7 @@ def _finding_from_verdict(verdict, a: dict, b: dict, sentences: dict[int, list[s
 def run_check(session: Session, project_id: str, run_id: str = "", agent: Agent | None = None) -> dict:
     """The whole pass for a project. Replaces the project's stored evidence findings."""
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                            .order_by(Chapter.number)).all()
+                            .order_by(col(Chapter.number))).all()
     entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
     written = [c for c in chapters if c.word_count > 0 and c.text.strip()]
     sentences = {c.number: _sentences(c.text) for c in written}

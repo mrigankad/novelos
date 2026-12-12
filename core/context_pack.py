@@ -263,8 +263,8 @@ def format_context_pack(pack: ContextPack, *, max_chars: int | None = None) -> s
 
     if pack.threads:
         lines.append("### Plot threads")
-        for t in pack.threads:
-            lines.append(f"- **{t['name']}** (p{t['priority']}, {t['status']}): {t.get('description', '')}")
+        lines.extend(f"- **{t['name']}** (p{t['priority']}, {t['status']}): {t.get('description', '')}"
+                     for t in pack.threads)
         lines.append("")
 
     if pack.codex:
@@ -319,28 +319,24 @@ def format_context_pack_raw(pack: ContextPack) -> str:
     lines: list[str] = [f"## Context pack (chapter {pack.chapter}, {pack.purpose})", ""]
     if pack.prior_chapters:
         lines.append("### Prior chapters")
-        for p in pack.prior_chapters:
-            lines.append(f"- **Ch {p['number']}** {p.get('title') or ''}: {p.get('synopsis') or ''}")
+        lines.extend(f"- **Ch {p['number']}** {p.get('title') or ''}: {p.get('synopsis') or ''}"
+                     for p in pack.prior_chapters)
         lines.append("")
     if pack.cast:
         lines.append("### Cast")
-        for c in pack.cast:
-            lines.append(f"- **{c['name']}** ({c.get('role') or ''}) [{c.get('why')}]")
+        lines.extend(f"- **{c['name']}** ({c.get('role') or ''}) [{c.get('why')}]" for c in pack.cast)
         lines.append("")
     if pack.bonds:
         lines.append("### Relationships")
-        for b in pack.bonds:
-            lines.append(f"- {b['source_id']} ↔ {b['target_id']} ({b['label']})")
+        lines.extend(f"- {b['source_id']} ↔ {b['target_id']} ({b['label']})" for b in pack.bonds)
         lines.append("")
     if pack.threads:
         lines.append("### Plot threads")
-        for t in pack.threads:
-            lines.append(f"- **{t['name']}**: {t.get('description', '')}")
+        lines.extend(f"- **{t['name']}**: {t.get('description', '')}" for t in pack.threads)
         lines.append("")
     if pack.codex:
         lines.append("### Codex")
-        for e in pack.codex:
-            lines.append(f"- **{e['name']}**: {e.get('summary') or ''}")
+        lines.extend(f"- **{e['name']}**: {e.get('summary') or ''}" for e in pack.codex)
         lines.append("")
     return "\n".join(lines)
 

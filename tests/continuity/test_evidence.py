@@ -38,7 +38,7 @@ def make_stub(oracle: dict, conflict: bool = True, bad_evidence: bool = False):
         if "STAGE: adjudicate" in system:
             parts = re.split(r"(?m)^PAIR (\d+)$", user)[1:]
             verdicts = []
-            for num, body in zip(parts[::2], parts[1::2]):
+            for num, body in zip(parts[::2], parts[1::2], strict=True):
                 if not conflict:
                     verdicts.append({"pair": int(num), "conflict": False})
                     continue

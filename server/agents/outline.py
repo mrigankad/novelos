@@ -98,10 +98,8 @@ def check_beats(items: list[dict], segments: list[str]) -> dict:
         words = len(seg.split())
         want = set(mem.tokens(it["text"]))
         have = set(mem.tokens(seg))
-        if want:
-            coverage = len(want & have) / len(want)
-        else:  # nothing content-bearing to match: any written text counts, none does not
-            coverage = 1.0 if seg.strip() else 0.0
+        # nothing content-bearing to match: any written text counts, none does not
+        coverage = len(want & have) / len(want) if want else (1.0 if seg.strip() else 0.0)
         rows.append({"beat": i + 1, "text": it["text"], "budget": budget, "words": words,
                      "error": round((words - budget) / budget, 3), "coverage": round(coverage, 3)})
     n = len(rows) or 1

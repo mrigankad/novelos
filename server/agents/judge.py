@@ -77,7 +77,7 @@ def excerpt(text: str, other: str, budget: int = MAX_CHARS) -> str:
 
 
 def _swap_for(seed: str) -> bool:
-    return int(hashlib.sha1(seed.encode("utf-8")).hexdigest(), 16) % 2 == 1
+    return int(hashlib.sha1(seed.encode("utf-8"), usedforsecurity=False).hexdigest(), 16) % 2 == 1
 
 
 def pairwise(complete: Callable[[str, str], str], current: str, proposed: str, seed: str) -> str:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..db import get_session
@@ -92,7 +92,7 @@ def list_media(project_id: str, kind: str | None = None, tag: str | None = None,
     q = select(Media).where(Media.project_id == project_id)
     if kind:
         q = q.where(Media.kind == kind)
-    rows = session.exec(q.order_by(Media.created_at.desc())).all()
+    rows = session.exec(q.order_by(col(Media.created_at).desc())).all()
     if tag:
         t = tag.lower()
         rows = [m for m in rows if t in (str(x).lower() for x in m.tags)]

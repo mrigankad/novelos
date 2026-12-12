@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from .. import events
 from ..db import get_session
@@ -102,13 +102,13 @@ def _clear(session: Session, t: ResearchTask) -> None:
 def list_tasks(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     counts = dict(session.exec(
-        select(ResearchSource.task_id, func.count(ResearchSource.id))
-        .join(ResearchTask, ResearchTask.id == ResearchSource.task_id)
+        select(ResearchSource.task_id, func.count(col(ResearchSource.id)))
+        .join(ResearchTask, col(ResearchTask.id) == ResearchSource.task_id)
         .where(ResearchTask.project_id == project_id)
         .group_by(ResearchSource.task_id)
     ).all())
     tasks = session.exec(select(ResearchTask).where(ResearchTask.project_id == project_id)
-                         .order_by(ResearchTask.created_at.desc())).all()
+                         .order_by(col(ResearchTask.created_at).desc())).all()
     return TaskList(tasks=[_task(t, counts.get(t.id, 0)) for t in tasks],
                     browsers=swarm.active_workers() or swarm.MAX_WORKERS,
                     sources=sum(counts.values()), backend=browser.backend_name(),
@@ -136,8 +136,7 @@ def suggestions(project_id: str, session: Session = Depends(get_session)):
     out: list[str] = []
     places = session.exec(select(CodexEntry.name).where(CodexEntry.project_id == project_id,
                                                          CodexEntry.kind == "location").limit(2)).all()
-    for place in places:
-        out.append(f"What would {place} have looked, sounded and smelled like{when}?")
+    out.extend(f"What would {place} have looked, sounded and smelled like{when}?" for place in places)
     people = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id,
                                                     CodexEntry.kind == "character").limit(6)).all()
     for c in people:
@@ -156,8 +155,7 @@ def suggestions(project_id: str, session: Session = Depends(get_session)):
         out += ["Period-accurate slang and forms of address",
                 "Medical knowledge and common remedies of the period",
                 "Professions my characters could plausibly hold"]
-    seen: set[str] = set()
-    return [x for x in out if not (x in seen or seen.add(x))][:6]
+    return list(dict.fromkeys(out))[:6]
 
 
 @router.get("/projects/{project_id}/research/{task_id}", response_model=TaskDetail)

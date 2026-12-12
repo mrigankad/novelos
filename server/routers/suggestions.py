@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..agents import memory as mem
@@ -62,7 +62,7 @@ def _suggestion(session: Session, project_id: str, n: int, sid: str) -> Suggesti
 def _open(session: Session, project_id: str, n: int) -> list[Suggestion]:
     return list(session.exec(select(Suggestion).where(
         Suggestion.project_id == project_id, Suggestion.chapter == n, Suggestion.status == "open",
-    ).order_by(Suggestion.created_at)).all())
+    ).order_by(col(Suggestion.created_at))).all())
 
 
 def _apply(c: Chapter, x: Suggestion) -> bool:

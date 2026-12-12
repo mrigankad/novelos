@@ -173,11 +173,15 @@ def _openai(prompt: str, aspect: str, model: str, key: str, base_url: str) -> by
 
     client = OpenAI(api_key=key, base_url=base_url or None)
     resp = client.images.generate(model=model, prompt=prompt, size=OPENAI_SIZES[aspect], n=1)
+    if not resp.data:
+        raise ImageGenError("OpenAI returned no image.")
     item = resp.data[0]
-    if getattr(item, "b64_json", None):
-        return base64.b64decode(item.b64_json)
-    if getattr(item, "url", None):
-        return _download(item.url)
+    b64 = getattr(item, "b64_json", None)
+    if b64:
+        return base64.b64decode(b64)
+    url = getattr(item, "url", None)
+    if url:
+        return _download(url)
     raise ImageGenError("OpenAI returned no image.")
 
 

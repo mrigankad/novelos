@@ -5,16 +5,15 @@ Central orchestration system that coordinates agents through the novel writing w
 """
 
 import argparse
+import contextlib
 import json
 import sys
 from pathlib import Path
 
 if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    with contextlib.suppress(Exception):
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        sys.stderr.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
 from datetime import datetime
 
 from context_pack import build_context_pack, format_context_pack, slice_chapter_for_llm
@@ -190,17 +189,17 @@ class NovelOrchestrator:
         char_template = """# Character Profile: [Name]
 
 ## Basic Information
-- **Full Name**: 
-- **Age**: 
+- **Full Name**:
+- **Age**:
 - **Role**: [Protagonist/Antagonist/Supporting]
-- **Occupation**: 
+- **Occupation**:
 
 ## Physical Appearance
-- Height: 
-- Build: 
-- Hair: 
-- Eyes: 
-- Distinguishing Features: 
+- Height:
+- Build:
+- Hair:
+- Eyes:
+- Distinguishing Features:
 
 ## Psychology
 - **Internal Desire**: [What do they want emotionally?]
@@ -211,17 +210,17 @@ class NovelOrchestrator:
 - **Secret**: [What are they hiding?]
 
 ## Character Arc
-- **Starting State**: 
-- **Transformation**: 
-- **Ending State**: 
+- **Starting State**:
+- **Transformation**:
+- **Ending State**:
 
 ## Relationships
 - [Character Name]: [Relationship type and dynamics]
 
 ## Voice
-- **Speech Patterns**: 
-- **Vocabulary Level**: 
-- **Common Phrases**: 
+- **Speech Patterns**:
+- **Vocabulary Level**:
+- **Common Phrases**:
 
 ## Background
 [Backstory that shaped them]
@@ -1041,7 +1040,7 @@ Examples:
     char_add.add_argument('--name', required=True, help='Character full name')
     char_add.add_argument('--role', required=True, choices=['protagonist', 'antagonist', 'supporting', 'minor'])
 
-    char_list = char_subparsers.add_parser('list', help='List characters')
+    char_subparsers.add_parser('list', help='List characters')
 
     # Plot commands
     plot_parser = subparsers.add_parser('plot', help='Plot thread management')
@@ -1053,7 +1052,7 @@ Examples:
     plot_add.add_argument('--type', default='main', choices=['main', 'subplot', 'character_arc', 'mystery'])
     plot_add.add_argument('--priority', type=int, default=3, help='Priority 1-5')
 
-    plot_list = plot_subparsers.add_parser('list', help='List plot threads')
+    plot_subparsers.add_parser('list', help='List plot threads')
 
     # Plan commands
     plan_parser = subparsers.add_parser('plan', help='Planning phase')
@@ -1099,7 +1098,7 @@ Examples:
                               help='Evaluate as-of this chapter (default: latest drafted)')
 
     # Status command
-    status_parser = subparsers.add_parser('status', help='Show project status')
+    subparsers.add_parser('status', help='Show project status')
 
     # Export command
     export_parser = subparsers.add_parser('export', help='Export manuscript')
@@ -1122,17 +1121,16 @@ Examples:
 
     # Commands that need a working LLM. If none resolves, offer the wizard first.
     _LLM_COMMANDS = {'plan', 'write', 'edit', 'validate'}
-    if args.command in _LLM_COMMANDS and not _is_dry_run(args):
-        if not _provider_configured():
-            print("No LLM provider is configured yet.")
-            answer = input("Run the setup wizard now? [Y/n]: ").strip().lower() or "y"
-            if answer == "y":
-                from setup_wizard import run_wizard
-                if run_wizard() != 0:
-                    sys.exit(1)
-            else:
-                print("You can configure later with: python -m core.orchestrator setup")
+    if args.command in _LLM_COMMANDS and not _is_dry_run(args) and not _provider_configured():
+        print("No LLM provider is configured yet.")
+        answer = input("Run the setup wizard now? [Y/n]: ").strip().lower() or "y"
+        if answer == "y":
+            from setup_wizard import run_wizard
+            if run_wizard() != 0:
                 sys.exit(1)
+        else:
+            print("You can configure later with: python -m core.orchestrator setup")
+            sys.exit(1)
 
     # Initialize orchestrator
     orchestrator = NovelOrchestrator()

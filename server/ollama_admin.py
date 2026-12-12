@@ -119,34 +119,33 @@ def pull_events(base_url: str | None, model: str) -> Iterator[str]:
     last_emit = 0.0
     last_status = None
     try:
-        with _client(resolve_base(base_url), read_timeout=None) as c:
-            with c.stream("POST", "/api/pull", json={"model": model, "stream": True}) as r:
-                if r.status_code >= 400:
-                    r.read()
-                    yield _sse("error", {"error": f"Ollama refused the pull (HTTP {r.status_code}): {r.text[:200]}"})
+        with _client(resolve_base(base_url), read_timeout=None) as c, c.stream("POST", "/api/pull", json={"model": model, "stream": True}) as r:
+            if r.status_code >= 400:
+                r.read()
+                yield _sse("error", {"error": f"Ollama refused the pull (HTTP {r.status_code}): {r.text[:200]}"})
+                return
+            for line in r.iter_lines():
+                if not line.strip():
+                    continue
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if msg.get("error"):
+                    yield _sse("error", {"error": str(msg["error"])})
                     return
-                for line in r.iter_lines():
-                    if not line.strip():
-                        continue
-                    try:
-                        msg = json.loads(line)
-                    except ValueError:
-                        continue
-                    if msg.get("error"):
-                        yield _sse("error", {"error": str(msg["error"])})
-                        return
-                    status = str(msg.get("status", ""))
-                    total = int(msg.get("total") or 0)
-                    completed = int(msg.get("completed") or 0)
-                    percent = round(completed * 100 / total, 1) if total else None
-                    if status == "success":
-                        yield _sse("done", {"model": model, "status": "success"})
-                        return
-                    now = time.monotonic()
-                    if status != last_status or now - last_emit >= PROGRESS_INTERVAL:
-                        last_emit, last_status = now, status
-                        yield _sse("progress", {"status": status, "percent": percent,
-                                                "completed": completed, "total": total})
+                status = str(msg.get("status", ""))
+                total = int(msg.get("total") or 0)
+                completed = int(msg.get("completed") or 0)
+                percent = round(completed * 100 / total, 1) if total else None
+                if status == "success":
+                    yield _sse("done", {"model": model, "status": "success"})
+                    return
+                now = time.monotonic()
+                if status != last_status or now - last_emit >= PROGRESS_INTERVAL:
+                    last_emit, last_status = now, status
+                    yield _sse("progress", {"status": status, "percent": percent,
+                                            "completed": completed, "total": total})
         yield _sse("error", {"error": "The pull ended before Ollama reported success."})
     except httpx.TransportError:
         yield _sse("error", {"error": NOT_RUNNING})

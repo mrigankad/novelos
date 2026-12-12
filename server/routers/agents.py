@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs
 from ..agents import runtime
@@ -19,7 +19,7 @@ router = APIRouter(tags=["agents"])
 
 Autonomy = Literal["ask", "autopilot"]
 CORE_ROLES = ("architect", "scribe", "editor", "guardian", "curator", "researcher")
-ROLES = CORE_ROLES + ("custom",)
+ROLES = (*CORE_ROLES, "custom")
 
 
 class AgentIn(BaseModel):
@@ -141,13 +141,15 @@ def _outs(s: Session, pid: str, agents: list[Agent]) -> list[AgentOut]:
     chapters: dict[str, list[int]] = {}
     for aid, n in s.exec(select(Chapter.assigned_agent_id, Chapter.number)
                          .where(Chapter.project_id == pid, Chapter.assigned_agent_id != None)  # noqa: E711
-                         .order_by(Chapter.number)).all():
+                         .order_by(col(Chapter.number))).all():
+        if aid is None:  # the query above excludes unassigned chapters
+            continue
         chapters.setdefault(aid, []).append(n)
-    busy = set(s.exec(select(Run.agent_id).where(Run.project_id == pid, Run.status.in_(("queued", "running")))).all())
+    busy = set(s.exec(select(Run.agent_id).where(col(Run.project_id) == pid, col(Run.status).in_(("queued", "running")))).all())
     objecting: set[str] = set()
     threads = [t.id for t in s.exec(select(Thread).where(Thread.project_id == pid)).all()]
     if threads:
-        for m in s.exec(select(Message).where(Message.thread_id.in_(threads), Message.intent == "objection")).all():
+        for m in s.exec(select(Message).where(col(Message.thread_id).in_(threads), col(Message.intent) == "objection")).all():
             if m.actions and m.sender.startswith("agent:"):
                 objecting.add(m.sender[6:])
     line_cache: dict[str, tuple[str, str]] = {}
@@ -274,7 +276,7 @@ def room_chapters(pid: str, s: Session = Depends(get_session)):
     """Light chapter list for the room's chapter switcher (read-only view of the manuscript)."""
     _project(s, pid)
     rows = s.exec(select(Chapter.number, Chapter.title, Chapter.status, Chapter.assigned_agent_id)
-                  .where(Chapter.project_id == pid).order_by(Chapter.number)).all()
+                  .where(col(Chapter.project_id) == pid).order_by(col(Chapter.number))).all()
     return [{"number": n, "title": t, "status": st, "assigned_agent_id": a} for n, t, st, a in rows]
 
 
@@ -286,7 +288,7 @@ def list_runs(pid: str, chapter: int | None = None, agent_id: str | None = None,
         q = q.where(Run.chapter == chapter)
     if agent_id:
         q = q.where(Run.agent_id == agent_id)
-    return [run_out(r) for r in s.exec(q.order_by(Run.created_at.desc()).limit(min(limit, 200))).all()]
+    return [run_out(r) for r in s.exec(q.order_by(col(Run.created_at).desc()).limit(min(limit, 200))).all()]
 
 
 @router.get("/projects/{pid}/runs/{rid}", response_model=RunOut)
@@ -322,6 +324,8 @@ def cancel_run(pid: str, rid: str, s: Session = Depends(get_session)):
         jobs.cancel(rid)
         s.expire_all()
         r = s.get(Run, rid)
+        if r is None:
+            raise HTTPException(404, "Run not found")
     return run_out(r)
 
 
@@ -331,7 +335,7 @@ def chapter_status(pid: str, n: int, s: Session = Depends(get_session)):
     _chapter(s, pid, n)
     agents = {a.id: a for a in runtime.ensure_cast(s, pid)}
     runs = list(s.exec(select(Run).where(Run.project_id == pid, Run.chapter == n)
-                       .order_by(Run.created_at.desc()).limit(60)).all())
+                       .order_by(col(Run.created_at).desc()).limit(60)).all())
     stages = []
     for task in runtime.PIPELINE:
         r = next((x for x in runs if x.task == task or (task == "edit" and x.task == "revise")), None)
@@ -342,7 +346,7 @@ def chapter_status(pid: str, n: int, s: Session = Depends(get_session)):
                        "retryable": bool(r and r.status == "failed" and jobs.can_retry(r))})
     t = runtime.chapter_thread(s, pid, n)
     obj = s.exec(select(Message).where(Message.thread_id == t.id, Message.intent == "objection")
-                 .order_by(Message.created_at.desc())).first()
+                 .order_by(col(Message.created_at).desc())).first()
     last = next((r for r in runs if (r.output or {}).get("context")), None)
     c = (last.output or {}).get("context", {}) if last else {}
     return {

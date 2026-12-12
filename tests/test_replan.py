@@ -38,7 +38,7 @@ def test_merge_and_drop_and_add_are_described():
     assert any(c.startswith("merged") for c in changes)
     dropped, changes = outline.replan_remaining(BEATS, 1, "- The river drops | ~600 words\n", 1000)
     assert dropped[1]["text"] == "The river drops" and any(c.startswith("dropped") for c in changes)
-    added, changes = outline.replan_remaining(BEATS, 1, "- Iris finds the letter | ~200 words\n"
+    _added, changes = outline.replan_remaining(BEATS, 1, "- Iris finds the letter | ~200 words\n"
                                                         "- A storm | ~100 words\n- The river drops | ~200 words\n",
                                               1000)
     assert any(c.startswith("added") for c in changes)

@@ -38,11 +38,7 @@ def diff_findings(
 ) -> list[dict[str, Any]]:
     """Return findings present after dry-apply that were not present before."""
     prior = {finding_key(f) for f in before}
-    out: list[dict[str, Any]] = []
-    for f in after:
-        if finding_key(f) not in prior:
-            out.append(dict(f))
-    return out
+    return [dict(f) for f in after if finding_key(f) not in prior]
 
 
 def extract_rewritten(raw: str) -> str:

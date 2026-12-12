@@ -201,3 +201,50 @@ def test_session_secret_race_loser_reads_winner(tmp_path, monkeypatch):
 
     monkeypatch.setattr(auth.os, "open", racing_open)
     assert auth._secret() == b"winner-key"
+
+
+def _local(host, forwarded_host=None):
+    return auth.allowed("/api/projects", "127.0.0.1", None, None, host, forwarded_host)
+
+
+def test_local_only_mode_refuses_a_rebound_host_name(monkeypatch):
+    monkeypatch.delenv("NOVEL_OS_PASSWORD", raising=False)
+    monkeypatch.delenv(auth.ALLOWED_HOSTS_ENV, raising=False)
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    for good in ("localhost:3000", "127.0.0.1:8000", "[::1]:8000"):
+        assert _local(good)[0]
+    assert _local("127.0.0.1:8000", "localhost:3000")[0]  # through the Next proxy
+    assert _local("attacker.example:8000")[1] == 403
+    assert _local("127.0.0.1:8000", "attacker.example:3000")[1] == 403
+    assert _local(None)[1] == 403
+    assert auth.allowed("/api/read/x", "127.0.0.1", None, None, "attacker.example")[0]  # reader links stay public
+    monkeypatch.setenv(auth.ALLOWED_HOSTS_ENV, "novel.local")
+    assert _local("novel.local:3000")[0]
+
+
+def test_the_app_passes_the_host_headers_to_the_check(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from server.main import create_app
+
+    monkeypatch.delenv("NOVEL_OS_PASSWORD", raising=False)
+    monkeypatch.setenv("NOVEL_OS_LOCAL_ONLY", "1")
+    app = create_app()
+
+    async def from_loopback(scope, receive, send):
+        await app({**scope, "client": ("127.0.0.1", 5000)}, receive, send)
+
+    c = TestClient(from_loopback, base_url="http://localhost:8000")
+    path = "/api/no-such-route"  # 404 means the request got past access control
+    assert c.get(path).status_code == 404
+    assert c.get(path, headers={"host": "attacker.example"}).status_code == 403
+    assert c.get(path, headers={"x-forwarded-host": "attacker.example"}).status_code == 403
+
+
+def test_sign_out_everywhere_needs_a_session(client, monkeypatch):
+    monkeypatch.setenv("NOVEL_OS_PASSWORD", "orchard")
+    before = auth.session_version()
+    client.cookies.clear()
+    assert client.post("/api/auth/logout-all").status_code == 401
+    assert client.post("/api/auth/logout-all/").status_code in (401, 404)
+    assert auth.session_version() == before

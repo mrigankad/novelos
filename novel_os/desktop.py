@@ -66,10 +66,10 @@ def pid_alive(pid: int) -> bool:
 
         still_active = 259
         query_limited = 0x1000
-        kernel32 = ctypes.windll.kernel32
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
         handle = kernel32.OpenProcess(query_limited, False, pid)
         if not handle:
-            return ctypes.GetLastError() == 5  # access denied: the process exists
+            return ctypes.GetLastError() == 5  # type: ignore[attr-defined]  # access denied: the process exists
         try:
             code = wintypes.DWORD()
             if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):

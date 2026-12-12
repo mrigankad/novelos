@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..agents import memory as mem
@@ -135,7 +135,7 @@ def _round(session: Session, project_id: str, rid: str) -> BetaRound:
 
 
 def _round_out(session: Session, r: BetaRound) -> RoundOut:
-    readers = session.exec(select(BetaReader).where(BetaReader.round_id == r.id).order_by(BetaReader.invited_at)).all()
+    readers = session.exec(select(BetaReader).where(col(BetaReader.round_id) == r.id).order_by(col(BetaReader.invited_at))).all()
     counts: dict[str, int] = {}
     for c in session.exec(select(BetaComment.reader_id).where(BetaComment.round_id == r.id)).all():
         counts[c] = counts.get(c, 0) + 1
@@ -144,7 +144,7 @@ def _round_out(session: Session, r: BetaRound) -> RoundOut:
                     readers=[_reader_out(x, counts.get(x.id, 0)) for x in readers])
 
 
-def _project_comment(session: Session, project_id: str, cid: str) -> tuple[BetaComment, BetaReader]:
+def _project_comment(session: Session, project_id: str, cid: str) -> tuple[BetaComment, BetaReader | None]:
     c = session.get(BetaComment, cid)
     if not c:
         raise HTTPException(404, "Comment not found")
@@ -158,7 +158,7 @@ def _project_comment(session: Session, project_id: str, cid: str) -> tuple[BetaC
 def list_rounds(project_id: str, session: Session = Depends(get_session)):
     _project(session, project_id)
     rows = session.exec(select(BetaRound).where(BetaRound.project_id == project_id)
-                        .order_by(BetaRound.created_at.desc())).all()
+                        .order_by(col(BetaRound.created_at).desc())).all()
     return [_round_out(session, r) for r in rows]
 
 
@@ -222,8 +222,8 @@ def list_comments(project_id: str, round_id: str | None = None, chapter: int | N
                   reader_id: str | None = None, reaction: str | None = None,
                   resolved: bool | None = None, session: Session = Depends(get_session)):
     _project(session, project_id)
-    q = (select(BetaComment, BetaReader.name).join(BetaReader, BetaReader.id == BetaComment.reader_id)
-         .join(BetaRound, BetaRound.id == BetaComment.round_id).where(BetaRound.project_id == project_id))
+    q = (select(BetaComment, BetaReader.name).join(BetaReader, col(BetaReader.id) == BetaComment.reader_id)
+         .join(BetaRound, col(BetaRound.id) == BetaComment.round_id).where(col(BetaRound.project_id) == project_id))
     if round_id:
         q = q.where(BetaComment.round_id == round_id)
     if chapter is not None:
@@ -235,8 +235,8 @@ def list_comments(project_id: str, round_id: str | None = None, chapter: int | N
     if resolved is not None:
         q = q.where(BetaComment.resolved == resolved)
     # from_offset is nullable: NULLS FIRST keeps the order SQLite gives on Postgres too (NULLs sort last there).
-    rows = session.exec(q.order_by(BetaComment.chapter, BetaComment.from_offset.asc().nulls_first(),
-                                   BetaComment.created_at)).all()
+    rows = session.exec(q.order_by(col(BetaComment.chapter), col(BetaComment.from_offset).asc().nulls_first(),
+                                   col(BetaComment.created_at))).all()
     return [_comment_out(c, name) for c, name in rows]
 
 
@@ -293,14 +293,14 @@ def insights(project_id: str, round_id: str | None = None, session: Session = De
     chapters = sorted({n for r in rounds for n in r.chapters})
     if not round_ids:
         return {"chapters": [], "readers": 0, "dropoff": [], "heat": [], "confused": [], "reading_time": []}
-    reader_ids = list(session.exec(select(BetaReader.id).where(BetaReader.round_id.in_(round_ids))).all())
-    progress = session.exec(select(BetaProgress).where(BetaProgress.reader_id.in_(reader_ids))).all() \
+    reader_ids = list(session.exec(select(BetaReader.id).where(col(BetaReader.round_id).in_(round_ids))).all())
+    progress = session.exec(select(BetaProgress).where(col(BetaProgress.reader_id).in_(reader_ids))).all() \
         if reader_ids else []
-    comments = session.exec(select(BetaComment).where(BetaComment.round_id.in_(round_ids))).all()
+    comments = session.exec(select(BetaComment).where(col(BetaComment.round_id).in_(round_ids))).all()
     texts = {c.number: c.text for c in session.exec(select(Chapter).where(
-        Chapter.project_id == project_id, Chapter.number.in_(chapters))).all()} if chapters else {}
+        col(Chapter.project_id) == project_id, col(Chapter.number).in_(chapters))).all()} if chapters else {}
     titles = {c.number: c.title for c in session.exec(select(Chapter).where(
-        Chapter.project_id == project_id, Chapter.number.in_(chapters))).all()} if chapters else {}
+        col(Chapter.project_id) == project_id, col(Chapter.number).in_(chapters))).all()} if chapters else {}
     return {
         "chapters": [{"number": n, "title": titles.get(n, "")} for n in chapters],
         "readers": len(reader_ids),
@@ -336,10 +336,10 @@ def read_view(token: str, session: Session = Depends(get_session)):
     if not ratelimit.allow(f"view:{token}", ratelimit.VIEWS_PER_HOUR):
         raise HTTPException(429, "Too many page loads. Try again in a little while.")
     p = session.get(Project, r.project_id)
-    chs = session.exec(select(Chapter).where(Chapter.project_id == r.project_id, Chapter.number.in_(r.chapters))
-                       .order_by(Chapter.number)).all()
+    chs = session.exec(select(Chapter).where(col(Chapter.project_id) == r.project_id, col(Chapter.number).in_(r.chapters))
+                       .order_by(col(Chapter.number))).all()
     comments = session.exec(select(BetaComment).where(BetaComment.reader_id == x.id)
-                            .order_by(BetaComment.chapter, BetaComment.created_at)).all()
+                            .order_by(col(BetaComment.chapter), col(BetaComment.created_at))).all()
     progress = session.exec(select(BetaProgress).where(BetaProgress.reader_id == x.id)).all()
     _touch(session, x)
     session.commit()

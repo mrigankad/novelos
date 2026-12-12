@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..models import Agent, Chapter, CodexEntry, Memory, PlotThread, Project
 from ..services.voice import get_style_guide
@@ -80,9 +80,8 @@ class ContextPack:
 def _beats_text(beats: list) -> str:
     from . import outline
 
-    lines = []
-    for it in outline.beat_items(beats):
-        lines.append(f"- {it['text']}" + (f" (about {it['words']} words)" if it["words"] else ""))
+    lines = [f"- {it['text']}" + (f" (about {it['words']} words)" if it["words"] else "")
+             for it in outline.beat_items(beats)]
     return "\n".join(lines)
 
 
@@ -113,9 +112,9 @@ def author_rulings(session: Session, project_id: str, agent_id: str | None) -> l
     rows = session.exec(
         select(Memory).where(
             Memory.project_id == project_id,
-            or_(Memory.agent_id == None, Memory.agent_id == agent_id),  # noqa: E711
-            or_(Memory.kind.in_(RULING_KINDS), Memory.pinned == True),  # noqa: E712
-        ).order_by(Memory.pinned.desc(), Memory.created_at.desc()).limit(MAX_RULINGS)
+            or_(col(Memory.agent_id) == None, col(Memory.agent_id) == agent_id),  # noqa: E711
+            or_(col(Memory.kind).in_(RULING_KINDS), col(Memory.pinned) == True),  # noqa: E712
+        ).order_by(col(Memory.pinned).desc(), col(Memory.created_at).desc()).limit(MAX_RULINGS)
     ).all()
     rows = [m for m in rows if m.valid_to_chapter is None]  # a superseded ruling is no longer binding
     return list(rows)
@@ -192,7 +191,7 @@ def build(session: Session, project_id: str, agent: Agent, task: str, chapter: i
             for e in codex))
 
     threads = session.exec(select(PlotThread).where(PlotThread.project_id == project_id, PlotThread.status == "open")
-                           .order_by(PlotThread.priority).limit(8)).all()
+                           .order_by(col(PlotThread.priority)).limit(8)).all()
     if threads:
         user_parts.append("## Open plot threads\n" + "\n".join(
             f"- {t.name} ({t.kind})" + (f": {t.notes[:160]}" if t.notes else "") for t in threads))

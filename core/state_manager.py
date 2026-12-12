@@ -853,16 +853,16 @@ class StoryState:
             "## Characters",
         ]
 
-        for char in self.characters.values():
-            lines.append(f"- **{char.full_name}** ({char.role}): {char.arc_stage} ({char.arc_progress}%)")
+        lines.extend(f"- **{char.full_name}** ({char.role}): {char.arc_stage} ({char.arc_progress}%)"
+                     for char in self.characters.values())
 
         lines.extend([
             "",
             "## Active Plot Threads",
         ])
 
-        for thread in self.get_active_plot_threads():
-            lines.append(f"- **{thread.name}** (Priority {thread.priority})")
+        lines.extend(f"- **{thread.name}** (Priority {thread.priority})"
+                     for thread in self.get_active_plot_threads())
 
         return '\n'.join(lines)
 

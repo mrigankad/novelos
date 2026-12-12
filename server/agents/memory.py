@@ -22,7 +22,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from sqlalchemy import or_
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events
 from ..models import Connection, Memory
@@ -70,7 +70,7 @@ def _embed(session: Session, text: str) -> list[float] | None:
     base = (conn.base_url or os.environ.get("OLLAMA_HOST") or "http://localhost:11434").rstrip("/")
     model = os.environ.get("NOVEL_OS_EMBED_MODEL", "nomic-embed-text")
     try:
-        req = urllib.request.Request(f"{base}/api/embed", data=json.dumps({"model": model, "input": text[:4000]}).encode(),
+        req = urllib.request.Request(f"{base}/api/embed", data=json.dumps({"model": model, "input": text[:4000]}).encode(),  # noqa: S310 - local provider
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310 - local provider
             data = json.loads(r.read())
@@ -84,7 +84,7 @@ def _embed(session: Session, text: str) -> list[float] | None:
 def _cosine(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
@@ -138,9 +138,9 @@ def supersede(session: Session, project_id: str, memory_id: str, content: str, a
 def valid_at(stmt, as_of: int | None):
     """Filter a Memory select to rows valid at chapter as_of (None = now, i.e. not superseded)."""
     if as_of is None:
-        return stmt.where(Memory.valid_to_chapter == None)  # noqa: E711
+        return stmt.where(col(Memory.valid_to_chapter) == None)  # noqa: E711
     return stmt.where(Memory.valid_from_chapter <= as_of,
-                      or_(Memory.valid_to_chapter == None, Memory.valid_to_chapter > as_of))  # noqa: E711
+                      or_(col(Memory.valid_to_chapter) == None, col(Memory.valid_to_chapter) > as_of))  # noqa: E711
 
 
 def _aware(dt: datetime | None) -> datetime:
@@ -155,7 +155,7 @@ def score_memories(cands: list[Memory], query: str, chapter: int | None = None,
     docs = [Counter(tokens(m.content)) for m in cands]
     n = len(docs) or 1
     avg_len = (sum(sum(d.values()) for d in docs) / n) or 1.0
-    df = Counter()
+    df: Counter[str] = Counter()
     for d in docs:
         df.update(set(d) & q)
     k1, b = 1.2, 0.75
@@ -172,7 +172,7 @@ def score_memories(cands: list[Memory], query: str, chapter: int | None = None,
     top = max(raw) if raw and max(raw) > 0 else 1.0
     t_now = now()
     out = []
-    for m, kw in zip(cands, raw):
+    for m, kw in zip(cands, raw, strict=True):  # raw has one score per candidate
         age_days = max(0.0, (t_now - _aware(m.created_at)).total_seconds() / 86400)
         recency = math.exp(-age_days / 30)
         if chapter is not None and m.chapter is not None:
@@ -196,11 +196,11 @@ def recall(session: Session, project_id: str, query: str, agent_id: str | None =
     are considered. None means the present (superseded facts are left out)."""
     stmt = select(Memory).where(Memory.project_id == project_id)
     if agent_id:
-        stmt = stmt.where(or_(Memory.agent_id == None, Memory.agent_id == agent_id))  # noqa: E711
+        stmt = stmt.where(or_(col(Memory.agent_id) == None, col(Memory.agent_id) == agent_id))  # noqa: E711
     else:
-        stmt = stmt.where(Memory.agent_id == None)  # noqa: E711
+        stmt = stmt.where(col(Memory.agent_id) == None)  # noqa: E711
     stmt = valid_at(stmt, as_of)
-    stmt = stmt.order_by(Memory.pinned.desc(), Memory.importance.desc(), Memory.created_at.desc()).limit(MAX_CANDIDATES)
+    stmt = stmt.order_by(col(Memory.pinned).desc(), col(Memory.importance).desc(), col(Memory.created_at).desc()).limit(MAX_CANDIDATES)
     cands = list(session.exec(stmt).all())
     if not cands:
         return []

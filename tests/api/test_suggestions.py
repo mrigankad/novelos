@@ -60,7 +60,8 @@ def run(client, pid, items, monkeypatch, focus=""):
 def test_invalid_quotes_dropped(client, project, monkeypatch):
     pid = project["id"]
     add_chapter(pid)
-    run(client, pid, GOOD + [
+    run(client, pid, [
+        *GOOD,
         {"quote": "a sentence that is not there", "replacement": "x", "reason": "", "kind": "clarity"},
         {"quote": "very slowly across the", "replacement": "slowly over the", "reason": "overlap", "kind": "tighten"},
         {"quote": "The river", "replacement": "It", "reason": "too short", "kind": "clarity"},

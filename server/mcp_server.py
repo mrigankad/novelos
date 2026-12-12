@@ -19,7 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from mcp.server.fastmcp import FastMCP
-from sqlmodel import Session, func, or_, select
+from sqlmodel import Session, col, func, or_, select
 from starlette.responses import PlainTextResponse
 
 from . import auth
@@ -48,7 +48,7 @@ def _words(text: str) -> int:
     return len(re.findall(r"\S+", text or ""))
 
 
-TOKEN_ENV = "NOVEL_OS_MCP_TOKEN"
+TOKEN_ENV = "NOVEL_OS_MCP_TOKEN"  # noqa: S105  name of the env var that holds the token, not a secret
 
 
 class HttpAccessGuard:
@@ -116,14 +116,14 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
                                 .group_by(Chapter.project_id)).all())
             return [{"id": p.id, "title": p.title, "genre": p.genre, "status": p.status,
                      "word_count": int(words.get(p.id, 0))}
-                    for p in s.exec(select(Project).order_by(Project.updated_at.desc())).all()]
+                    for p in s.exec(select(Project).order_by(col(Project.updated_at).desc())).all()]
 
     @mcp.tool()
     def get_book(project_id: str) -> dict[str, Any]:
         """Read a book's canon: project, story bible, chapter list (no text) and open plot threads."""
         with Session(engine()) as s:
             p = _project(s, project_id)
-            chapters = s.exec(select(Chapter).where(Chapter.project_id == p.id).order_by(Chapter.number)).all()
+            chapters = s.exec(select(Chapter).where(col(Chapter.project_id) == p.id).order_by(col(Chapter.number))).all()
             threads = s.exec(select(PlotThread).where(PlotThread.project_id == p.id,
                                                       PlotThread.status == "open")).all()
             return {
@@ -205,7 +205,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> FastMCP:
         with Session(engine()) as s:
             stmt = select(Memory).where(Memory.project_id == project_id)
             if terms:
-                stmt = stmt.where(or_(*[Memory.content.icontains(t) for t in terms]))
+                stmt = stmt.where(or_(*[col(Memory.content).icontains(t) for t in terms]))
             rows = s.exec(stmt).all()
             scored = sorted(rows, key=lambda m: (sum(m.content.lower().count(t) for t in terms)
                                                  + m.importance + (1 if m.pinned else 0)), reverse=True)

@@ -6,7 +6,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
+from starlette.datastructures import UploadFile
 
 from .. import events, jobs
 from ..db import get_session
@@ -59,7 +60,7 @@ class SampleIn(BaseModel):
 def list_samples(project_id: str, session: Session = Depends(get_session)):
     _project(session, project_id)
     rows = session.exec(select(VoiceSample).where(VoiceSample.project_id == project_id)
-                        .order_by(VoiceSample.created_at.desc())).all()
+                        .order_by(col(VoiceSample.created_at).desc())).all()
     return [_sample_out(s) for s in rows]
 
 
@@ -73,7 +74,7 @@ async def add_sample(project_id: str, request: Request, session: Session = Depen
         form = await request.form()
         title = str(form.get("title") or "")
         up = form.get("file")
-        if up is not None and hasattr(up, "read"):
+        if isinstance(up, UploadFile):
             # Read one byte past the cap: anything longer is refused without buffering the rest.
             raw = await up.read(MAX_UPLOAD_BYTES + 1)
             if len(raw) > MAX_UPLOAD_BYTES:
@@ -81,7 +82,7 @@ async def add_sample(project_id: str, request: Request, session: Session = Depen
             try:
                 text = read_upload(up.filename or "", raw)
             except ValueError as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
             title = title or (up.filename or "Upload")
         else:
             text = clean(str(form.get("text") or ""))
@@ -93,7 +94,7 @@ async def add_sample(project_id: str, request: Request, session: Session = Depen
             try:
                 n = int(body.source.split(":", 1)[1])
             except ValueError:
-                raise HTTPException(400, "source must be chapter:<n>")
+                raise HTTPException(400, "source must be chapter:<n>") from None
         if n is not None:
             ch = _chapter(session, project_id, n)
             text, source = clean(ch.text), f"chapter:{n}"
@@ -218,7 +219,7 @@ def match_all(project_id: str, session: Session = Depends(get_session)):
     _project(session, project_id)
     you, _ = _require_traits(session, project_id)
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id, Chapter.text != "")
-                            .order_by(Chapter.number)).all()
+                            .order_by(col(Chapter.number))).all()
     out = []
     for ch in chapters:
         text = clean(ch.text)

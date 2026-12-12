@@ -106,7 +106,7 @@ def parse_fields(block: str) -> dict[str, Any]:
 
         if bullets:
             # If 'rest' was empty, bullets ARE the value; otherwise prepend rest.
-            out[key] = bullets if not rest else [rest] + bullets
+            out[key] = bullets if not rest else [rest, *bullets]
         elif rest.startswith("[") and rest.endswith("]"):
             inner = rest[1:-1].strip()
             if not inner or inner.lower() in ("list", "count", "none"):

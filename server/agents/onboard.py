@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
@@ -100,7 +100,7 @@ def _facts(project_id: str, agent_id: str | None, run_id: str, errors: list[str]
     Chapters up to `start` are done (checkpoint); the rest continue from there."""
     with session_scope() as s:
         chapters = [(c.number, c.text) for c in s.exec(select(Chapter).where(Chapter.project_id == project_id)
-                                                       .order_by(Chapter.number)).all() if c.text.strip()]
+                                                       .order_by(col(Chapter.number))).all() if c.text.strip()]
     for i, (number, text) in enumerate(chapters, 1):
         if i <= start:
             continue

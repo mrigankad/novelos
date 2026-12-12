@@ -14,8 +14,10 @@ most one request in flight per domain.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import importlib.util
 import ipaddress
+import logging
 import os
 import socket
 import threading
@@ -32,6 +34,7 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_CHARS = 20_000
 MAX_REDIRECTS = 5
 _REDIRECT_CODES = (301, 302, 303, 307, 308)
+_log = logging.getLogger(__name__)
 # Test seam: an httpx transport (e.g. httpx.MockTransport). None uses the network.
 _transport: httpx.BaseTransport | None = None
 
@@ -130,15 +133,12 @@ class _Extractor(HTMLParser):
 def extract(html: str, url: str = "") -> Page:
     """Strip chrome (nav, scripts, styles), keep headings and paragraphs, cap the text."""
     p = _Extractor(url)
-    try:
+    with contextlib.suppress(Exception):  # best effort: keep whatever was parsed
         p.feed(html)
         p.close()
-    except Exception:
-        pass
     p._flush()
     text = "\n\n".join(p.blocks)[:MAX_CHARS]
-    seen: set[str] = set()
-    links = [u for u in p.links if u.startswith("http") and not (u in seen or seen.add(u))]
+    links = [u for u in dict.fromkeys(p.links) if u.startswith("http")]
     return Page(url=url, title=" ".join(p.title.split()), text=text, links=links[:200])
 
 
@@ -169,7 +169,7 @@ def _resolve_checked(url: str) -> tuple[str, list[str]]:
         infos = socket.getaddrinfo(u.hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError) as e:
         raise FetchError(f"Could not resolve {u.hostname}") from e
-    addrs = list(dict.fromkeys(info[4][0] for info in infos))
+    addrs = list(dict.fromkeys(str(info[4][0]) for info in infos))
     if not addrs:
         raise FetchError(f"Could not resolve {u.hostname}")
     for a in addrs:
@@ -269,19 +269,19 @@ def _load_robots(origin: str) -> RobotFileParser | None:
     try:
         check_url(origin + "/")
     except FetchError:
-        rp.disallow_all = True  # private origin: nothing there may be fetched
+        rp.disallow_all = True  # type: ignore[attr-defined]  # private origin: nothing there may be fetched
         return rp
     try:
         r = _get_checked(origin + "/robots.txt", {"User-Agent": USER_AGENT})
     except httpx.HTTPError:
         return None  # unreachable robots.txt: treat as allowed
     except FetchError:
-        rp.disallow_all = True  # redirected somewhere non-public: refuse the origin
+        rp.disallow_all = True  # type: ignore[attr-defined]  # redirected somewhere non-public: refuse the origin
         return rp
     if r.status in (401, 403):
-        rp.disallow_all = True
+        rp.disallow_all = True  # type: ignore[attr-defined]
     elif r.status >= 400:
-        rp.allow_all = True
+        rp.allow_all = True  # type: ignore[attr-defined]
     else:
         rp.parse(r.body.decode("utf-8", errors="replace").splitlines())
     return rp
@@ -367,10 +367,8 @@ def _close_browsers() -> None:
         pairs, _pw_all[:] = list(_pw_all), []
     for pw, b in pairs:
         for closer in (b.close, pw.stop):
-            try:
+            with contextlib.suppress(Exception):
                 closer()
-            except Exception:
-                pass
 
 
 atexit.register(_close_browsers)
@@ -403,10 +401,8 @@ def _fetch_playwright(url: str) -> Page:
         resp = page.goto(url, timeout=TIMEOUT * 1000, wait_until="domcontentloaded")
         if resp and resp.status >= 400:
             raise FetchError(f"HTTP {resp.status} for {url}")
-        try:
+        with contextlib.suppress(Exception):  # networkidle timing out is fine
             page.wait_for_load_state("networkidle", timeout=3000)
-        except Exception:
-            pass
         html = page.content()[:MAX_BYTES]
         return extract(html, page.url)
     finally:
@@ -428,7 +424,7 @@ def fetch(url: str) -> Page:
             except FetchError:
                 raise
             except Exception:
-                pass
+                _log.debug("playwright fetch failed for %s, falling back to http", url, exc_info=True)
         try:
             return _fetch_http(url)
         except httpx.HTTPError as e:

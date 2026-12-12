@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import re
 
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from ..models import Chapter, Project
 from . import ensure_core_path
@@ -23,7 +23,7 @@ CONTENT_TYPES = {
 def chapter_texts(session: Session, project_id: str) -> list[dict]:
     rows = session.exec(
         select(Chapter.number, Chapter.title, Chapter.text)
-        .where(Chapter.project_id == project_id).order_by(Chapter.number)
+        .where(Chapter.project_id == project_id).order_by(col(Chapter.number))
     ).all()
     return [{"number": n, "title": t, "text": x} for n, t, x in rows]
 

@@ -1,6 +1,7 @@
 """Ollama (local + cloud) provider wiring and the model catalog."""
 
 import urllib.error
+from typing import ClassVar
 
 import pytest
 
@@ -166,7 +167,7 @@ def test_temperature_and_usage_flow_through_openai_shape():
         message = Msg()
 
     class Resp:
-        choices = [Choice()]
+        choices: ClassVar[list] = [Choice()]
         usage = Usage()
 
     class Completions:

@@ -36,7 +36,7 @@ def _sentences(text: str) -> list[str]:
 
 
 def _clamp_score(raw: float) -> int:
-    return max(1, min(10, int(round(raw))))
+    return max(1, min(10, round(raw)))
 
 
 def _density(hits: int, total: int, *, scale: float = 80.0) -> float:

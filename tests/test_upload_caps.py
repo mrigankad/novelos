@@ -47,7 +47,7 @@ def test_text_upload_over_cap_is_refused_in_ingest():
 # --- epub --------------------------------------------------------------------------
 
 def test_epub_with_huge_declared_unpack_is_refused(monkeypatch):
-    monkeypatch.setattr(parse, "MAX_EPUB_UNPACKED", 1000)
+    monkeypatch.setattr(parse, "MAX_UNPACKED", 1000)
     bomb = _zip({"META-INF/container.xml": b"<x>" + b"0" * 5000 + b"</x>"})
     with pytest.raises(parse.ImportError_, match="too large once unpacked"):
         parse.parse_epub(bomb)
@@ -104,3 +104,22 @@ def test_download_refuses_declared_oversize_before_reading(monkeypatch):
                                     "content-length": str(imagegen.MAX_IMAGE_BYTES + 1)}))
     with pytest.raises(imagegen.ImageGenError, match="larger than 15 MB"):
         imagegen._download("https://cdn.example.com/big.webp")
+
+
+def test_imported_docx_declaring_too_much_is_refused(monkeypatch):
+    monkeypatch.setattr(parse, "MAX_UNPACKED", 1000)
+    with pytest.raises(parse.ImportError_, match="too large once unpacked"):
+        parse.parse_docx(_zip({"word/document.xml": b"0" * 5000}))
+
+
+def test_epub_spine_repeats_are_read_once(monkeypatch):
+    container = b'<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'
+    opf = (b'<package><manifest><item id="a" href="a.xhtml"/></manifest><spine>'
+           + b'<itemref idref="a"/>' * 50 + b"</spine></package>")
+    page = b"<html><body><h1>Chapter 1</h1><p>The orchard was quiet.</p></body></html>"
+    reads: list[str] = []
+    real = parse._member
+    monkeypatch.setattr(parse, "_member", lambda z, name, limit: reads.append(name) or real(z, name, limit))
+    book = parse.parse_epub(_zip({"META-INF/container.xml": container, "book.opf": opf, "a.xhtml": page}))
+    assert reads.count("a.xhtml") == 1
+    assert len(book.chapters) == 1

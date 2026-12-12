@@ -36,6 +36,7 @@ secrets never reach the browser. Agent behaviour is described in [`AGENTS.md`](A
 ## Tests
 
 ```bash
+ruff check . && mypy                              # lint and types, configured in pyproject.toml
 python -m pytest -o addopts="" -q                 # server tests (tests/perf and live tests are skipped)
 cd web && npx tsc --noEmit && npx vitest run && npx eslint .
 cd web && npx next build                          # the production build, once before a PR

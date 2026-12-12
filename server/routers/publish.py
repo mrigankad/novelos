@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs
 from ..db import get_session
@@ -34,7 +34,7 @@ def _spec(session: Session, project_id: str, fmt: str, trim: str, paper: str,
         return cv.compute_spec(fmt=fmt, trim=trim, paper=paper,
                                words=compiler.total_words(session, project_id), pages=pages)
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 @router.get("/projects/{project_id}/cover/spec")
@@ -109,7 +109,7 @@ def _validate_cover(fmt: str, trim: str, paper: str) -> None:
     try:
         cv.parse_trim(trim)
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 def _select_only(session: Session, project_id: str, keep: CoverDesign) -> None:
@@ -124,7 +124,7 @@ def _select_only(session: Session, project_id: str, keep: CoverDesign) -> None:
 def list_covers(project_id: str, session: Session = Depends(get_session)):
     get_project(session, project_id)
     rows = session.exec(select(CoverDesign).where(CoverDesign.project_id == project_id)
-                        .order_by(CoverDesign.created_at)).all()
+                        .order_by(col(CoverDesign.created_at))).all()
     return [_cover_out(session, c) for c in rows]
 
 
@@ -370,7 +370,7 @@ def _asset_out(a: MarketingAsset) -> dict:
 @router.post("/projects/{project_id}/marketing", status_code=202)
 def run_marketing(project_id: str, body: MarketingIn, session: Session = Depends(get_session)):
     get_project(session, project_id)
-    kinds = [k for k in dict.fromkeys(body.kinds)]
+    kinds = list(dict.fromkeys(body.kinds))
     bad = [k for k in kinds if k not in marketing.KINDS]
     if bad or not kinds:
         raise HTTPException(422, f"kinds must be from {', '.join(marketing.KINDS)}")
@@ -386,7 +386,7 @@ def list_marketing(project_id: str, kind: str | None = None, session: Session = 
                                      MarketingAsset.kind != "cover_concepts")
     if kind:
         q = q.where(MarketingAsset.kind == kind)
-    return [_asset_out(a) for a in session.exec(q.order_by(MarketingAsset.created_at.desc())).all()]
+    return [_asset_out(a) for a in session.exec(q.order_by(col(MarketingAsset.created_at).desc())).all()]
 
 
 @router.delete("/projects/{project_id}/marketing/{asset_id}", status_code=204)

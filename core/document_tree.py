@@ -83,7 +83,7 @@ class DocumentNode:
     def from_dict(cls, data: dict[str, Any]) -> DocumentNode:
         # Tolerate unknown keys so an older client can't crash a newer state
         # file, and vice versa.
-        known = {f for f in cls.__dataclass_fields__}
+        known = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in data.items() if k in known})
 
 
@@ -196,7 +196,7 @@ class Binder:
     def remove(self, node_id: str) -> list[DocumentNode]:
         """Remove a node and everything under it. Returns what was removed."""
         node = self._require(node_id)
-        doomed = [node] + list(self.walk(node_id))
+        doomed = [node, *self.walk(node_id)]
         parent = node.parent_id
         for n in doomed:
             self._nodes.pop(n.id, None)

@@ -14,6 +14,7 @@ UI can say "Ollama isn't running" rather than crash.
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import socket
@@ -62,10 +63,8 @@ def check_base_url(url: str | None) -> str:
         raise ValueError("That endpoint has no host name.")
     loopback = host == "localhost" or host.endswith(".localhost")
     ip = None
-    try:
+    with contextlib.suppress(ValueError):
         ip = ipaddress.ip_address(host)
-    except ValueError:
-        pass
     if ip is not None:
         loopback = loopback or ip.is_loopback
         if any(ip in net for net in _BLOCKED_NETS):
@@ -84,12 +83,14 @@ def check_base_url(url: str | None) -> str:
 def _require_public(host: str, literal: Any) -> None:
     """Non-loopback endpoints must resolve only to public addresses. A name that does not
     resolve is let through here: _pinned_address refuses it when a request is made."""
+    addrs: list[str]
     if literal is not None:
         addrs = [str(literal)]
     else:
-        addrs = _resolve(host, None)
-        if addrs is None:
+        resolved = _resolve(host, None)
+        if resolved is None:
             return
+        addrs = resolved
     for a in addrs:
         _check_public_address(a)
 
@@ -100,7 +101,7 @@ def _resolve(host: str, port: int | None) -> list[str] | None:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError, OSError):
         return None
-    return list(dict.fromkeys(info[4][0] for info in infos))
+    return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
 
 def _check_public_address(a: str) -> None:
@@ -109,7 +110,7 @@ def _check_public_address(a: str) -> None:
     try:
         addr = ipaddress.ip_address(a.split("%", 1)[0])
     except ValueError:
-        raise ValueError("Endpoints must resolve to a public address.")
+        raise ValueError("Endpoints must resolve to a public address.") from None
     if addr.version == 6 and addr.ipv4_mapped is not None:
         addr = addr.ipv4_mapped
     if (addr.is_loopback or addr.is_private or addr.is_link_local or addr.is_multicast or addr.is_reserved
@@ -185,7 +186,8 @@ def _http_json(url: str, headers: dict[str, str]) -> Any:
     except httpx.HTTPError as e:
         raise urllib.error.URLError(str(e) or type(e).__name__) from e
     if resp.status_code >= 300:
-        raise urllib.error.HTTPError(url, resp.status_code, resp.reason_phrase, resp.headers, None)
+        # urllib only stores hdrs and never reads it here; httpx.Headers stands in for email.message.Message.
+        raise urllib.error.HTTPError(url, resp.status_code, resp.reason_phrase, resp.headers, None)  # type: ignore[arg-type]
     return resp.json()
 
 

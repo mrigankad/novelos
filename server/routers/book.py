@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.orm import defer
-from sqlmodel import Session, or_, select
+from sqlmodel import Session, col, or_, select
 
 from .. import events
 from ..agents import reflect
@@ -93,11 +94,12 @@ class ReorderIn(BaseModel):
 
 
 def _row(c: Chapter, agent_names: dict[str, str], full: bool = False):
-    base = dict(id=c.id, number=c.number, title=c.title, act=c.act, pov=c.pov, status=c.status,
-                synopsis=c.synopsis, beats=c.beats or [], word_count=c.word_count, target_words=c.target_words,
-                assigned_agent_id=c.assigned_agent_id,
-                assigned_agent_name=agent_names.get(c.assigned_agent_id or ""),
-                updated_at=c.updated_at.isoformat())
+    base: dict[str, Any] = {"id": c.id, "number": c.number, "title": c.title, "act": c.act, "pov": c.pov,
+                            "status": c.status, "synopsis": c.synopsis, "beats": c.beats or [],
+                            "word_count": c.word_count, "target_words": c.target_words,
+                            "assigned_agent_id": c.assigned_agent_id,
+                            "assigned_agent_name": agent_names.get(c.assigned_agent_id or ""),
+                            "updated_at": c.updated_at.isoformat()}
     return ChapterOut(**base, text=c.text, doc=c.doc or {}) if full else ChapterRow(**base)
 
 
@@ -113,7 +115,7 @@ def _chapter(session: Session, project_id: str, n: int) -> Chapter:
 
 
 def _chapters(session: Session, project_id: str) -> list[Chapter]:
-    return list(session.exec(select(Chapter).where(Chapter.project_id == project_id).order_by(Chapter.number)).all())
+    return list(session.exec(select(Chapter).where(col(Chapter.project_id) == project_id).order_by(col(Chapter.number))).all())
 
 
 def _renumber(session: Session, ordered: list[Chapter]) -> None:
@@ -134,8 +136,8 @@ def list_chapters(project_id: str, session: Session = Depends(get_session)):
     names = _agent_names(session, project_id)
     # The list never shows prose: leave the text and editor document out of the query.
     rows = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                        .options(defer(Chapter.text), defer(Chapter.doc))
-                        .order_by(Chapter.number)).all()
+                        .options(defer(Chapter.text), defer(Chapter.doc))  # type: ignore[arg-type]  # SQLModel types fields as plain values; defer takes the mapped attribute
+                        .order_by(col(Chapter.number))).all()
     return [_row(c, names) for c in rows]
 
 
@@ -143,7 +145,7 @@ def list_chapters(project_id: str, session: Session = Depends(get_session)):
 def create_chapter(project_id: str, body: ChapterIn, session: Session = Depends(get_session)):
     get_project(session, project_id)
     last = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                        .order_by(Chapter.number.desc())).first()
+                        .order_by(col(Chapter.number).desc())).first()
     data = body.model_dump()
     data["act"] = data["act"] or (last.act if last else 1)
     c = Chapter(project_id=project_id, number=(last.number + 1) if last else 1,
@@ -191,7 +193,7 @@ def update_chapter(project_id: str, n: int, body: ChapterPatch, session: Session
 @router.delete(P + "/chapters/{n}", status_code=204)
 def delete_chapter(project_id: str, n: int, session: Session = Depends(get_session)):
     c = _chapter(session, project_id, n)
-    session.exec(sa_delete(ChapterVersion).where(ChapterVersion.chapter_id == c.id))
+    session.exec(sa_delete(ChapterVersion).where(col(ChapterVersion.chapter_id) == c.id))
     session.delete(c)
     session.flush()
     _renumber(session, _chapters(session, project_id))
@@ -251,7 +253,7 @@ def _vout(v: ChapterVersion) -> VersionOut:
 def list_versions(project_id: str, n: int, session: Session = Depends(get_session)):
     c = _chapter(session, project_id, n)
     rows = session.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == c.id)
-                        .order_by(ChapterVersion.created_at.desc())).all()
+                        .order_by(col(ChapterVersion.created_at).desc())).all()
     return [_vout(v) for v in rows]
 
 
@@ -491,7 +493,7 @@ def _thread(session: Session, project_id: str, thread_id: str) -> PlotThread:
 @router.get(P + "/plot-threads", response_model=list[ThreadOut])
 def list_threads(project_id: str, session: Session = Depends(get_session)):
     rows = session.exec(select(PlotThread).where(PlotThread.project_id == project_id)
-                        .order_by(PlotThread.priority, PlotThread.name)).all()
+                        .order_by(col(PlotThread.priority), col(PlotThread.name))).all()
     return [ThreadOut(**t.model_dump(exclude={"project_id"})) for t in rows]
 
 
@@ -551,7 +553,7 @@ def get_continuity(project_id: str, chapter: int | None = Query(None), session: 
 @router.get(P + "/continuity/exemptions", response_model=list[ExemptionOut])
 def list_exemptions(project_id: str, session: Session = Depends(get_session)):
     rows = session.exec(select(ContinuityExemption).where(ContinuityExemption.project_id == project_id)
-                        .order_by(ContinuityExemption.created_at.desc())).all()
+                        .order_by(col(ContinuityExemption.created_at).desc())).all()
     return [ExemptionOut(id=x.id, finding_key=x.finding_key, reason=x.reason, created_at=x.created_at.isoformat())
             for x in rows]
 
@@ -612,9 +614,9 @@ def _contains_pattern(text: str) -> str:
 def search(q: str = "", session: Session = Depends(get_session)):
     needle = _contains_pattern(q.strip())
     chapters = session.exec(select(Chapter.project_id, Chapter.number, Chapter.title)
-                            .where(Chapter.title.ilike(needle, escape="\\")).limit(20)).all() if q else []
+                            .where(col(Chapter.title).ilike(needle, escape="\\")).limit(20)).all() if q else []
     entries = session.exec(select(CodexEntry.project_id, CodexEntry.id, CodexEntry.name, CodexEntry.kind)
-                           .where(CodexEntry.name.ilike(needle, escape="\\")).limit(20)).all() if q else []
+                           .where(col(CodexEntry.name).ilike(needle, escape="\\")).limit(20)).all() if q else []
     return {
         "chapters": [{"project_id": a, "number": b, "title": c} for a, b, c in chapters],
         "codex": [{"project_id": a, "id": b, "name": c, "kind": d} for a, b, c, d in entries],

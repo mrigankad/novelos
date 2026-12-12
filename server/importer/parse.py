@@ -26,6 +26,8 @@ from core.prose_sanitize import strip_state_blocks
 from ..services.book import word_count
 
 MAX_BYTES = 25 * 1024 * 1024
+# A .docx or .epub whose parts unpack to more than this is refused (zip bombs).
+MAX_UNPACKED = 200 * 1024 * 1024
 EXTENSIONS = (".docx", ".md", ".markdown", ".txt", ".epub")
 SCENE_BREAK = "* * *"
 PREAMBLE_KEEP_WORDS = 150  # front matter shorter than this is dropped (title pages, dedications)
@@ -200,12 +202,23 @@ def _docx_paragraph_text(p) -> str:
     return "".join(parts)
 
 
-def parse_docx(data: bytes) -> ParsedBook:
+def open_docx(data: bytes):
+    """Open a .docx, refusing one that unpacks past MAX_UNPACKED. zipfile never yields more than a
+    member's declared size, so checking the declared total bounds what python-docx can inflate."""
     try:
         import docx  # python-docx
-        d = docx.Document(io.BytesIO(data))
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if sum(info.file_size for info in z.infolist()) > MAX_UNPACKED:
+                raise ImportError_("That .docx is too large once unpacked.")
+        return docx.Document(io.BytesIO(data))
+    except ImportError_:
+        raise
     except Exception as e:
         raise ImportError_(f"Couldn't read this .docx: {e}") from e
+
+
+def parse_docx(data: bytes) -> ParsedBook:
+    d = open_docx(data)
     blocks: list[tuple[str, str]] = []
     by_style = by_line = False
     title = ""
@@ -330,8 +343,8 @@ def parse_text(text: str) -> ParsedBook:
 # --------------------------------------------------------------- epub
 
 class _HtmlBlocks(HTMLParser):
-    BLOCK = {"p", "div", "blockquote", "li"}
-    HEAD = {"h1", "h2"}
+    BLOCK = frozenset({"p", "div", "blockquote", "li"})
+    HEAD = frozenset({"h1", "h2"})
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -393,15 +406,13 @@ class _HtmlBlocks(HTMLParser):
 
 
 def _xml(data: bytes) -> ET.Element:
-    return ET.fromstring(data)
+    # S314: the input is a user-uploaded .epub. Stdlib expat does not fetch external entities or DTDs,
+    # and bundled expat (2.7 here) limits entity expansion. Size is capped by _member and the zip check.
+    return ET.fromstring(data)  # noqa: S314 - expat resolves no external entities; EPUB size capped
 
 
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
-
-
-# An EPUB whose parts unpack to more than this is refused (zip bombs).
-MAX_EPUB_UNPACKED = 200 * 1024 * 1024
 
 
 def _member(z: zipfile.ZipFile, name: str, limit: int) -> bytes:
@@ -417,11 +428,13 @@ def _member(z: zipfile.ZipFile, name: str, limit: int) -> bytes:
 def parse_epub(data: bytes) -> ParsedBook:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-        if sum(info.file_size for info in z.infolist()) > MAX_EPUB_UNPACKED:
+        if sum(info.file_size for info in z.infolist()) > MAX_UNPACKED:
             raise ImportError_("That .epub is too large once unpacked.")
-        container = _xml(_member(z, "META-INF/container.xml", MAX_EPUB_UNPACKED))
-        opf_path = next(e.get("full-path") for e in container.iter() if _local(e.tag) == "rootfile")
-        opf = _xml(_member(z, opf_path, MAX_EPUB_UNPACKED))
+        container = _xml(_member(z, "META-INF/container.xml", MAX_UNPACKED))
+        opf_path = next((e.get("full-path") for e in container.iter() if _local(e.tag) == "rootfile"), None)
+        if not opf_path:
+            raise ImportError_("Couldn't read this .epub: no rootfile in container.xml")
+        opf = _xml(_member(z, opf_path, MAX_UNPACKED))
     except ImportError_:
         raise
     except Exception as e:
@@ -432,13 +445,17 @@ def parse_epub(data: bytes) -> ParsedBook:
     title = next((e.text or "" for e in opf.iter() if _local(e.tag) == "title"), "").strip()
 
     blocks: list[tuple[str, str]] = []
+    seen: set[str] = set()  # a spine lists each document once; repeats would re-inflate it every time
     for idref in spine:
         item = manifest.get(idref)
         if item is None or "nav" in (item.get("properties") or ""):
             continue
         href = posixpath.normpath(posixpath.join(base, item.get("href") or ""))
+        if href in seen:
+            continue
+        seen.add(href)
         try:
-            html = _member(z, href, MAX_EPUB_UNPACKED).decode("utf-8", errors="replace")
+            html = _member(z, href, MAX_UNPACKED).decode("utf-8", errors="replace")
         except KeyError:
             continue
         p = _HtmlBlocks()
@@ -450,9 +467,9 @@ def parse_epub(data: bytes) -> ParsedBook:
             blocks.extend(b for b in doc if b[0] == "act")
             continue
         if not doc or doc[0][0] not in ("heading", "act"):
-            doc = [("heading", p.title.strip())] + doc
+            doc = [("heading", p.title.strip()), *doc]
         elif doc[0][0] == "act":
-            doc = [doc[0], ("heading", p.title.strip())] + doc[1:]
+            doc = [doc[0], ("heading", p.title.strip()), *doc[1:]]
         blocks.extend(doc)
     book = assemble(blocks, "epub_spine")
     book.title = title

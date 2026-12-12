@@ -12,7 +12,7 @@ import json
 import re
 from collections.abc import Callable
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import events, jobs, llm
 from ..db import engine, session_scope
@@ -46,7 +46,7 @@ def editor_agent(session: Session, project_id: str) -> Agent | None:
     except ImportError:  # pragma: no cover - runtime is optional for this module
         pass
     return session.exec(select(Agent).where(Agent.project_id == project_id, Agent.role == "editor")
-                        .order_by(Agent.created_at)).first()
+                        .order_by(col(Agent.created_at))).first()
 
 
 def parse(raw: str) -> list[dict]:
@@ -91,6 +91,8 @@ def _work(project_id: str, chapter: int, agent_id: str, focus: str) -> Callable[
     def fn(run_id: str) -> dict:
         with session_scope() as s:
             agent = s.get(Agent, agent_id)
+            if agent is None:
+                raise ValueError("Agent not found")
             ch = s.exec(select(Chapter).where(Chapter.project_id == project_id, Chapter.number == chapter)).first()
             if not ch or not ch.text.strip():
                 return {"suggestions": 0}

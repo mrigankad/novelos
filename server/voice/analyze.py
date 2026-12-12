@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from itertools import pairwise
 from statistics import mean, pstdev
+from typing import Any
 
 from core.style_stats import _STOP, tokenize
 
@@ -118,7 +120,7 @@ def compute_traits(text: str) -> dict:
     tense = "present" if present > past else "past"
 
     content = [t for t in tokens if t not in _STOP and len(t) > 2]
-    bigrams = Counter(zip(content, content[1:]))
+    bigrams = Counter(pairwise(content))
     top_bi = [f"{a} {b}" for (a, b), n in bigrams.most_common(8) if n > 1][:6]
     openers = Counter(tokenize(s)[0] for s in sents)
     top_open = [{"word": w, "share": round(n / len(sents), 3)} for w, n in openers.most_common(5)] if sents else []
@@ -151,7 +153,7 @@ def compute_traits(text: str) -> dict:
 
 def _g(path: str):
     def get(t: dict) -> float:
-        v: object = t
+        v: Any = t
         for k in path.split("."):
             v = v.get(k, 0) if isinstance(v, dict) else 0
         return float(v or 0)

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import inspect
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from functools import cache
 from pathlib import Path
@@ -247,17 +248,17 @@ def check_chapter_file_consistency(state: StoryState, project_path: Path) -> lis
 
 
 def check_required_character_fields(state: StoryState) -> list[Finding]:
-    out: list[Finding] = []
-    for char in state.characters.values():
-        if char.role in ("protagonist", "antagonist") and not char.internal_desire:
-            out.append(Finding(
-                severity="info",
-                category="thin_character",
-                message=f"{char.full_name} ({char.role}) has no internal_desire set.",
-                suggestion="A protagonist/antagonist without an internal desire is fragile.",
-                entity_id=char.id,
-            ))
-    return out
+    return [
+        Finding(
+            severity="info",
+            category="thin_character",
+            message=f"{char.full_name} ({char.role}) has no internal_desire set.",
+            suggestion="A protagonist/antagonist without an internal desire is fragile.",
+            entity_id=char.id,
+        )
+        for char in state.characters.values()
+        if char.role in ("protagonist", "antagonist") and not char.internal_desire
+    ]
 
 
 _HOSTILE_LABELS = frozenset({
@@ -498,10 +499,11 @@ def run_all(state: StoryState, project_path: Path | None = None,
         # by catching TypeError: a TypeError raised *inside* a two-arg check
         # would otherwise silently re-run it against the default chapter and
         # report findings for the wrong point in the story.
+        fn: Callable[..., list[Finding]] = check
         if _takes_as_of_chapter(check):
-            out.extend(check(state, as_of_chapter))  # type: ignore[arg-type]
+            out.extend(fn(state, as_of_chapter))
         else:
-            out.extend(check(state))  # type: ignore[arg-type]
+            out.extend(fn(state))
     if project_path is not None:
         out.extend(check_chapter_file_consistency(state, project_path))
     return drop_exempt(state, out)
@@ -524,7 +526,7 @@ def drop_exempt(state: StoryState, findings: list[Finding]) -> list[Finding]:
 def summarize(findings: list[Finding]) -> str:
     if not findings:
         return "✅ continuity engine: no findings."
-    by_severity = {"critical": [], "warning": [], "info": []}
+    by_severity: dict[str, list[Finding]] = {"critical": [], "warning": [], "info": []}
     for f in findings:
         by_severity.setdefault(f.severity, []).append(f)
     lines = [

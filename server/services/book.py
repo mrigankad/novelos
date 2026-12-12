@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import difflib
 import re
+from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..models import Chapter, ChapterVersion, CodexEntry, CodexLink, PlotThread, Project
 
@@ -38,7 +39,7 @@ def changed_words(old: str, new: str) -> int:
 def last_version(session: Session, chapter_id: str) -> ChapterVersion | None:
     return session.exec(
         select(ChapterVersion).where(ChapterVersion.chapter_id == chapter_id)
-        .order_by(ChapterVersion.created_at.desc())
+        .order_by(col(ChapterVersion.created_at).desc())
     ).first()
 
 
@@ -150,25 +151,25 @@ Iris looked at it. Then she looked at Tomas, at his hands moving among the label
 
 Outside the frost was coming again, early, settling over the rows like something that had every right to be there."""
 
-_SAMPLE_CHAPTERS = [
-    dict(number=1, act=1, title="First Frost", pov="Iris Vale", status="drafted", text=_CH1,
-         synopsis="An early frost hits the north orchard. Iris and Tomas assess the damage; Iris admits an agent is coming to value the land.",
-         beats=["Frost on the Bramleys at dawn", "Tomas with the grafting knife", "Memory of her father", "The agent is coming Friday"]),
-    dict(number=2, act=1, title="The River", pov="Iris Vale", status="drafted", text=_CH2,
-         synopsis="Cutting willow at the river, Tomas tells Iris about her father and the wasps, then loses his grafting knife in the flood water.",
-         beats=["Avoiding the agent's calls", "The wasp story", "The knife goes into the river", "You can't buy that one"]),
-    dict(number=3, act=1, title="Valuation", pov="Iris Vale", status="drafted", text=_CH3,
-         synopsis="The valuer from Marsh and Cole walks the orchard. Iris decides not to sell.",
-         beats=["The measuring wheel", "Worth more without the trees", "Tomas sorting scion wood", "I'm not selling"]),
-    dict(number=4, act=2, title="Scion Wood", pov="Tomas Reed", status="planned",
-         synopsis="Tomas teaches Iris to graft with a borrowed knife. The developer makes an offer through her brother.",
-         beats=["A borrowed knife that feels wrong", "First graft", "Her brother's phone call", "Tomas's tenancy is questioned"]),
-    dict(number=5, act=2, title="Wasp Year", pov="Iris Vale", status="planned",
-         synopsis="A wasp nest in the barn wall forces a reckoning with her father's habits and Tomas's health.",
-         beats=["The nest in the barn", "Tomas falls ill", "Iris stands still among the wasps", "The river drops"]),
-    dict(number=6, act=2, title="Blossom", pov="Iris Vale", status="planned",
-         synopsis="Spring. The grafts take. Iris finds the knife when the river finally drops, and decides what the orchard is for.",
-         beats=["The grafts take", "The river at its lowest", "The knife in the gravel", "Blossom on the north orchard"]),
+_SAMPLE_CHAPTERS: list[dict[str, Any]] = [
+    {"number": 1, "act": 1, "title": "First Frost", "pov": "Iris Vale", "status": "drafted", "text": _CH1,
+         "synopsis": "An early frost hits the north orchard. Iris and Tomas assess the damage; Iris admits an agent is coming to value the land.",
+         "beats": ["Frost on the Bramleys at dawn", "Tomas with the grafting knife", "Memory of her father", "The agent is coming Friday"]},
+    {"number": 2, "act": 1, "title": "The River", "pov": "Iris Vale", "status": "drafted", "text": _CH2,
+         "synopsis": "Cutting willow at the river, Tomas tells Iris about her father and the wasps, then loses his grafting knife in the flood water.",
+         "beats": ["Avoiding the agent's calls", "The wasp story", "The knife goes into the river", "You can't buy that one"]},
+    {"number": 3, "act": 1, "title": "Valuation", "pov": "Iris Vale", "status": "drafted", "text": _CH3,
+         "synopsis": "The valuer from Marsh and Cole walks the orchard. Iris decides not to sell.",
+         "beats": ["The measuring wheel", "Worth more without the trees", "Tomas sorting scion wood", "I'm not selling"]},
+    {"number": 4, "act": 2, "title": "Scion Wood", "pov": "Tomas Reed", "status": "planned",
+         "synopsis": "Tomas teaches Iris to graft with a borrowed knife. The developer makes an offer through her brother.",
+         "beats": ["A borrowed knife that feels wrong", "First graft", "Her brother's phone call", "Tomas's tenancy is questioned"]},
+    {"number": 5, "act": 2, "title": "Wasp Year", "pov": "Iris Vale", "status": "planned",
+         "synopsis": "A wasp nest in the barn wall forces a reckoning with her father's habits and Tomas's health.",
+         "beats": ["The nest in the barn", "Tomas falls ill", "Iris stands still among the wasps", "The river drops"]},
+    {"number": 6, "act": 2, "title": "Blossom", "pov": "Iris Vale", "status": "planned",
+         "synopsis": "Spring. The grafts take. Iris finds the knife when the river finally drops, and decides what the orchard is for.",
+         "beats": ["The grafts take", "The river at its lowest", "The knife in the gravel", "Blossom on the north orchard"]},
 ]
 
 

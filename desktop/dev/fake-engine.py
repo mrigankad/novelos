@@ -19,6 +19,7 @@ Run directly:  python desktop/dev/fake-engine.py --port 0 --data-dir x --ui-dir 
 """
 
 import argparse
+import contextlib
 import html
 import http.server
 import json
@@ -141,10 +142,8 @@ def main() -> int:
     if crash:
         threading.Timer(float(crash), lambda: os._exit(3)).start()
 
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
     return 0
 
 

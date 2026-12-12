@@ -7,6 +7,7 @@ make, so the false-positive tests matter more than the recall ones.
 
 import sys
 from pathlib import Path
+from typing import ClassVar
 
 _CORE = Path(__file__).resolve().parents[1] / "core"
 if str(_CORE) not in sys.path:
@@ -143,8 +144,8 @@ def test_known_names_reads_characters_and_codex():
         name = "Grey Harbour"
 
     class _State:
-        characters = {"c1": _Char()}
-        codex = {"e1": _Entry()}
+        characters: ClassVar[dict] = {"c1": _Char()}
+        codex: ClassVar[dict] = {"e1": _Entry()}
 
     assert sorted(known_names_from_state(_State())) == ["Grey Harbour", "Lena Marrow"]
 

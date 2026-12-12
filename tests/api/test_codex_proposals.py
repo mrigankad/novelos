@@ -38,12 +38,10 @@ def echo_all(user):
     """Classify every candidate listed in the prompt."""
     names = [line[2:].split(" (seen")[0] for line in user.split("## Candidates\n", 1)[1].splitlines()
              if line.startswith("- ")]
-    out = []
-    for n in names:
-        out.append({"name": n, "kind": "location" if "Abbey" in n else "character", "summary": f"{n} summary.",
-                    "first_chapter": 1, "evidence_quote": "Brother Tomas waited by the gate." if n == "Tomas"
-                    else "not in the text at all"})
-    return out + [{"name": "Invented", "kind": "item", "summary": "x", "first_chapter": 1, "evidence_quote": ""}]
+    out = [{"name": n, "kind": "location" if "Abbey" in n else "character", "summary": f"{n} summary.",
+            "first_chapter": 1, "evidence_quote": "Brother Tomas waited by the gate." if n == "Tomas"
+            else "not in the text at all"} for n in names]
+    return [*out, {"name": "Invented", "kind": "item", "summary": "x", "first_chapter": 1, "evidence_quote": ""}]
 
 
 def seed(pid):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import math
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 
 BLEED = 0.125
@@ -34,8 +35,8 @@ CHARS_PER_SQ_IN = 55  # 11 pt serif, ~1.35 leading
 def parse_trim(trim: str) -> tuple[float, float]:
     try:
         w, h = (float(x) for x in (trim or "").lower().replace(" ", "").split("x"))
-    except ValueError:
-        raise ValueError(f"Trim must look like 5.5x8.5, got {trim!r}")
+    except ValueError as err:
+        raise ValueError(f"Trim must look like 5.5x8.5, got {trim!r}") from err
     if not (3 <= w <= 12 and 3 <= h <= 14):
         raise ValueError("Trim size is outside what printers accept.")
     return w, h
@@ -211,11 +212,9 @@ def render_wrap_pdf(spec: CoverSpec, *, title: str, author: str, back_copy: str,
     front_x = b + tw + sp
 
     if image_path:
-        try:
+        with suppress(Exception):  # a bad image leaves the cover plain rather than failing the export
             c.drawImage(image_path, front_x, 0, width=W - front_x, height=H,
                         preserveAspectRatio=False, mask="auto")
-        except Exception:
-            pass
     else:
         c.setFillColor(fg)
         c.setFont("Helvetica-Bold", 30)
@@ -267,7 +266,7 @@ def render_ebook_jpeg(*, title: str, author: str, image_bytes: bytes | None, col
             src = Image.open(io.BytesIO(image_bytes)).convert("RGB")
             scale = max(W / src.width, H / src.height)
             resized = src.resize((math.ceil(src.width * scale), math.ceil(src.height * scale)),
-                                 Image.LANCZOS)
+                                 Image.Resampling.LANCZOS)
             left = (resized.width - W) // 2
             top = (resized.height - H) // 2
             canvas_img = resized.crop((left, top, left + W, top + H))

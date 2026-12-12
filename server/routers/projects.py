@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlmodel import Session, func, select
+from sqlmodel import Session, col, func, select
 
 from .. import events
 from ..config import settings
@@ -66,8 +66,8 @@ def _covers(session: Session, ids: list[str]) -> dict[str, dict]:
     """One query for every book's cover: the selected design, else the newest."""
     if not ids:
         return {}
-    rows = session.exec(select(CoverDesign).where(CoverDesign.project_id.in_(ids))
-                        .order_by(CoverDesign.selected.desc(), CoverDesign.created_at.desc())).all()
+    rows = session.exec(select(CoverDesign).where(col(CoverDesign.project_id).in_(ids))
+                        .order_by(col(CoverDesign.selected).desc(), col(CoverDesign.created_at).desc())).all()
     out: dict[str, dict] = {}
     for c in rows:
         out.setdefault(c.project_id, {
@@ -83,8 +83,8 @@ def _totals(session: Session, ids: list[str]) -> dict[str, tuple[int, int]]:
     if not ids:
         return {}
     rows = session.exec(
-        select(Chapter.project_id, func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id))
-        .where(Chapter.project_id.in_(ids)).group_by(Chapter.project_id)
+        select(Chapter.project_id, func.coalesce(func.sum(Chapter.word_count), 0), func.count(col(Chapter.id)))
+        .where(col(Chapter.project_id).in_(ids)).group_by(Chapter.project_id)
     ).all()
     return {pid: (int(words), int(count)) for pid, words, count in rows}
 
@@ -93,8 +93,8 @@ def _out(session: Session, p: Project, cover: dict | None = None,
          totals: tuple[int, int] | None = None) -> ProjectOut:
     if totals is None:
         words, count = session.exec(
-            select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(Chapter.id))
-            .where(Chapter.project_id == p.id)
+            select(func.coalesce(func.sum(Chapter.word_count), 0), func.count(col(Chapter.id)))
+            .where(col(Chapter.project_id) == p.id)
         ).one()
         totals = (int(words), int(count))
     words, count = totals
@@ -105,7 +105,7 @@ def _out(session: Session, p: Project, cover: dict | None = None,
 
 @router.get("/projects", response_model=list[ProjectOut])
 def list_projects(session: Session = Depends(get_session)):
-    rows = session.exec(select(Project).order_by(Project.updated_at.desc())).all()
+    rows = session.exec(select(Project).order_by(col(Project.updated_at).desc())).all()
     covers = _covers(session, [p.id for p in rows])
     totals = _totals(session, [p.id for p in rows])
     return [_out(session, p, covers.get(p.id), totals.get(p.id, (0, 0))) for p in rows]

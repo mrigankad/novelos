@@ -52,12 +52,12 @@ _ALIGN = {"left": "left", "center": "center", "right": "right", "justify": "both
 
 
 def _half_points(pt: float) -> int:
-    return max(1, int(round(float(pt) * 2)))
+    return max(1, round(float(pt) * 2))
 
 
 def _twips_from_em(em: float, size_pt: float) -> int:
     """Ems are relative to the type size; a twip is a twentieth of a point."""
-    return int(round(float(em) * float(size_pt) * 20))
+    return round(float(em) * float(size_pt) * 20)
 
 
 def _paragraph_properties(style: Style) -> str:
@@ -70,7 +70,7 @@ def _paragraph_properties(style: Style) -> str:
         f'w:before="{_twips_from_em(style.space_before_em, style.size_pt)}"',
         f'w:after="{_twips_from_em(style.space_after_em, style.size_pt)}"',
         # 240ths of a line: Word's "auto" line rule.
-        f'w:line="{int(round(float(style.line_height) * 240))}"',
+        f'w:line="{round(float(style.line_height) * 240)}"',
         'w:lineRule="auto"',
     ]
     parts.append(f"<w:spacing {' '.join(spacing)}/>")

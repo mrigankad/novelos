@@ -1,5 +1,7 @@
 """Contract tests for AWS Bedrock via the Converse / ConverseStream API (boto3 mocked)."""
 
+from typing import ClassVar
+
 import llm_client
 import pytest
 from llm_client import LLMClient, LLMError
@@ -57,7 +59,7 @@ def test_converse_for_non_claude_model(bedrock):
 
 
 def test_existing_claude_model_id_still_works(bedrock):
-    mp, state = bedrock
+    _mp, state = bedrock
     client = LLMClient(provider="bedrock", model="us.anthropic.claude-sonnet-4-5-20250929-v1:0")
     client.complete(system="s", user="u")
     assert state["runtime"].calls[0][1]["modelId"] == "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
@@ -80,7 +82,7 @@ def test_novel_os_profile_wins(bedrock):
 
 
 def test_stream_yields_text_deltas_and_usage(bedrock):
-    mp, state = bedrock
+    _mp, state = bedrock
     state["runtime"] = FakeRuntime(stream_events=[
         {"messageStart": {"role": "assistant"}},
         {"contentBlockDelta": {"delta": {"text": "Hel"}, "contentBlockIndex": 0}},
@@ -95,7 +97,7 @@ def test_stream_yields_text_deltas_and_usage(bedrock):
 
 
 def test_stream_error_event_raises(bedrock):
-    mp, state = bedrock
+    _mp, state = bedrock
     state["runtime"] = FakeRuntime(stream_events=[
         {"throttlingException": {"message": "Too many requests"}},
     ])
@@ -111,11 +113,11 @@ def test_missing_model_is_error(bedrock):
 
 def test_throttling_is_retryable():
     class Err(Exception):
-        response = {"Error": {"Code": "ThrottlingException"}, "ResponseMetadata": {"HTTPStatusCode": 400}}
+        response: ClassVar[dict] = {"Error": {"Code": "ThrottlingException"}, "ResponseMetadata": {"HTTPStatusCode": 400}}
 
     assert llm_client.is_retryable(Err())
 
     class Denied(Exception):
-        response = {"Error": {"Code": "AccessDeniedException"}, "ResponseMetadata": {"HTTPStatusCode": 403}}
+        response: ClassVar[dict] = {"Error": {"Code": "AccessDeniedException"}, "ResponseMetadata": {"HTTPStatusCode": 403}}
 
     assert not llm_client.is_retryable(Denied())

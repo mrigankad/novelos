@@ -62,7 +62,7 @@ def test_prefilter_matches_brute_force_on_generated_text():
     named = [e for e in entries if _names(e)]
     mentions = _Mentions(named)
     for _ in range(300):
-        text = " ".join(rng.choice(vocab + ["Iris", "Vale", "12", "3", "of", ",", "."]) for _ in range(rng.randint(0, 25)))
+        text = " ".join(rng.choice([*vocab, "Iris", "Vale", "12", "3", "of", ",", "."]) for _ in range(rng.randint(0, 25)))
         assert [e.id for e in mentions.matches(text)] == [e.id for e in named if _pattern(e).search(text)], text
 
 

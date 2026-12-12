@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+from contextlib import suppress
 from pathlib import Path
 
 import httpx
@@ -79,8 +80,8 @@ def _dimensions(data: bytes, ctype: str) -> tuple[int, int]:
     try:
         with Image.open(io.BytesIO(data)) as im:
             return int(im.width), int(im.height)
-    except Exception:
-        raise MediaError(415, "That file is not a readable image.")
+    except Exception as err:
+        raise MediaError(415, "That file is not a readable image.") from err
 
 
 def project_dir(project_id: str) -> Path:
@@ -133,10 +134,8 @@ def remove(session: Session, m: Media) -> None:
     path = file_path(m)
     session.delete(m)
     session.commit()
-    try:
+    with suppress(OSError):  # pragma: no cover - file locked on Windows
         path.unlink(missing_ok=True)
-    except OSError:  # pragma: no cover - file locked on Windows
-        pass
 
 
 GENERIC_FETCH_ERROR = "Could not fetch that image URL."

@@ -95,7 +95,8 @@ def generate_image(project_id: str, body: GenerateIn, session: Session = Depends
     model = body.model or (conn.default_model if conn.default_model in imagegen.PROVIDERS[provider].models else "")
 
     def work(run_id: str) -> dict:
-        data = imagegen.generate(provider, body.prompt, aspect=body.aspect, model=model, **creds)
+        data = imagegen.generate(provider, body.prompt, aspect=body.aspect, model=model,
+                                 api_key=creds["api_key"], base_url=creds["base_url"])
         with session_scope() as s:
             m, _ = media_lib.store(s, project_id, data, filename=f"{kind}-{run_id[:6]}.png",
                                    source="generated", kind=kind)

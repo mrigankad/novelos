@@ -10,7 +10,7 @@ use crate::{lock, AppState, MAIN_LABEL};
 
 pub const EVENT_MENU: &str = "novelos:menu";
 /// Placeholder; point at the published docs before release.
-pub const DOCS_URL: &str = "https://example.invalid/novel-os/docs";
+pub const DOCS_URL: &str = "https://github.com/mrigankad/novelos#readme";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let file = Submenu::with_items(

@@ -159,7 +159,7 @@ def test_handoff_under_ask_waits_for_approval(client, project, monkeypatch):
     fake_llm(monkeypatch, lambda s, u, a: "HANDOFF @Editor: look at the opening" if a.name == "Architect" else "ok")
     tid = client.get(f"/api/projects/{pid}/chapters/1/thread").json()["id"]
     client.post(f"/api/projects/{pid}/threads/{tid}/messages", json={"body": "@Architect thoughts?"})
-    hand = [m for m in messages(client, pid, tid) if m["intent"] == "handoff"][0]
+    hand = next(m for m in messages(client, pid, tid) if m["intent"] == "handoff")
     assert [a["action"] for a in hand["actions"]] == ["run", "dismiss"]
     r = client.post(f"/api/projects/{pid}/threads/{tid}/messages/{hand['id']}/actions/run")
     assert r.status_code == 200 and len(r.json()["runs"]) == 1
@@ -233,7 +233,7 @@ def test_edit_proposal_accept_and_check_objection(client, project, monkeypatch):
     fake_llm(monkeypatch, reply)
     client.post(f"/api/projects/{pid}/chapters/1/tasks/edit")
     tid = client.get(f"/api/projects/{pid}/chapters/1/thread").json()["id"]
-    prop = [m for m in messages(client, pid, tid) if m["intent"] == "proposal"][0]
+    prop = next(m for m in messages(client, pid, tid) if m["intent"] == "proposal")
     with Session(engine()) as s:
         assert s.get(Chapter, chid).text == "Old text here."
     client.post(f"/api/projects/{pid}/threads/{tid}/messages/{prop['id']}/actions/accept")

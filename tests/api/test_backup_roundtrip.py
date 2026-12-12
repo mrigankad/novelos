@@ -220,11 +220,11 @@ def assert_books_match(src: dict, dst: dict) -> dict[str, str]:
         assert len(s_rows) == len(d_rows), f"{key}: {len(s_rows)} exported, {len(d_rows)} restored"
         s_sorted = sorted(s_rows, key=_norm)
         d_sorted = sorted(d_rows, key=_norm)
-        for a, b in zip(s_sorted, d_sorted):
+        for a, b in zip(s_sorted, d_sorted, strict=True):
             assert _norm(a) == _norm(b), f"{key}: content differs\n{a}\n{b}"
             if "id" in a:
                 idmap[a["id"]] = b["id"]
-        pairs[key] = list(zip(s_sorted, d_sorted))
+        pairs[key] = list(zip(s_sorted, d_sorted, strict=True))
     compared = 0
     for key, _m, _o in backup.TABLES:
         if key in ("connections", "role_defaults"):
@@ -284,7 +284,8 @@ def test_round_trip_into_fresh_database(client, monkeypatch, tmp_path):
             # the audio file travelled and is in the restored book's folder
             track = s2.exec(select(AudioTrack).where(AudioTrack.project_id == new_pid)).one()
             assert track.path.startswith(str(dst_dir)) and f"{new_pid}" in track.path
-            assert open(track.path, "rb").read() == b"ID3-chapter-one-audio"
+            with open(track.path, "rb") as fh:
+                assert fh.read() == b"ID3-chapter-one-audio"
             # media bytes match
             for m in s2.exec(select(Media).where(Media.project_id == new_pid)).all():
                 assert store.file_path(m).read_bytes() in media_src.values()

@@ -17,9 +17,10 @@ import logging
 import re
 import threading
 from collections import OrderedDict
+from collections.abc import Sequence
 
 from sqlalchemy.exc import SQLAlchemyError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from ..models import (
     Chapter,
@@ -216,7 +217,10 @@ def _reusable_under(old: dict, new: dict, text: str, matched_ids: tuple, new_pat
         return False
     folded = text.casefold()
     for eid in changed:
-        for _kind, names in (old.get(eid), new.get(eid)):
+        for side in (old.get(eid), new.get(eid)):  # an entry added or removed has no side on one end
+            if side is None:
+                continue
+            _kind, names = side
             if names and any(n.casefold() in folded for n in names):
                 return False
         pat = new_pats.get(eid)
@@ -257,15 +261,15 @@ def _persist(store: Store, sig: str, snapshot: list | None, writes: list[dict], 
             for old in s.exec(select(ContinuityScan).where(ContinuityScan.project_id == project_id,
                                                            ContinuityScan.codex_sig != sig)).all():
                 s.delete(old)
-            for old in s.exec(select(ContinuityCodexSnapshot).where(
+            for stale in s.exec(select(ContinuityCodexSnapshot).where(
                     ContinuityCodexSnapshot.project_id == project_id,
                     ContinuityCodexSnapshot.codex_sig != sig)).all():
-                s.delete(old)
+                s.delete(stale)
     except SQLAlchemyError as exc:
         _log.warning("continuity scan cache not saved: %s", exc)
 
 
-def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
+def _scan_chapters(entries: Sequence[CodexEntry], chapters: Sequence[Chapter],
                    store: Store | None = None) -> list[tuple[int, tuple, tuple]]:
     """Per chapter, in order: (number, named entity ids it mentions, state events it implies).
     A state event is (entity id, {"state", "chapter", "source": "inferred", "quote"}).
@@ -313,7 +317,7 @@ def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
                         rewritten[c.id] = content_hash
                         break
         if hit is None:
-            if mentions_named is None:
+            if mentions_named is None or mentions_stateful is None:  # always set together
                 mentions_named = _Mentions(named)
                 mentions_stateful = _Mentions(stateful)
             hit = _scan_one(text, c.number, mentions_named, mentions_stateful)
@@ -333,7 +337,7 @@ def _scan_chapters(entries: list[CodexEntry], chapters: list[Chapter],
     return records
 
 
-def infer_states(entries: list[CodexEntry], chapters: list[Chapter],
+def infer_states(entries: Sequence[CodexEntry], chapters: Sequence[Chapter],
                  store: Store | None = None) -> dict[str, list[dict]]:
     """Deterministic state events per entity id, from sentences that name the entity and
     state the change plainly. Each event: state, chapter, source="inferred", quote (verbatim)."""
@@ -351,8 +355,8 @@ def _timeline(events: list[dict]) -> list[dict]:
     return sorted(events, key=lambda ev: (ev["chapter"], 1 if ev["state"] == "active" else 0))
 
 
-def entity_timelines(session: Session, project_id: str, entries: list[CodexEntry],
-                     chapters: list[Chapter]) -> dict[str, list[dict]]:
+def entity_timelines(session: Session, project_id: str, entries: Sequence[CodexEntry],
+                     chapters: Sequence[Chapter]) -> dict[str, list[dict]]:
     """Inferred and author state events per entity id, in timeline order."""
     timelines = infer_states(entries, chapters, store=(session, project_id))
     for row in session.exec(select(EntityState).where(EntityState.project_id == project_id)).all():
@@ -375,15 +379,13 @@ def state_report(session: Session, project_id: str) -> dict:
     """What the state machine currently believes, for the author to read and correct."""
     entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                            .order_by(Chapter.number)).all()
+                            .order_by(col(Chapter.number))).all()
     names = {e.id: e.name for e in entries}
     timelines = entity_timelines(session, project_id, entries, chapters)
-    events = []
-    for eid, tl in timelines.items():
-        for ev in tl:
-            events.append({"entity_id": eid, "entity": names.get(eid, ""), "state": ev["state"],
-                           "chapter": ev["chapter"], "source": ev["source"], "quote": ev["quote"],
-                           "note": ev.get("note", ""), "id": ev.get("id")})
+    events = [{"entity_id": eid, "entity": names.get(eid, ""), "state": ev["state"],
+               "chapter": ev["chapter"], "source": ev["source"], "quote": ev["quote"],
+               "note": ev.get("note", ""), "id": ev.get("id")}
+              for eid, tl in timelines.items() for ev in tl]
     current = []
     for eid, tl in timelines.items():
         if tl:
@@ -396,7 +398,7 @@ def state_report(session: Session, project_id: str) -> dict:
 
 def all_findings(session: Session, project_id: str, as_of: int | None = None) -> list[dict]:
     chapters = session.exec(select(Chapter).where(Chapter.project_id == project_id)
-                            .order_by(Chapter.number)).all()
+                            .order_by(col(Chapter.number))).all()
     entries = session.exec(select(CodexEntry).where(CodexEntry.project_id == project_id)).all()
     threads = session.exec(select(PlotThread).where(PlotThread.project_id == project_id)).all()
 
