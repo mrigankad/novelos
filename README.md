@@ -54,7 +54,7 @@ Beta readers open a private link on a phone and page through the chapters.
 
 ### Desktop app (Windows, macOS, Linux)
 
-The desktop app is a Tauri 2 shell around the same engine and studio. It starts the engine itself, so there is nothing to run in a terminal. Installers are built by the desktop CI workflow (`.github/workflows/desktop.yml`) and attached to releases. Until a release is published, build it yourself with the steps in [CONTRIBUTING.md](CONTRIBUTING.md#desktop-build). Signing and notarisation depend on release secrets; see [docs/RELEASE.md](docs/RELEASE.md).
+The desktop app is a Tauri 2 shell around the same engine and studio. It starts the engine itself, so there is nothing to run in a terminal. Signed installers are not published yet. Build it yourself with the steps in [CONTRIBUTING.md](CONTRIBUTING.md#desktop-build).
 
 ### Web (Python and Node)
 
@@ -144,7 +144,12 @@ flowchart LR
 | [desktop/README.md](desktop/README.md) | The desktop shell, engine contract and installers |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, tests, migrations and commit style |
 | [docs/RELEASE.md](docs/RELEASE.md) | The release checklist |
+| [SECURITY.md](SECURITY.md) | How to report a security problem |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+
+## Status
+
+Novel OS is at 0.0.1 and changes quickly. Until 1.0, a release may change settings or file formats, so make a backup of each book before you update. Versions are explained in [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
 ## License
 

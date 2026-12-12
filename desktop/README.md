@@ -57,7 +57,7 @@ is excluded). Launching a second copy focuses the running app and forwards `.nov
 
 ## Development with the fake engine
 
-Needs Node 20+, Rust stable, Python 3.
+Needs Node 20.9+, Rust stable, Python 3.
 
 ```
 cd desktop

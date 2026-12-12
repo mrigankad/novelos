@@ -38,9 +38,12 @@ secrets never reach the browser. Agent behaviour is described in [`AGENTS.md`](A
 ```bash
 ruff check . && mypy                              # lint and types, configured in pyproject.toml
 python -m pytest -o addopts="" -q                 # server tests (tests/perf and live tests are skipped)
-cd web && npx tsc --noEmit && npx vitest run && npx eslint .
-cd web && npx next build                          # the production build, once before a PR
+cd web && npm run typecheck && npm run lint && npx vitest run
+cd web && npm run build                           # the production build, once before a PR
 ```
+
+`npm run typecheck` first writes `next-env.d.ts`, which Next.js generates and git ignores. A plain
+`npx tsc --noEmit` fails on a fresh clone until that file exists.
 
 Tests never reach a network: stub models by monkeypatching `server.llm.complete`. API tests go in
 `tests/api/test_<area>.py` using the `client` and `project` fixtures.
@@ -93,8 +96,16 @@ migration. New tables go in `server/models/<area>_extra.py`; don't change existi
 - Use the design tokens (CSS variables) rather than raw colours; the one accent (gall) is
   reserved for AI. Every screen must work in **dark mode** ("inkwell at night") and at phone width.
 - Urbanist for display, Inter Tight for UI, Newsreader for book prose.
-- Icons from `lucide-react` at `strokeWidth={1.75}`. Use the shared `web/components/ui` parts and
-  the custom dropdown, not native `<select>`.
+- Icons from `lucide-react` at `strokeWidth={1.75}`. Arrows are the exception: use
+  `web/components/ui/arrows.tsx` (`Arrow`, `Chevron`, `ArrowOut`, `ArrowBack`, `ArrowAgain`, `ArrowSwap`,
+  `PanelToggle`), which keeps one line thickness at every size.
+- Use the shared `web/components/ui` parts (`Select`, `Checkbox`, `Switch` and the rest), not native
+  form controls.
+- Sidebar pages belong to one of four groups in `web/components/sidebar.tsx`: Write, Story, Assistants
+  or Publish. App settings go in the footer.
+- List rows are 32 or 40 px high. Don't stretch them to fill a space.
+- A new page under `web/app/p/[id]/` reads its id with `useRouteParams("/p/[id]", params)`, so it also
+  works in the desktop build, where the id comes from the URL.
 - Prefer text on surfaces to boxing everything in cards.
 
 ## Adding a model provider
@@ -124,7 +135,7 @@ migration. New tables go in `server/models/<area>_extra.py`; don't change existi
 ## Desktop build
 
 The desktop shell lives in `desktop/` and is described in [`desktop/README.md`](desktop/README.md).
-Building it needs Node 20+, Rust stable, Python 3.10+ with `pip install -r requirements-desktop.txt`, and the platform's Tauri
+Building it needs Node 20.9+, Rust stable, Python 3.10+ with `pip install -r requirements-desktop.txt`, and the platform's Tauri
 prerequisites. From the repository root:
 
 ```bash
@@ -138,7 +149,19 @@ NOVELOS_UI_DIR=../web/out npm run build                 # stages the UI and runs
 Installers appear under `desktop/src-tauri/target/release/bundle/`. Local builds do not need the
 updater signing key; see [`docs/RELEASE.md`](docs/RELEASE.md) for what the release needs.
 
+## Versions
+
+Novel OS uses [semantic versioning](https://semver.org/) and restarted at **0.0.1**. Until 1.0:
+
+- `0.0.x` to `0.0.y`: fixes and small additions.
+- `0.x` to `0.y`: larger features, or anything that changes an interface, a file format or a setting.
+
+The number lives in several files that must match; `tests/test_version.py` lists them and fails when one
+is missed. Tags are `v` and the number, such as `v0.0.1`. Maintainers follow
+[`docs/RELEASE.md`](docs/RELEASE.md). Don't change the version in a feature pull request.
+
 ## Pull requests
 
-Keep changes in your area, write a clear message, add a `CHANGELOG.md` line under the next version,
-and make sure CI is green. Don't commit `web/package-lock.json` unless you changed dependencies.
+Branch from `master` and open the pull request against it. Keep it to one subject, say what changed and
+how you checked it, and add a line under `## [Unreleased]` at the top of `CHANGELOG.md` (add the heading
+if it isn't there). CI must be green before a merge. Don't commit `web/package-lock.json` unless you changed dependencies.
