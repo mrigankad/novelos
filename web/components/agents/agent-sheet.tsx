@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Plus, RotateCw, Square, Trash2, X } from "lucide-react";
+import { Plus, Square, Trash2, X } from "lucide-react";
 import { createElement, useMemo, useState, type ReactNode } from "react";
+import { ArrowAgain } from "@/components/ui/arrows";
 import { BrandIcon } from "@/components/brand-icon";
 import { Sheet } from "@/components/settings/sheet";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ function ChapterChips({ chosen, chapters, onAdd, onRemove, busy }: {
           Ch {n}
           <button type="button" aria-label={`Unassign chapter ${n}`} disabled={busy} onClick={() => onRemove(n)}
             className="rounded-full p-0.5 text-muted hover:bg-rule hover:text-ink">
-            <X className="h-3 w-3" strokeWidth={1.75} />
+            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         </span>
       ))}
@@ -187,13 +188,13 @@ function RecentRuns({ projectId, agentId }: { projectId: string; agentId: string
             {(r.status === "running" || r.status === "queued") && (
               <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" disabled={stop.isPending}
                 onClick={() => stop.mutate(r.id)}>
-                <Square className="h-3 w-3" strokeWidth={1.75} /> Stop
+                <Square className="h-3.5 w-3.5" strokeWidth={1.75} /> Stop
               </Button>
             )}
             {r.retryable && (
               <Button size="sm" variant="secondary" className="h-6 px-2 text-[12px]" disabled={retry.isPending}
                 onClick={() => retry.mutate(r.id)}>
-                <RotateCw className="h-3 w-3" strokeWidth={1.75} /> Retry
+                <ArrowAgain className="h-3.5 w-3.5" /> Retry
               </Button>
             )}
             <Badge tone={RUN_TONE[r.status]}>{r.status}</Badge>

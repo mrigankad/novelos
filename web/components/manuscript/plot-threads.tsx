@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Check, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Check, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ArrowBack } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -70,7 +71,7 @@ export function PlotThreads({ id, lastChapter }: { id: string; lastChapter: numb
                   </Button>
                 ) : (
                   <Button size="sm" variant="ghost" onClick={() => update.mutate({ tid: t.id, body: { status: "open" } })}>
-                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Reopen
+                    <ArrowBack className="h-3.5 w-3.5" /> Reopen
                   </Button>
                 )}
                 <button type="button" aria-label={`Delete ${t.name}`} onClick={async () => {

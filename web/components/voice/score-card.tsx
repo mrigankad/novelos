@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { clsx } from "clsx";
-import { ArrowRight } from "lucide-react";
+import { Arrow } from "@/components/ui/arrows";
 import type { Lift, VoiceDelta, VoiceMatch } from "@/lib/api/voice";
 
 export function ScoreCard({ projectId, match, loading }: { projectId: string; match?: VoiceMatch; loading?: boolean }) {
@@ -21,7 +21,7 @@ export function ScoreCard({ projectId, match, loading }: { projectId: string; ma
           )}
           <Link href={`/p/${projectId}/room`}
             className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-semibold text-gall hover:text-gall-hover">
-            Ask Scribe to rebalance <ArrowRight size={15} strokeWidth={1.75} />
+            Ask Scribe to rebalance <Arrow size={15} />
           </Link>
         </>
       ) : (

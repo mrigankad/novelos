@@ -22,6 +22,7 @@ versions carry features and may change interfaces.
 - **Next.js 16.** The studio moved from Next.js 15 to 16.5. Node 20.9 or newer is required.
 - **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
   app settings and theme at the bottom while the book's pages scroll between them.
+- **Arrows** are one drawn set with the same line thickness at every size.
 - **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.
 
 ---

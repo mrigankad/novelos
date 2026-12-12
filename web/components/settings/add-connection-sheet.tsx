@@ -1,8 +1,8 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowOut } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { BrandIcon } from "@/components/brand-icon";
@@ -68,7 +68,7 @@ function Form({
       </Field>
       <a href={provider.help_url} target="_blank" rel="noreferrer"
         className="inline-flex items-center gap-1.5 text-[13px] font-medium text-gall hover:underline">
-        Where do I get this? <ExternalLink size={13} strokeWidth={1.75} />
+        Where do I get this? <ArrowOut size={13} />
       </a>
       <div className="flex justify-end gap-2 pt-2">
         <Button variant="ghost" onClick={onClose}>Cancel</Button>

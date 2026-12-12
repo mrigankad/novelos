@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { AlertTriangle, CheckCircle2, Circle, Loader2, Play, RotateCw, Square, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, Loader2, Play, Square, XCircle } from "lucide-react";
 import Link from "next/link";
+import { ArrowAgain } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
@@ -103,13 +104,13 @@ export default function ChapterAgentPanel({ projectId, chapter }: { projectId: s
                   {(st.status === "running" || st.status === "queued") && st.run_id && (
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" disabled={stop.isPending}
                       aria-label={`Stop ${STAGE_LABEL[st.task]}`} onClick={() => stop.mutate(st.run_id!)}>
-                      <Square className="h-3 w-3" strokeWidth={1.75} /> Stop
+                      <Square className="h-3.5 w-3.5" strokeWidth={1.75} /> Stop
                     </Button>
                   )}
                   {st.retryable && st.run_id && (
                     <Button size="sm" variant="secondary" className="h-6 px-2 text-[12px]" disabled={retry.isPending}
                       aria-label={`Retry ${STAGE_LABEL[st.task]}`} onClick={() => retry.mutate(st.run_id!)}>
-                      <RotateCw className="h-3 w-3" strokeWidth={1.75} /> Retry
+                      <ArrowAgain className="h-3.5 w-3.5" /> Retry
                     </Button>
                   )}
                   <StageIcon status={st.status} />

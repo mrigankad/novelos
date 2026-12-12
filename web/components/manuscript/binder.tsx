@@ -2,10 +2,11 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { PanelLeftClose, PanelLeftOpen, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { PanelToggle } from "@/components/ui/arrows";
 import { StatusDot } from "@/components/manuscript/bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -64,7 +65,7 @@ export function Binder({
     return (
       <div className="shrink-0 border-r border-rule p-2">
         <button type="button" onClick={onToggle} aria-label="Show chapters" className="rounded-[8px] p-2 text-muted hover:bg-sheet hover:text-ink">
-          <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+          <PanelToggle open={false} className="h-4 w-4" />
         </button>
       </div>
     );
@@ -74,7 +75,7 @@ export function Binder({
       <div className="mb-3 flex items-center justify-between px-2">
         <span className="label">Binder</span>
         <button type="button" onClick={onToggle} aria-label="Hide chapters" className="rounded-[8px] p-1.5 text-muted hover:bg-sheet hover:text-ink">
-          <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+          <PanelToggle open className="h-4 w-4" />
         </button>
       </div>
       {acts.map((act) => (

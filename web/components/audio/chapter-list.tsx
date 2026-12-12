@@ -1,8 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, RefreshCw, Volume2 } from "lucide-react";
+import { Loader2, Volume2 } from "lucide-react";
 import { useState } from "react";
+import { ArrowAgain } from "@/components/ui/arrows";
 import { Badge } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -89,7 +90,7 @@ function ChapterRow({ projectId, chapter, canRender }: { projectId: string; chap
         onClick={() => render.mutate(!!t)}
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
-          : t ? <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+          : t ? <ArrowAgain className="h-3.5 w-3.5" />
             : <Volume2 className="h-3.5 w-3.5" strokeWidth={1.75} />}
         {t ? "Re-render" : "Render"}
       </Button>

@@ -2,9 +2,10 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { ArrowUpRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ArrowOut } from "@/components/ui/arrows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
@@ -56,7 +57,7 @@ export function FindingRow({ projectId, finding, compact }: { projectId: string;
           {href && !compact && (
             <Link href={href} className="inline-flex h-8 items-center gap-1 rounded-[10px] px-3 text-[13px] font-semibold text-ink hover:bg-sheet">
               {finding.fix?.type === "chapter" ? `Open chapter ${finding.fix.chapter}` : "Open in Codex"}
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <ArrowOut className="h-3.5 w-3.5" />
             </Link>
           )}
           {!ruling && (
