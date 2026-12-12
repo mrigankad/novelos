@@ -14,7 +14,12 @@ versions carry features and may change interfaces.
   can be undone, and nothing is written if a chapter changed after the preview. Renaming a Codex
   entry offers to replace the old name in the manuscript.
 
+### Fixed
+- **Desktop app.** Pages inside a book (Codex, Voice Lab and the rest) asked the engine for a book that
+  doesn't exist, so they could not load. They now use the open book.
+
 ### Changed
+- **Next.js 16.** The studio moved from Next.js 15 to 16.5. Node 20.9 or newer is required.
 - **Sidebar.** Pages are grouped as Write, Story, Assistants and Publish. Search stays at the top and
   app settings and theme at the bottom while the book's pages scroll between them.
 - **Scrollbars** are slimmer, and the sidebar's shows only while you use the list.

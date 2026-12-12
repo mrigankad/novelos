@@ -4,6 +4,8 @@ out
 *.tsbuildinfo
 .env*.local
 .next-prod
+# Written by Next for whichever build ran last; `npm run typecheck` creates it.
+next-env.d.ts
 
 # Playwright E2E output
 test-results/

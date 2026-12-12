@@ -7,7 +7,7 @@ import { useRouteParams } from "@/lib/route-params";
 
 /** /p/<id>/find, optionally ?q=<find>&r=<replace> (used after a Codex rename). */
 export default function FindPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = useRouteParams("/p/[id]/find", params);
+  const { id } = useRouteParams("/p/[id]", params);
   return <Suspense><Screen id={id} /></Suspense>;
 }
 

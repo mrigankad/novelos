@@ -14,12 +14,13 @@ import { IS_DESKTOP } from "@/lib/desktop-build";
 
 /**
  * Match a Next-style pattern such as "/p/[id]/write/[n]" against a pathname.
- * Returns the decoded params, or null when the pathname does not fit the pattern.
+ * The pattern may be the start of a longer path: the pages under /p/<id>/ and their layout all
+ * ask for "/p/[id]". Returns the decoded params, or null when the pathname does not fit.
  */
 export function matchRoute(pattern: string, pathname: string): Record<string, string> | null {
   const want = pattern.split("/").filter(Boolean);
   const got = pathname.split("/").filter(Boolean);
-  if (want.length !== got.length) return null;
+  if (got.length < want.length) return null;
   const out: Record<string, string> = {};
   for (let i = 0; i < want.length; i++) {
     const seg = want[i];
@@ -42,7 +43,7 @@ export function matchRoute(pattern: string, pathname: string): Record<string, st
 
 /**
  * The route params for a page or layout. `params` is what Next passed in (a promise in
- * Next 15). In the desktop build, the values are read from the URL instead.
+ * Next 16). In the desktop build, the values are read from the URL instead.
  */
 export function useRouteParams<K extends string>(
   pattern: string,

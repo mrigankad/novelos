@@ -8,9 +8,14 @@ test("matches a project page and its nested write route", () => {
 
 test("ignores trailing slashes and rejects other routes", () => {
   expect(matchRoute("/p/[id]", "/p/abc/")).toEqual({ id: "abc" });
-  expect(matchRoute("/p/[id]", "/p/abc/audio")).toBeNull();
   expect(matchRoute("/p/[id]/write/[n]", "/p/abc/write")).toBeNull();
   expect(matchRoute("/read/[token]", "/settings/x")).toBeNull();
+});
+
+test("a page below the book still gets the book's id", () => {
+  for (const page of ["voice", "codex", "find", "write/12"]) {
+    expect(matchRoute("/p/[id]", `/p/abc/${page}`)).toEqual({ id: "abc" });
+  }
 });
 
 test("decodes percent-encoded params and refuses an empty one", () => {

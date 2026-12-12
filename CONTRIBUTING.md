@@ -5,7 +5,7 @@ accepted under the same license.
 
 ## Setup
 
-Requires Python 3.10+ and Node 20+ (CI uses 22).
+Requires Python 3.10+ and Node 20.9+ (CI uses 22).
 
 ```bash
 python -m pip install -r requirements-dev.txt   # server + test deps
