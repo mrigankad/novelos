@@ -41,8 +41,9 @@ jobs:
             os: macos-latest
             target: aarch64-apple-darwin
             bundles: "app,dmg"
+          # PyInstaller cannot cross-compile, so the Intel build needs an Intel runner.
           - name: macOS x64
-            os: macos-latest
+            os: macos-15-intel
             target: x86_64-apple-darwin
             bundles: "app,dmg"
           - name: Linux x64
@@ -107,7 +108,7 @@ jobs:
             echo "::error title=Engine sidecar missing::scripts/build_engine.py does not exist. The desktop app bundles the engine as ${SIDECAR_DIR}/novel-os-engine-${TARGET}; add the engine build script before running this job."
             exit 1
           fi
-          [ -f requirements.txt ] && python -m pip install -r requirements.txt
+          python -m pip install -r requirements-desktop.txt
           python scripts/build_engine.py --target "$TARGET" --out "$SIDECAR_DIR"
           ls -la "$SIDECAR_DIR"
 

@@ -1,7 +1,7 @@
 # Novel OS 2 server
 fastapi>=0.115,<0.120   # 0.120+ matches /codex/{entry_id} before /codex/proposals (route-order bug in server/routers)
 uvicorn[standard]>=0.30
-sqlmodel>=0.0.22
+sqlmodel>=0.0.22,<0.0.39   # newer releases require timezone-aware datetimes; our columns store naive UTC
 alembic>=1.13
 python-multipart>=0.0.9
 python-dotenv>=1.0

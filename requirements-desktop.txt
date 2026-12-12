@@ -1,0 +1,8 @@
+# Everything scripts/build_engine.py needs to freeze the desktop engine: the server, PyInstaller,
+# and the cloud SDKs that the desktop app ships with (they are optional extras elsewhere).
+-r requirements.txt
+
+pyinstaller>=6.10
+boto3>=1.34
+google-genai>=0.3.0
+azure-identity>=1.15

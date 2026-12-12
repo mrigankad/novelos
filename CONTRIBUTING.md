@@ -66,7 +66,7 @@ CI (`.github/workflows/ci.yml`) runs the server suite on Python 3.10, 3.11 and 3
 the e2e run, the stub eval, a Postgres job and a Docker build, and an `alembic upgrade head` on a
 fresh SQLite database.
 
-`fastapi` is capped below 0.120 and `mcp` below 2 in `requirements.txt` until a route-order issue and a test import are updated; see the comments there.
+`fastapi` is capped below 0.120, `mcp` below 2 and `sqlmodel` below 0.0.39 in `requirements.txt` until a route-order issue, a test import and naive datetime columns are updated; see the comments there.
 
 ## Migrations
 
@@ -123,7 +123,7 @@ migration. New tables go in `server/models/<area>_extra.py`; don't change existi
 ## Desktop build
 
 The desktop shell lives in `desktop/` and is described in [`desktop/README.md`](desktop/README.md).
-Building it needs Node 20+, Rust stable, Python 3.10+ with PyInstaller, and the platform's Tauri
+Building it needs Node 20+, Rust stable, Python 3.10+ with `pip install -r requirements-desktop.txt`, and the platform's Tauri
 prerequisites. From the repository root:
 
 ```bash
