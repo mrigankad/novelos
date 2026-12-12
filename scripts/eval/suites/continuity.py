@@ -22,9 +22,11 @@ def _ratio(num: int, den: int):
 
 def run(meter: Meter) -> dict:
     from fastapi.testclient import TestClient
-    from plant import PLANTS, POSITIONS, build, detected
 
-    from scripts import continuity_bench as cb  # also puts tests/continuity on sys.path
+    # isort: off - continuity_bench puts tests/continuity on sys.path, which plant needs
+    from scripts import continuity_bench as cb
+    from plant import PLANTS, POSITIONS, build, detected
+    # isort: on
     from server.main import create_app
 
     errors: list[str] = []
