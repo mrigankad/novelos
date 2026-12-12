@@ -5,7 +5,7 @@ name: CI
 # run of the studio, the stub eval suite and a Docker build of the all-in-one image.
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 # A new push to the same branch supersedes the run already in flight.
