@@ -22,7 +22,7 @@ That opens the studio in your browser. It works with a Claude Code or Codex logi
 
 ## See it working
 
-<p align="center"><a href="docs/assets/film/novel-os-film.mp4"><img src="docs/assets/film/novel-os-film.webp" alt="A 27 second film: a man who died in chapter 2 writes in a ledger in chapter 31, Novel OS quotes both sentences, and the author rules it intentional" width="100%"></a><br><a href="docs/assets/film/novel-os-film.mp4"><b>Watch it with sound</b></a> (27 seconds). The finding in the film is what the engine reported for that book.</p>
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/mrigankad/novelos@27fcbc3/docs/assets/film/novel-os-film.mp4"><img src="docs/assets/film/novel-os-film.webp" alt="A 27 second film: a man who died in chapter 2 writes in a ledger in chapter 31, Novel OS quotes both sentences, and the author rules it intentional" width="100%"></a><br><a href="https://cdn.jsdelivr.net/gh/mrigankad/novelos@27fcbc3/docs/assets/film/novel-os-film.mp4"><b>Watch it with sound</b></a> (27 seconds). The finding in the film is what the engine reported for that book.</p>
 
 ### It notices when the story breaks
 
